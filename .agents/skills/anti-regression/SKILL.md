@@ -2242,3 +2242,313 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   from props is ignored) and pass on the fixed one. All 12 live call sites were audited
   first - every one feeds `checked` from state its `onChange` updates, so none relied on the
   uncontrolled behaviour.
+
+### A type written from a proposed contract is not a contract
+- **Date:** 2026-11-20
+- **Mistake:** The assignment picker's "Assigned Cases" column showed a count whose list could
+  never open — for every officer. `GET /dispatch/{caseId}/units` returns
+  `workloadCases: ["D261117-00001", "D261117-00001"]` (bare caseId **strings**), but the FE
+  declared `workloadCases?: UnitWorkloadCase[]` (objects with a `caseId` field) and the adapter
+  validated each entry with `typeof value === "object"`. Every string was filtered out, `cases`
+  arrived empty while `workloadCount: 2` still passed its number check, so the cell rendered a
+  number over a list that was always empty — and its expand button was `disabled` precisely
+  because the list was empty. Nothing logged, nothing errored.
+- **Root Cause:** `src/cms/types/unitWorkload.ts` was written against a *proposed* bulk endpoint
+  (`POST /units/workload`) documented in its own header comment; the backend eventually shipped
+  workload embedded in the per-case roster with a different element type. The type and its
+  validator were never compared with a live response, so the strict shape check silently became
+  a data shredder. The unit tests did not catch it because they were written from the same
+  assumption — they fed `[{ caseId: "c1" }]` and passed against a wire shape that never existed.
+- **Correct Behavior:** `sanitizeCases` (unitWorkloadAdapter.ts) normalises BOTH forms
+  (string → `{ caseId }`, object → kept as-is), trims, drops blanks, and de-duplicates by
+  caseId (the live payload repeated the same caseId, which also produced duplicate React keys).
+  The count is derived from the distinct list so the number and the expanded rows can never
+  disagree, with `workloadCount` as the fallback for a response that reports a count without
+  ids. Guarded by adapter tests seeded with the captured payload.
+- **Prevention Rule:** When a wire shape has not been verified against a live response, the
+  adapter must be **tolerant** (accept every observed form) and must **normalise**, never
+  `filter`-reject. A validator that silently discards is indistinguishable from success — the
+  same family as "a guard that skips work without reporting". Seed adapter tests with a payload
+  copied from the real system, and when a field's shape is uncertain, keep the value reachable
+  rather than dropping it. Also derive any displayed count from the data actually rendered.
+- **Example:**
+  ```ts
+  // WRONG - the live element is a string; everything is dropped, silently
+  const sanitizeCases = (value: unknown): UnitWorkloadCase[] =>
+    Array.isArray(value)
+      ? value.filter((v) => typeof (v as UnitWorkloadCase)?.caseId === "string")
+      : [];
+
+  // RIGHT - normalise every observed form, trim, de-duplicate, keep order
+  function normalizeCase(value: unknown): UnitWorkloadCase | null {
+    if (typeof value === "string") {
+      const caseId = value.trim();
+      return caseId.length > 0 ? { caseId } : null;
+    }
+    if (typeof value === "object" && value !== null) {
+      const candidate = value as Record<string, unknown>;
+      if (typeof candidate.caseId === "string" && candidate.caseId.trim().length > 0) {
+        return value as UnitWorkloadCase;
+      }
+    }
+    return null;
+  }
+  ```
+
+### One transition, two entry points, two payloads — one of them silently loses data
+- **Date:** 2026-11-23
+- **Mistake:** Closing a case wiped its unit assignment. The case-level "Close Case" button
+  dispatched `POST /dispatch/event` as `{ caseId, status: "S007", resId, resDetail }` — **no
+  `unitId`** — while the per-unit button for the SAME S007 transition sent
+  `{ caseId, status, unitId, unitUser, nodeId }`. The server reads a unit-less S007 as "close
+  the case and drop its units", so `unitLists` came back empty and every unitId readout went
+  blank. Nothing errored: the close "succeeded" and only the assignment silently vanished.
+- **Root Cause:** Two hand-written payloads for one SOP transition. `dispatchInterface` declares
+  `unitId` / `unitUser` / `nodeId` as optional, so omitting them compiled; and
+  `buildGraphQLQuery`'s `cleanedInput` (like `JSON.stringify`) drops `undefined`/`null`/`""`, so
+  the missing field is invisible in the outgoing request too. The only remaining signal was a
+  server rule nobody had written down on the FE side: **S007 without `unitId` clears
+  `unitLists`**.
+- **Correct Behavior:** `buildCloseCaseDispatches` (components/case/closeCaseDispatch.ts) is the
+  single pure builder: one event per assigned unit, each carrying that unit's own `nodeId` +
+  action pair, typed by `CloseCaseDispatch` where those fields are REQUIRED. Units not at the
+  close stage are skipped AND reported; a case with no units keeps the legacy case-level
+  request. Sequential dispatch, one refetch, one `dispatchUpdateLocate`.
+- **Prevention Rule:** When one user action is reachable from more than one place, build its
+  payload in exactly ONE pure function, and give that payload a type where every
+  server-mandated field is required — an optional field on a wire type is a silent-failure
+  hole. Before changing how a transition is dispatched, compare its payload with every other
+  entry point for the same transition: a difference in the field set is either a documented
+  contract or a bug, never an accident. And when the backend "clears" data on a transition,
+  ask which request field was missing.
+- **Example:**
+  ```ts
+  // WRONG - a second entry point builds its own payload; unitId is optional, so it compiles
+  const dispatchjson = { caseId, status: nextStage.action, resId, resDetail } as dispatchInterface;
+
+  // RIGHT - one builder, unit-scoped fields required by the type
+  const { dispatches, skipped } = buildCloseCaseDispatches({
+    caseId, resId, resDetail, closeAction, units, sopByUnitId
+  });
+  ```
+
+### One person, three labels — a field the source does not carry cannot be shown
+- **Date:** 2026-11-23
+- **Mistake:** QA reported that the assignment table "shows an ID" while the case detail showed a
+  name. Both were true, and worse: the same officer appeared as `สมชาย ใจดี` (case detail, from
+  the SOP record's `firstName`/`lastName`), `First Responder-0986` (table, from `Unit.unitName`)
+  and `UNIT-0986` (detail popups, from `unitId`) — three labels, two of them inside one modal.
+- **Root Cause:** Two data sources with different fields. `CaseSop.unitLists` (`CaseSopUnit`)
+  carries `firstName`/`lastName`; the roster behind the table (`Unit` from
+  `GET /dispatch/{caseId}/units`) carries **no person name at all**, only `unitName`/`unitId`/
+  `username`. Every surface rendered whatever its own response happened to contain, so the
+  label changed with the screen. A secondary effect: the table's search could not match a name
+  (it only had username/deptId/unitId), and avatars drew initials from the unit code.
+- **Correct Behavior:** `resolveOfficerLabel` (`src/cms/utils/officerIdentity.ts`) is the single
+  formatter — person name → unit name → username, then `(unitId)` — and every surface renders
+  its output. The table resolves usernames through the existing bulk user lookup
+  (`useGetUsersQuery` + `buildUserInfoIndex`, gated on the modal being open) because its own
+  response cannot supply a name.
+- **Prevention Rule:** When the same entity is rendered on more than one screen, one pure
+  formatter decides its label and every screen calls it — a label assembled inline is a label
+  that will drift. Before promising to show a field, read the response the screen actually
+  fetches: "the data is somewhere" is not "the data is here". And when a fallback exists, make
+  it explicit and tested (name → unit name → username), never a bare blank cell.
+
+
+
+### A copy of a server list, written under a truthiness guard, can never be cleared
+- **Date:** 2026-11-23
+- **Mistake:** Cancelling an officer's case assignment left their chip in the case detail's
+  "Assigned Officers" row until the whole page was reloaded. The case status itself updated, so
+  the write had gone through - only the officer's name stayed on screen.
+- **Root Cause:** `CaseDetailView` kept TWO copies of the server's `unitLists` in state. The first
+  was seeded by an effect whose entire body was
+  `if (sopData.data.unitLists) { setDispatchUnit(sopData.data.unitLists) }`. A truthiness check
+  cannot distinguish "nobody is assigned" from "not loaded yet": when the BFF answered a cancelled
+  case by omitting the field (or sending `null`), the copy was simply not overwritten, and the
+  officer lived on in it. The only path that could clear it was `length === 0`, which needs an
+  actual empty ARRAY to arrive first - so the state could go from "two officers" to "one" but never
+  from "one" to "none". A page reload rebuilt the component with the copy starting `null`, which is
+  exactly why a refresh looked like it fixed it.
+- **Correct Behavior:** The list is DERIVED, never stored: `readAssignedUnits(sopData?.data?.unitLists)`
+  (`src/cms/components/case/assignedUnits.ts`) normalises `undefined`/`null`/non-array to `[]` and
+  filters rows without a `unitId`. Only the genuinely second-source data (each unit's own SOP, which
+  `unitLists` does not carry) stays in state, keyed by unitId; `joinAssignedUnits` joins it with the
+  live list on render, so a unit that has left the list cannot be drawn no matter what is still
+  cached, and the effect that fetches it drops keys for units that left and ignores a response that
+  arrives after its list changed.
+- **Prevention Rule:** Never mirror a server-provided collection into component state to "hold" it.
+  Derive it on render from the query result, and keep in state only data that comes from a DIFFERENT
+  source, keyed so the authoritative list decides membership. If a copy is unavoidable, it must be
+  written unconditionally (`setX(readX(payload))`, with the reader owning the empty case) - never
+  under `if (payload.field)`, because every collection has a legitimate empty value that a
+  truthiness guard reads as "no news". The symptom to recognise: a list that updates when items are
+  removed but not when the last one is, and a page reload that "fixes" it because the copy starts
+  empty on mount.
+- **Example:**
+  ```tsx
+  // WRONG - the absent/empty case is not "news", so the copy keeps the cancelled officer
+  useEffect(() => {
+    if (sopData?.data?.unitLists) setDispatchUnit(sopData.data.unitLists);
+  }, [sopData?.data]);
+  const rows = unitWorkOrder;                 // a copy of a copy
+
+  // CORRECT - the live list decides membership; only the second source is state
+  const assignedUnits = useMemo(() => readAssignedUnits(sopData?.data?.unitLists), [sopData?.data?.unitLists]);
+  const rows = useMemo(() => joinAssignedUnits(assignedUnits, unitSopById), [assignedUnits, unitSopById]);
+  ```
+
+### A refresh that depends on the client's verdict on the response is a refresh that can be skipped
+- **Date:** 2026-11-23
+- **Mistake:** Same bug, second half. Even with the copy gone, the cancel handler had no refresh
+  of its own: it POSTed, then decided success with `payload.msg?.toLowerCase() !== "success"` and
+  relied on `postCancelUnitMutation`'s `invalidatesTags: ["Dispatch"]` to refresh the SOP. That
+  invalidation only runs when the base query reports the call as FULFILLED - and `hybridBaseQuery`
+  turns a conclusive failure envelope into a real RTK error. So any answer this client could not
+  read as success (a GraphQL selection error, a reworded/absent `msg`, an envelope `status` of
+  "-1") skipped the refresh entirely while the server had already applied the cancel. The comment
+  in `handleUndoAssignFromMap` - "refetches because, unlike the dialog path, nothing else is going
+  to make the staff panel drop its assigned state" - shows the dialog path was assumed covered.
+- **Correct Behavior:** One handler owns payload + refresh + toast, and the refusal to be sure is
+  not permission to skip the refresh: `finally { await triggerRefetchUnit() }` runs on success, on
+  an unreadable response and on a thrown error alike, so what the screen shows is the server's
+  answer rather than this client's guess. Success is read from the envelope's `status`
+  (`readEnvelopeStatus`), not from a message string. All three entry points (chip Cancel button,
+  map staff card, drag-to-assign undo) call that one handler, so the paths cannot drift.
+- **Prevention Rule:** A write whose visible effect is "a row disappears" must refresh from the
+  server unconditionally once the request has left the browser - the client's reading of a response
+  is a separate question from whether the server acted on it. Put the refresh in the same function
+  as the write (ideally in `finally`), and never make it depend on a local success test, on
+  `invalidatesTags` alone, or on a hand-rolled `msg === "success"` comparison. When one transition
+  has several entry points, one handler owns it - a per-path refresh policy is a per-path bug.
+- **Example:**
+  ```ts
+  // WRONG - the refresh happens only if this client liked the answer
+  const payload = await postCancelUnit(body).unwrap();
+  if (payload.msg?.toLowerCase() !== "success") throw new Error();
+
+  // CORRECT - server truth after every outcome; status decides the toast, not the refresh
+  try {
+    const payload = await postCancelUnit(body).unwrap();
+    isCancelled = readEnvelopeStatus(payload?.status) !== "failure";
+  } catch (error) {
+    console.error("Cancel unit failed:", error);
+  } finally {
+    await triggerRefetchUnit();
+  }
+  ```
+
+
+### A validation count is only comparable against the target it was measured on
+- **Date:** 2026-11-23
+- **Mistake:** Wrapping up the attachment-delete GraphQL mapping, the acceptance criterion was
+  "`validate-gql-map.mjs` must not increase the failure count from the baseline of 38". The bare
+  script printed **101** failures and flagged `Mutation.Attachment does not exist` - including the
+  long-standing `/upload/:path` entry whose endpoint the app uses successfully every day. Read at
+  face value that is a catastrophic regression introduced by the new `/delete/` mapping. It was
+  not: the script prefers `.env.local` -> `.env.dev` -> `.env` (see `readEnvUrl`), so it validated
+  `cc-bff-stg.metthier.ai:65000`, while the schema I had introspected (and every deployment file
+  that matters) points at `cc-bff-stg.one-sky.ai`. Two genuinely different schemas - the metthier
+  one has 49 mutation fields and no `Attachment` root at all, so its upload path was already
+  broken before this change. Re-run per environment: 34 failures on one-sky staging and 36 on
+  one-sky QA, with no attachment entry among them.
+- **Root Cause:** "38" was copied from a document written on some other day against some other
+  host, and the failure count was then treated as a property of the CODE. It is a property of the
+  code AND the schema it was checked against. Nothing in the tool's output volunteers which
+  baseline it should be compared to, and the wrong host still produces a well-formed, plausible,
+  much longer list.
+- **Correct Behavior:** Read the script's own endpoint-selection logic before interpreting a single
+  number, pass the target explicitly (`node scripts/validate-gql-map.mjs <url>`), and compare only
+  same-host runs. When an entry that has demonstrably worked in production is reported as broken,
+  that is evidence about the target, not about the change.
+- **Prevention Rule:** A validator's target is part of its contract. Before quoting any
+  pass/fail count as proof, state which environment produced it and confirm that is the
+  environment the claim is about - and re-baseline on that same target rather than reusing a
+  number from a document. A pre-existing failure appearing next to a new change is a signal to
+  verify the target first, never to "fix" the new entry. Same family as "A validator that
+  disagrees with the code it validates manufactures defects" and "HEAD is not `before` when the
+  working tree is the release": the measurement is the suspect until its scope is proven.
+- **Example:**
+  ```powershell
+  # WRONG - the bare script reads .env.dev (metthier): 101 failures, Attachment root absent
+  node scripts/validate-gql-map.mjs
+
+  # CORRECT - name the target, and compare only same-host runs
+  node scripts/validate-gql-map.mjs https://cc-bff-stg.one-sky.ai/graphql
+  #   validated 333 entries -> 34 failures, none in attachmentQueries.ts
+  #   (/upload/:path and /delete/ both resolve here)
+  ```
+
+### PowerShell automatic variables are read-only - never reuse one as a loop variable
+- **Date:** 2026-11-23
+- **Mistake:** Comparing two BFF hosts, the loop was written
+  `foreach ($host in @('https://a/graphql','https://b/graphql')) { ... }`. It died immediately with
+  `WriteError: Cannot overwrite variable Host because it is read-only or constant`, costing a retry
+  and producing no measurement at all.
+- **Root Cause:** `$Host` is one of PowerShell's automatic variables (it is the host program
+  object). PowerShell variable names are case-insensitive, so `$host` is the same thing. The loop
+  variable assignment is a write, and the write is rejected at parse/run time - the same class of
+  failure as the read-only `$HOME` already noted in this session's tooling rules, but easy to hit
+  again because "host" is such a natural name for a list of URLs.
+- **Correct Behavior:** Use a domain-neutral name (`$endpoint`, `$url`, `$target`). The full set
+  worth avoiding: `$Host`, `$Home`, `$Input`, `$Args`, `$Error`, `$Matches`, `$Profile`, `$Pid`,
+  `$PsItem`, `$This`, `$True`, `$False`, `$Null`, plus anything in `$env:`.
+- **Prevention Rule:** In this Windows/PowerShell repo, never name a variable after a generic word
+  without checking it against PowerShell's automatic-variable list - and when a command fails with
+  "read-only or constant", assume a name collision before assuming a quoting or syntax problem.
+- **Example:**
+  ```powershell
+  # WRONG - $Host is the automatic host object, case-insensitively
+  foreach ($host in @('https://a/graphql','https://b/graphql')) { ... }
+
+  # CORRECT
+  foreach ($endpoint in @('https://a/graphql','https://b/graphql')) { ... }
+  ```
+### A refetch that returns the SAME payload does not notify anyone — structural sharing keeps the old reference
+- **Date:** 2026-11-23
+- **Mistake:** After a confirmed attachment delete, the card stayed on screen until the page was
+  reloaded. The plan had assumed `finally { await refetch() }` would clear it, and the smoke test
+  proved otherwise: the refetch ran, the server answered `attachments: null` (the unlink had
+  already committed), and the UI still showed the deleted file. Two rounds went into blaming the
+  backend (`Eventual consistency? Did it really unlink?`) before the refetch's OWN response body
+  settled it: the payload was already clean when it arrived.
+- **Root Cause:** The rebuild effect that turns SOP data into `caseState` depends on
+  `sopData?.data`, and RTK Query applies **structural sharing**: when a refetched payload is
+  deep-equal to the previous one, `data` keeps the SAME reference, so the dependency never
+  changes and the effect never re-runs. Here the payload was `attachments: null` both before and
+  after, because an upload does not invalidate the SOP query (the upload mutation invalidates
+  `Files`, not `Dispatch`) - so the attachment that was being deleted had never existed in
+  `sopData` at all. It lived only in the local mirror, and the "refresh" could not possibly remove
+  it: the thing being refreshed did not contain it. Compounding it, the mirror is
+  `caseState.attachFile`, a copy of a server collection - the failure shape already recorded
+  under "A copy of a server list ... can never be cleared", reached this time through
+  referential equality rather than a truthiness guard.
+- **Correct Behavior:** A successful delete removes the row from the copy that actually holds it,
+  guarded by the server's confirmation, and the refetch stays for everything else. Any later SOP
+  read returns the attachment-free record, so the two can only agree. Verify with a DOM sample
+  taken INSIDE the toast's lifetime: the fixed run cleared the card and showed the success toast
+  in the same 410 ms sample.
+- **Prevention Rule:** "Refresh from the server" only repairs state the server's payload actually
+  carries. Before relying on a refetch to make a row disappear, ask two questions: (1) does the
+  refetched payload contain that row at all, and (2) will it be a DIFFERENT object this time? A
+  deep-equal answer means RTK Query's structural sharing hands back the previous reference and
+  nothing downstream re-renders. Corollary for smoke tests: sample the UI within the toast's
+  lifetime; a reading taken after it expired cannot distinguish "never appeared" from "already
+  gone", which cost an extra cycle here.
+- **Example:**
+  ```tsx
+  // WRONG - the refetch cannot clear a row that the refetched payload never contained,
+  // and an unchanged payload keeps the same reference anyway
+  try { await delFileApi(body).unwrap(); } finally { await refetch(); }
+
+  // CORRECT - remove from the copy that holds it, only once the server confirmed
+  if (readDeleteOutcome(payload)) {
+      setCaseState(prev => prev ? {
+          ...prev,
+          attachFile: (prev.attachFile ?? []).filter(
+              f => !(isAttachment(f) && f.attId === pending.attId)),
+      } : prev);
+  }
+  await refetch();   // still worth it: the rest of the SOP may have moved
+  ```
