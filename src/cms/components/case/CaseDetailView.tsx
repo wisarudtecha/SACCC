@@ -42,9 +42,10 @@ import { ToastContainer } from "@/core/components/crud/ToastContainer"
 import AssignOfficerModal from "../assignOfficer/singleAssignOfficer"
 import { readDeleteOutcome } from "@/core/utils/apiResponseStatus"
 import { readEnvelopeStatus } from "@/core/utils/apiResponseStatus"
+import { buildCloseCaseDispatches } from "./closeCaseDispatch"
 import { joinAssignedUnits, readAssignedUnits } from "./assignedUnits"
 import TextAreaWithCounter from "@/core/components/form/input/TextAreaWithCounter"
-import { UnitWithSop, Unit, CaseSopUnit, CaseSop, dispatchInterface, CancelCase, CancelUnit } from "@/cms/types/dispatch"
+import { UnitWithSop, Unit, CaseSopUnit, CaseSop, CancelCase, CancelUnit } from "@/cms/types/dispatch"
 import removeCaseFromLocalStore from "./caseLocalStorage.tsx/removeCaseFromLocalStore"
 // Type-only: the staff map itself stays behind CaseDisplay's lazy import.
 import type { StaffMarker } from "./createCase/map/staff/staffTypes"
@@ -625,35 +626,119 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
         [postCancelUnit, initialCaseData, triggerRefetchUnit],
     );
 
+    /**
+     * Closes the case with ONE dispatch PER assigned unit.
+     *
+     * A close event (S007) sent WITHOUT `unitId` is read by the server as "close
+     * the case and drop its units": `unitLists` comes back empty and every
+     * unitId readout on the case (Overview "vehicle", the Assigned Officer row,
+     * the map) goes blank - which is exactly the reported symptom. The
+     * transition is unit-scoped, so each assigned unit gets its own event
+     * carrying that unit's own `nodeId` + action pair, built by
+     * buildCloseCaseDispatches (see the CloseCaseDispatch comment).
+     *
+     * A unit that is not at the close stage is REPORTED, never advanced with a
+     * case-level status. A case with no units keeps the legacy single request -
+     * there is no unit to attribute and no unit list to clear.
+     */
     const handleOnChickCloseButton = useCallback(async () => {
         const closeCaseData = closeCaseOption.find(items => caseState?.resultId === items[language === "th" ? "th" : "en"])
-        const dispatchjson = {
-            caseId: caseState?.workOrderNummber,
-            status: sopData?.data?.nextStage?.data?.data?.config?.action,
-            resId: closeCaseData?.resId,
-            resDetail: caseState?.resultDetail
-        } as dispatchInterface;
+        const closeAction = sopData?.data?.nextStage?.data?.data?.config?.action as string | undefined
+        const caseId = caseState?.workOrderNummber
+        const resId = closeCaseData?.resId
+
+        if (!caseId || !closeAction || resId === undefined) {
+            // Nothing is sent, so this must be visible: a silent return here left
+            // the dispatcher staring at an unchanged case.
+            console.error("Close case is missing its dispatch data", { caseId, closeAction, resId })
+            addToast("error", t("case.display.toast.missing_close_case_data"));
+            return
+        }
+
+        setDisableButton(true)
+        const units = sopData?.data?.unitLists ?? []
+        const nameByUnitId = new Map(units.map(unit => [unit.unitId, unit.username || unit.unitId]))
+
         try {
-            if (!dispatchjson ||
-                !dispatchjson.caseId ||
-                !dispatchjson.status ||
-                dispatchjson.resId === undefined ||
-                Object.keys(dispatchjson).length === 0) {
-                console.log(dispatchjson)
-                throw t("case.display.toast.missing_close_case_data");
+            // No units assigned: the legacy case-level close, unchanged.
+            if (units.length === 0) {
+                const payload = await postDispatch({ caseId, status: closeAction, resId, resDetail: caseState?.resultDetail }).unwrap()
+                if (payload.msg?.toLocaleLowerCase() !== "success") {
+                    throw new Error(payload.msg)
+                }
+                dispatchUpdateLocate({ caseId, status: closeAction, resId, resDetail: caseState?.resultDetail })
+                setCaseState(prev => (prev ? { ...prev, status: closeAction } : prev))
+                addToast("success", t("case.display.toast.close_case_success"));
+                await refetch()
+                return
             }
-            const payload = await postDispatch(dispatchjson).unwrap();
-            if (payload.msg?.toLocaleLowerCase() !== "success") {
-                throw Error
+
+            // One SOP per assigned unit. The unitWorkOrder fan-out above drops a
+            // unit whose per-unit lookup failed, so a missing entry is fetched
+            // here rather than silently skipped - a unit left behind is the bug.
+            const sopByUnitId = new Map<string, CaseSop | undefined>()
+            for (const unit of units) {
+                const cached = unitWorkOrder.find(item => item.unit.unitId === unit.unitId)?.Sop
+                if (cached) {
+                    sopByUnitId.set(unit.unitId, cached)
+                    continue
+                }
+                try {
+                    const response = await getSopUnit({ caseId, unitId: unit.unitId }).unwrap()
+                    sopByUnitId.set(unit.unitId, response?.data ?? undefined)
+                } catch (error) {
+                    // Reported by the builder as a skipped unit; the rest still close.
+                    console.error(`Failed to load the SOP of unit ${unit.unitId}`, error)
+                    sopByUnitId.set(unit.unitId, undefined)
+                }
             }
-            addToast("success", t("case.display.toast.close_case_success"));
+
+            const { dispatches, skipped } = buildCloseCaseDispatches({
+                caseId,
+                resId,
+                resDetail: caseState?.resultDetail,
+                closeAction,
+                units,
+                sopByUnitId
+            })
+
+            // Sequential, like every other multi-officer dispatch: the backend
+            // applies SOP stages one at a time.
+            const failedUnitNames: string[] = []
+            for (const dispatch of dispatches) {
+                try {
+                    const payload = await postDispatch(dispatch).unwrap()
+                    if (payload.msg?.toLocaleLowerCase() !== "success") {
+                        throw new Error(payload.msg)
+                    }
+                } catch (error) {
+                    console.error(`Failed to close the case for unit ${dispatch.unitId}`, error)
+                    failedUnitNames.push(nameByUnitId.get(dispatch.unitId) ?? dispatch.unitId)
+                }
+            }
+
+            const closedCount = dispatches.length - failedUnitNames.length
+            if (closedCount > 0) {
+                dispatchUpdateLocate({ caseId, status: closeAction, resId, resDetail: caseState?.resultDetail })
+                setCaseState(prev => (prev ? { ...prev, status: closeAction } : prev))
+            }
+            await refetch()
+
+            const notClosed = [...failedUnitNames, ...skipped.map(item => item.unitName)]
+            if (notClosed.length === 0) {
+                addToast("success", t("case.display.toast.close_case_success"));
+            } else if (closedCount > 0) {
+                addToast("error", `${t("case.display.toast.close_case_fail")}: ${notClosed.join(", ")}`);
+            } else {
+                addToast("error", t("case.display.toast.close_case_fail"));
+            }
         } catch (error) {
             addToast("error", t("case.display.toast.close_case_fail") + ` ${error}`);
+        } finally {
             setDisableButton(false);
         }
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [postDispatch, caseData, caseState])
+    }, [postDispatch, caseState, sopData, unitWorkOrder, getSopUnit, closeCaseOption, language, refetch, addToast, t])
 
     const handleConfirmCancelCase = useCallback(async () => {
         const cancelCaseData = closeCaseOption.find(items => caseState?.resultId === items[language === "th" ? "th" : "en"])

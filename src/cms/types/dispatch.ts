@@ -307,6 +307,25 @@ export interface dispatchInterface {
     unitUser?: string
 }
 
+/**
+ * Closing a case, one event PER assigned unit.
+ *
+ * A close event (`status: closeStatus` = S007) that arrives WITHOUT `unitId` is
+ * read by the server as "close the case and drop its units": `unitLists` comes
+ * back empty, so every unitId readout on the case disappears. The transition is
+ * therefore unit-scoped — `unitId`, `unitUser` and that unit's own `nodeId` are
+ * all REQUIRED here, and `dispatchInterface`'s optional fields are the reason
+ * the omission used to compile.
+ *
+ * Built by `buildCloseCaseDispatches` (components/case/closeCaseDispatch.ts);
+ * do not hand-assemble a close payload anywhere else.
+ */
+export type CloseCaseDispatch = dispatchInterface & {
+    unitId: string
+    unitUser: string
+    nodeId: string
+}
+
 
 export interface CancelCase {
   caseId: string;
