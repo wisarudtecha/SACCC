@@ -97,7 +97,7 @@ const PreviewDataBeforeSubmit: React.FC<PreviewDataBeforeSubmitProps> = ({
                         <span className="font-medium text-gray-700 dark:text-gray-200 text-sm">
                             {t("case.display.attach_file")} :
                         </span>
-                        <AttachedFiles files={caseData?.attachFile} type={"case"} editFormData={true} />
+                        <AttachedFiles files={caseData?.attachFile} type={"case"} />
                         {/* {Array.isArray(caseData.attachFile) && caseData.attachFile.length > 0 && (
                             <div className="mt-2 mb-3">
                                 <div className="grid grid-cols-3 gap-2">

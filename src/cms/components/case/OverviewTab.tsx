@@ -314,7 +314,7 @@ const OverviewTab: React.FC<Props> = ({ caseItem, areas, caseTitle }) => {
                 </div>
               </div>
               <div className="xl:flex items-left justify-left gap-1">
-                <AttachedFiles files={sopData?.attachments} editFormData={false} type={"case"} />
+                <AttachedFiles files={sopData?.attachments} type={"case"} />
               </div>
             </div>
           </div>
@@ -508,7 +508,7 @@ const OverviewTab: React.FC<Props> = ({ caseItem, areas, caseTitle }) => {
             <div className="grid grid-cols-1 space-y-3">
               <ProgressStepPreviewUnit progressSteps={progressSteps} sliceIndex={false} />
               <ProgressSummary progressSteps={progressSteps} sliceIndex={false} />
-              <AttachedFiles files={sopData?.attachments} editFormData={false} type={"close"} />
+              <AttachedFiles files={sopData?.attachments} type={"close"} />
             </div>
           </div>
         </div>

@@ -448,3 +448,45 @@ describe("buildGraphQLQuery - create paths added for previously unmapped endpoin
     expect(result!.variables.input).toEqual({ id: "RP-1" });
   });
 });
+
+// DELETE /delete/ is the attachment delete (core/store/api/file.ts `deleteFileMutation`). It is
+// easy to break silently in two independent ways, so both are pinned here:
+//
+//  1. The document keyword must be `mutation`. gqlMapper derives `isMutation` from
+//     `config.mutation === true || ["PATCH","POST","PUT"].includes(method)` - DELETE is NOT in
+//     that list, so the mapping carries `mutation: true` explicitly.
+//  2. The identifier travels in the BODY, not the URL. If the operation is not treated as a
+//     mutation, the body is dropped from `inputSource` and the input arrives empty, which
+//     gqlMapper then turns into a null mapping ("fallback REST") - i.e. no request at all.
+//     That silent null is the regression this test exists to catch.
+describe("buildGraphQLQuery - Attachment delete", () => {
+  const body = { attId: "ATT-1", filename: "damage.jpg", caseId: "C-1", path: "case" };
+
+  test("DELETE /delete/ maps to DeleteFileCMS with the body as input", () => {
+    const result = buildGraphQLQuery({ url: "/delete/", method: "DELETE", body });
+
+    expect(result).not.toBeNull();
+    expect(result!.query).toContain("mutation");
+    expect(result!.query).not.toContain("query {");
+    expect(result!.query).toContain("Attachment");
+    expect(result!.query).toContain("DeleteFileCMS");
+    expect(result!.query).toContain("DeleteFileCMSInput!");
+    expect(result!.variables.input).toEqual(body);
+  });
+
+  test("the close-case path is forwarded verbatim, because it is a storage folder", () => {
+    const result = buildGraphQLQuery({ url: "/delete/", method: "DELETE", body: { ...body, path: "close" } });
+
+    expect(result!.variables.input).toMatchObject({ path: "close", filename: "damage.jpg" });
+  });
+
+  test("an absent optional caseId is stripped rather than sent as an empty string", () => {
+    const result = buildGraphQLQuery({
+      url: "/delete/",
+      method: "DELETE",
+      body: { attId: "ATT-1", filename: "damage.jpg", caseId: "", path: "case" },
+    });
+
+    expect(result!.variables.input).toEqual({ attId: "ATT-1", filename: "damage.jpg", path: "case" });
+  });
+});

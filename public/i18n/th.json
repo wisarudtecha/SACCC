@@ -4643,8 +4643,12 @@
         "partial_upload": "อัปโหลดไฟล์บางไฟล์ไม่สำเร็จ",
         "loading_case": "กำลังโหลดใบงาน",
         "loading_case_success": "โหลดใบงานสำเร็จ",
-        "loading_case_fail": "โหลดใบงานไม่ สำเร็จ"
-      }
+        "loading_case_fail": "โหลดใบงานไม่ สำเร็จ",
+        "delete_file_success": "ลบไฟล์สำเร็จ",
+        "delete_file_fail": "ลบไฟล์ไม่สำเร็จ"
+      },
+      "delete_file": "ลบไฟล์แนบ",
+      "delete_file_confirm": "ต้องการลบไฟล์นี้หรือไม่? ไฟล์จะถูกนำออกจากเคสและไม่สามารถย้อนกลับได้"
     },
     "sop_card": {
       "comment": "ข้อความ",

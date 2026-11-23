@@ -4490,6 +4490,12 @@
         "status_placeholder_all": "所有状态",
         "create_by_tilte": "创建者",
         "create_by_tilte_placeholder": "创建者..."
+      },
+      "delete_file": "删除附件",
+      "delete_file_confirm": "确定要删除此文件吗？文件将从案例中移除，且无法恢复。",
+      "toast": {
+        "delete_file_success": "文件删除成功",
+        "delete_file_fail": "文件删除失败"
       }
     },
     "sop_card": {

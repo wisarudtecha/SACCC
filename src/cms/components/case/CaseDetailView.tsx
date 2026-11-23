@@ -40,6 +40,7 @@ import { SearchableSelect } from "../SearchInput/SearchSelectInput"
 import { usePermissions, useToast } from "@/core/hooks"
 import { ToastContainer } from "@/core/components/crud/ToastContainer"
 import AssignOfficerModal from "../assignOfficer/singleAssignOfficer"
+import { readDeleteOutcome } from "@/core/utils/apiResponseStatus"
 import TextAreaWithCounter from "@/core/components/form/input/TextAreaWithCounter"
 import { UnitWithSop, Unit, CaseSopUnit, dispatchInterface, CancelCase, CancelUnit } from "@/cms/types/dispatch"
 import removeCaseFromLocalStore from "./caseLocalStorage.tsx/removeCaseFromLocalStore"
@@ -47,6 +48,7 @@ import removeCaseFromLocalStore from "./caseLocalStorage.tsx/removeCaseFromLocal
 import type { StaffMarker } from "./createCase/map/staff/staffTypes"
 import AttachedFiles from "@/cms/components/Attachment/AttachmentPreviewList"
 import { isAttachment, validateFile } from "@/cms/components/Attachment/AttachmentConv"
+import { buildAttachmentDeleteBody } from "./deleteCaseAttachment"
 import { useDeleteFileMutationMutation, usePostUploadFileMutationMutation } from "@/core/store/api/file"
 import { updateCaseInLocalStorage } from "./caseLocalStorage.tsx/caseListUpdate"
 import RetryButton from "@/core/components/form/input/RetryButton"
@@ -300,6 +302,13 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
     const { toasts, addToast, removeToast } = useToast();
     const [disableButton, setDisableButton] = useState<boolean>(false);
     const [disableCloseCancelForm, setDisableCloseCancelForm] = useState<boolean>(false);
+    /**
+     * Attachment the user asked to remove, held until the confirmation dialog is confirmed.
+     * Storing the file (not the index) means a state change while the dialog is open cannot
+     * redirect the delete at a neighbouring row.
+     */
+    const [filePendingDelete, setFilePendingDelete] = useState<FileItem | null>(null);
+    const [isDeletingFile, setIsDeletingFile] = useState<boolean>(false);
     const caseTypeSupTypeData = useMemo(() =>
         JSON.parse(localStorage.getItem("caseTypeSubType") ?? "[]") as CaseTypeSubType[], []
     );
@@ -682,49 +691,118 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
     }, [listCustomerData.length, sopData?.data]);
 
 
-    const handleRemoveCaseFile = useCallback(async (index: number) => {
-        if (!caseState?.attachFile) {
-            console.warn("No attach file");
+    /**
+     * Opens the confirmation dialog for an attachment.
+     *
+     * Nothing is sent from here. Deleting removes the file from storage AND unlinks it from the
+     * case record on the server, so a stray click on the small remove button must not be enough
+     * to do it.
+     */
+    const handleRequestRemoveFile = useCallback((index: number) => {
+        const candidate = caseState?.attachFile?.[index];
+        if (!candidate) {
             return;
         }
-        const fileToRemove = caseState.attachFile[index];
-        if (isAttachment(fileToRemove)) {
+        // A not-yet-uploaded `File` never reached the server, so there is nothing to confirm and
+        // nothing to delete remotely - dropping it from the form is the whole operation.
+        if (!isAttachment(candidate)) {
+            setCaseState(prev => prev ? {
+                ...prev,
+                attachFile: (prev.attachFile ?? []).filter((_file, i) => i !== index),
+            } : prev);
+            return;
+        }
+        setFilePendingDelete(candidate);
+    }, [caseState?.attachFile]);
+
+    /**
+     * Deletes the attachment held by the confirmation dialog.
+     *
+     * Two rules this handler exists to enforce:
+     *
+     *  1. Success comes from the envelope (`readDeleteOutcome`), never from the presence of a
+     *     payload. `normalizeToApiResponse` coerces `data` to `[]`, so `result.data` is truthy
+     *     even for a rejected request - the previous version of this handler read that as success
+     *     and dropped the row from the screen.
+     *  2. The SOP is refetched afterwards, unconditionally. `DeleteFileCMS` unlinks the attachment
+     *     from the case record, so the SOP is the authority on what remains; and `handleSaveChanges`
+     *     submits `sopData.data.attachments` (not `caseState.attachFile`), so a local-only removal
+     *     would be silently undone by the next save. The `finally` keeps that refresh independent
+     *     of how this client happened to read the response.
+     */
+    const handleConfirmRemoveFile = useCallback(async () => {
+        const pending = filePendingDelete;
+        if (!pending || !isAttachment(pending)) {
+            setFilePendingDelete(null);
+            return;
+        }
+
+        const body = buildAttachmentDeleteBody(pending, caseState?.workOrderNummber || "");
+        setIsDeletingFile(true);
+        let succeeded = false;
+        try {
             try {
-                const result = await delFileApi({
-                    attId: fileToRemove.attId,
-                    caseId: caseState.workOrderNummber || "",
-                    filename: fileToRemove.attName,
-                    path: "case"
-                });
-
-                if (!result.data) {
-                    console.error(`Failed to delete ${fileToRemove.attName}`);
-                    addToast("error", `${t("case.display.toast.upload_file_fail")}: ${fileToRemove}`);
-                    return;
-                }
-
-                console.log(`Successfully deleted ${fileToRemove.attName}`);
+                const payload = await delFileApi(body).unwrap();
+                succeeded = readDeleteOutcome(payload);
             } catch (error) {
-                console.error(`Failed to delete ${fileToRemove.attName}:`, error);
-                addToast("error", `${t("case.display.toast.upload_file_fail")}: ${fileToRemove}`);
-                return;
+                console.error(`Failed to delete ${pending.attName}:`, error);
+            }
+            if (succeeded) {
+                // Drop the row from the only copy that actually holds it.
+                //
+                // `caseState.attachFile` is a MIRROR of `sopData.data.attachments`, but an
+                // upload does not go through the SOP query (the upload mutation invalidates the
+                // "Files" tag, not "Dispatch"), so a just-uploaded attachment exists ONLY in this
+                // local array while `sopData.data.attachments` still holds the pre-upload value.
+                // After the delete the refetch comes back with `attachments: null` - deep-equal to
+                // that pre-upload value - and RTK Query's structural sharing keeps the SAME
+                // `data` reference, so the case-rebuild effect (whose only data dependency is
+                // `sopData?.data`) never re-runs. Relying on the refetch alone therefore leaves
+                // the deleted card on screen until the page is reloaded.
+                //
+                // This is not an optimistic guess: it runs only after the server confirmed the
+                // unlink, and any later SOP read returns the attachment-free record, so the
+                // rebuild effect can only agree with it.
+                setCaseState(prev => prev ? {
+                    ...prev,
+                    attachFile: (prev.attachFile ?? []).filter(
+                        (file) => !(isAttachment(file) && file.attId === pending.attId)
+                    ),
+                } : prev);
+            }
+            addToast(
+                succeeded ? "success" : "error",
+                t(succeeded
+                    ? "case.display.toast.delete_file_success"
+                    : "case.display.toast.delete_file_fail")
+            );
+        } finally {
+            setIsDeletingFile(false);
+            setFilePendingDelete(null);
+            // The refresh is unconditional, but its OWN failure must not escape: `onConfirm` calls
+            // this without awaiting it, so a rejected refetch would surface as an unhandled
+            // promise rejection. The delete already reported its own outcome, and the next SOP
+            // load reconciles the list anyway.
+            try {
+                await refetch();
+            } catch (refreshError) {
+                console.error("Failed to refresh the case after deleting an attachment:", refreshError);
             }
         }
 
-        setCaseState((prev) => {
-            if (!prev) return prev;
+    }, [filePendingDelete, caseState?.workOrderNummber, delFileApi, addToast, t, refetch]);
 
-            const updatedFiles = (prev.attachFile ?? []).filter((_file, i) => i !== index);
+    /**
+     * Deleting an attachment is allowed only while the case is still open: the result block that
+     * carries close/cancel evidence disappears at a terminal status, and editing evidence after
+     * the case is closed is not a supported action.
+     */
+    const canDeleteAttachments =
+        permissions.hasPermission("case.attach_file") && !disableCloseCancelForm && !isDeletingFile;
 
-            return {
-                ...prev,
-                attachFile: updatedFiles,
-            };
-        });
-
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [caseState?.attachFile]);
+    const pendingDeleteName = filePendingDelete
+        ? (isAttachment(filePendingDelete) ? filePendingDelete.attName : filePendingDelete.name)
+        : "";
 
     const handleSelectOfficer = useCallback((selectedOfficer: UnitWithSop) => {
         setShowOFFicersData(prev => (prev?.unit.unitId === selectedOfficer.unit.unitId ? null : selectedOfficer));
@@ -1234,8 +1312,8 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                                 )}
                                 <AttachedFiles
                                     files={caseState?.attachFile}
-                                    editFormData={false}
-                                    onRemove={handleRemoveCaseFile}
+                                    canRemove={canDeleteAttachments}
+                                    onRemove={handleRequestRemoveFile}
                                     type={"case"}
                                 />
                                 <AssignedOfficers
@@ -1320,8 +1398,8 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                                                     </div>
                                                     <AttachedFiles
                                                         files={caseState?.attachFile}
-                                                        editFormData={false}
-                                                        onRemove={handleRemoveCaseFile}
+                                                        canRemove={canDeleteAttachments}
+                                                        onRemove={handleRequestRemoveFile}
                                                         type={"close"}
                                                     />
                                                 </div>
@@ -1466,6 +1544,24 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                 description={t("case.display.close_case_detail")}
                 confirmButtonText={t("common.confirm")}
                 confirmButtonVariant="outline"
+                cancelButtonText={t("common.cancel")}
+            />
+
+            {/* Attachment delete. The dialog owns the target: `onRemove` only opens it, so no
+                request can be sent by a stray click on the card's remove button. */}
+            <ConfirmationModal
+                isOpen={filePendingDelete !== null}
+                onClose={() => setFilePendingDelete(null)}
+                onConfirm={() => { void handleConfirmRemoveFile(); }}
+                title={t("case.display.delete_file")}
+                description={
+                    <>
+                        {t("case.display.delete_file_confirm")}
+                        <strong className="mt-2 block break-all">{pendingDeleteName}</strong>
+                    </>
+                }
+                confirmButtonText={t("common.confirm")}
+                confirmButtonVariant="error"
                 cancelButtonText={t("common.cancel")}
             />
 

@@ -4645,8 +4645,12 @@
         "partial_upload": "Some files failed to upload.",
         "loading_case": "Loading Case.",
         "loading_case_success": "Loading Case Successfully.",
-        "loading_case_fail": "Loading Case Failed."
-      }
+        "loading_case_fail": "Loading Case Failed.",
+        "delete_file_success": "File deleted successfully.",
+        "delete_file_fail": "Failed to delete file."
+      },
+      "delete_file": "Delete attachment",
+      "delete_file_confirm": "Delete this file? It will be removed from the case and this cannot be undone."
     },
     "sop_card": {
       "comment": "Comment",

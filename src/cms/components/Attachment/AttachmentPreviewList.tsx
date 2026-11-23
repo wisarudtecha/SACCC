@@ -96,6 +96,7 @@ export const FilePreviewCard: React.FC<FilePreviewCardProps> = ({
     className,
     wrapperClassName
 }) => {
+    const { t } = useTranslation();
     const [preview, setPreview] = useState<string | null>(null);
     const [mediaType, setMediaType] = useState<'image' | 'video'>('image');
     const [isRemoving, setIsRemoving] = useState<boolean>(false);
@@ -167,9 +168,12 @@ export const FilePreviewCard: React.FC<FilePreviewCardProps> = ({
                 {!disabled && onRemove && (
                     <Button
                         onClick={handleRemove}
-                        className="absolute top-2 right-2 z-10 rounded-full w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-red-500 hover:bg-red-600 text-white disabled:bg-red-400"
+                        className="absolute top-2 right-2 z-10 rounded-full w-6 h-6 flex items-center justify-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100 focus:opacity-100 transition-opacity bg-red-500 hover:bg-red-600 text-white disabled:bg-red-400"
                         size="sm"
                         disabled={isRemoving}
+                        // Icon-only button: without this it is announced as just "button".
+                        ariaLabel={t("case.display.delete_file")}
+                        title={t("case.display.delete_file")}
                     >
                         <X className="w-3 h-3" />
                     </Button>
@@ -379,13 +383,21 @@ export const FilePreviewCardWithDownload: React.FC<FilePreviewCardProps> = ({
 
 const AttachedFiles = ({
     files,
-    editFormData,
+    canRemove = false,
     onRemove,
     type,
     className
 }: {
     files?: FileItem[];
-    editFormData: boolean;
+    /**
+     * Whether a remove (delete) affordance is offered at all.
+     *
+     * Deliberately NOT named after the form's edit mode: deleting an attachment is a server call,
+     * so the screen has to decide it from permission + case state (`case.attach_file`, and the case
+     * not being closed/cancelled). This prop only controls the button; the screen's `onRemove`
+     * decides what actually happens.
+     */
+    canRemove?: boolean;
     onRemove?: (index: number) => void;
     type: string;
     className?: string;
@@ -408,7 +420,7 @@ const AttachedFiles = ({
                             formatFileSize={formatFileSize}
                             onRemove={onRemove}
                             type={type}
-                            disabled={!editFormData}
+                            disabled={!canRemove}
                             getFileIcon={getFileIcon}
                         />
                     )}

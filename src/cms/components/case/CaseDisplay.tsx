@@ -380,7 +380,6 @@ const FormFieldValueDisplay: React.FC<FormFieldValueDisplayProps> = ({ caseData,
                     </div>
                     <AttachedFiles
                         files={caseData?.attachFile}
-                        editFormData={false}
                         type={"close"}
                     />
                 </div>

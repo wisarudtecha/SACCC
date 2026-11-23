@@ -13,6 +13,11 @@ interface ButtonProps {
   disabled?: boolean; // Disabled state
   className?: string; // Disabled state
   title?: string; // Button title
+  /**
+   * Accessible name for icon-only buttons. `title` renders as a tooltip and is only a weak
+   * fallback for assistive tech; an icon-only button with no text needs this to be announced.
+   */
+  ariaLabel?: string;
   role?: string; // Button role
   priority?: string;
   endIconClass?:string
@@ -28,6 +33,7 @@ const Button: React.FC<ButtonProps> = ({
   className = "",
   disabled = false,
   title = "",
+  ariaLabel,
   role = "",
   priority = "normal",
   endIconClass = ""
@@ -110,6 +116,7 @@ const Button: React.FC<ButtonProps> = ({
       onClick={onClick}
       disabled={disabled}
       title={title}
+      aria-label={ariaLabel}
       role={role}
     >
       {startIcon && <span className="flex items-center">{startIcon}</span>}
