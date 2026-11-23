@@ -1,4 +1,10 @@
 {
+  "0.106.0": {
+    "date": "2026-11-23",
+    "segment": "MINOR",
+    "notes": "feat(cms): attachments on a case can be deleted\n- An attachment can now be removed from the case screen, after a confirmation that names the file. Previously the remove button did nothing, so a wrong or outdated document stayed on the case for good.\n- The file is removed from the case record as well as from storage, so it no longer comes back the next time the case is saved.\n- Attachments added while editing a case now upload. Adding a file used to fail quietly and the case was saved without it.\nfix(cms): closing a case no longer clears its officers\n- Closing a case used to empty the assignment on the case: the assigned officer row, the vehicle shown on the overview and the officer markers on the map disappeared even though the officers were still on the case. Closing now advances each assigned officer's step on the case, so the assignment is kept.\n- When one officer's step cannot be closed, the message names the officers involved instead of showing a generic failure.\nfix(cms): an officer removed from a case disappears immediately\n- Cancelling an officer's assignment now removes the name from the case straight away, instead of leaving it there until the page is reloaded.\n- The result is read from the server and the case is refreshed either way, so what is on screen always matches what is stored.\nfix(cms): one name for each officer\n- An officer is named the same way everywhere - the person's name followed by their unit in brackets, such as สมชาย ใจดี (UNIT-0986) - instead of a different label on the case page, in the officer assignment table and in the detail popups.\n- Searching the officer list also matches the person's name, not only the unit code.",
+    "author": "Wisarud Techa"
+  },
   "0.105.0": {
     "date": "2026-11-19",
     "segment": "MINOR",
