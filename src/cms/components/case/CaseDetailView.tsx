@@ -43,6 +43,7 @@ import AssignOfficerModal from "../assignOfficer/singleAssignOfficer"
 import { readDeleteOutcome } from "@/core/utils/apiResponseStatus"
 import { readEnvelopeStatus } from "@/core/utils/apiResponseStatus"
 import { buildCloseCaseDispatches } from "./closeCaseDispatch"
+import { resolveOfficerLabel } from "@/cms/utils/officerIdentity"
 import { joinAssignedUnits, readAssignedUnits } from "./assignedUnits"
 import TextAreaWithCounter from "@/core/components/form/input/TextAreaWithCounter"
 import { UnitWithSop, Unit, CaseSopUnit, CaseSop, CancelCase, CancelUnit } from "@/cms/types/dispatch"
@@ -152,7 +153,14 @@ const OfficerItem = memo(({
         }
     }, [permissions, officer, onSelectOfficer]);
 
-    const fullname = officer.unit.firstName + " " + officer.unit.lastName
+    // The SAME label the assignment table renders - person name first, unit id in
+    // parentheses (resolveOfficerLabel). The two surfaces used to name the same
+    // officer differently, which is what made the assignment list read as an ID.
+    const identity = resolveOfficerLabel({
+        personName: `${officer.unit.firstName ?? ""} ${officer.unit.lastName ?? ""}`.trim(),
+        username: officer.unit.username,
+        unitId: officer.unit.unitId
+    })
 
     return (
         <div
@@ -161,9 +169,9 @@ const OfficerItem = memo(({
         >
             <div className="flex items-center justify-between">
                 <div className="flex items-center">
-                    {getAvatarIconFromString(fullname, "bg-blue-600 dark:bg-blue-700 mx-1")}
+                    {getAvatarIconFromString(identity.primary, "bg-blue-600 dark:bg-blue-700 mx-1")}
                     <span className="ml-2 cursor-pointer" onClick={handleOfficerClick}>
-                        {fullname}
+                        {identity.label}
                     </span>
                 </div>
                 {permissions.hasPermission("case.assign") &&

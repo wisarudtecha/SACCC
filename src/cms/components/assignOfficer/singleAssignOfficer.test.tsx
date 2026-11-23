@@ -96,6 +96,21 @@ vi.mock("@/cms/store/api/dispatch", () => ({
   }),
 }));
 
+// The roster carries no person name, so the modal resolves each row's username
+// through the user lookup. Mutable per test: the fallback path matters as much as
+// the resolved one (a row must never render blank).
+const usersState = vi.hoisted(() => ({ rows: [] as Array<Record<string, unknown>> }));
+
+vi.mock("@/core/store/api/userApi", () => ({
+  useGetUsersQuery: () => ({
+    data: { data: usersState.rows },
+    isLoading: false,
+    error: undefined,
+  }),
+}));
+
+const KNOWN_USER = { username: "officer.one", firstName: "Somchai", lastName: "Jaidee", photo: "" };
+
 import AssignOfficerModal from "./singleAssignOfficer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -136,6 +151,7 @@ beforeEach(() => {
   settingsState.showAssignedCases = true;
   settingsState.enableRecommendRanking = true;
   settingsState.etaTtlInPicker = true;
+  usersState.rows = [KNOWN_USER];
   localStorage.clear();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -200,5 +216,24 @@ describe("AssignOfficerModal — GIS entitlement", () => {
     expect(text).not.toContain(WORKLOAD_HEADER);
     expect(text).not.toContain("case.assign_officer_modal.assigned_cases");
     expect(text).not.toContain("case.assign_officer_modal.recommend_button");
+  });
+});
+
+describe("AssignOfficerModal — one identity per officer", () => {
+  it("labels a row with the person's name and the unit id, not the unit's own name", async () => {
+    await mount();
+
+    const text = pageText();
+    // The same label the case detail renders - the two used to disagree, which is
+    // what made the assignment table read as an ID.
+    expect(text).toContain("Somchai Jaidee (unit-1)");
+    expect(text).not.toContain(OFFICER.unitName);
+  });
+
+  it("falls back to the unit name when the lookup knows nothing about the officer", async () => {
+    usersState.rows = [];
+    await mount();
+
+    expect(pageText()).toContain("Officer One (unit-1)");
   });
 });

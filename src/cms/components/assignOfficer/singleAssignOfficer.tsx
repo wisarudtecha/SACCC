@@ -10,12 +10,16 @@ import { ScrollArea } from "@/core/components/ui/scorllarea/scroll-area"
 import { unitStatusConfig } from "@/cms/components/ui/status/status"
 import { Area, mergeArea } from "@/cms/store/api/area"
 import { useGetUnitQuery } from "@/cms/store/api/dispatch"
+import { useGetUsersQuery } from "@/core/store/api/userApi"
+import type { UserProfile } from "@/core/types/user"
+import { buildUserInfoIndex } from "@/cms/components/case/createCase/map/staff/casePanelModel"
+import { resolveOfficerLabel } from "@/cms/utils/officerIdentity"
 import { Unit, CaseSop } from "@/cms/types/dispatch"
 import { UnitStatus } from "@/cms/types/unit"
 import { AvatarFallback } from "@/core/components/ui/avatar/Avatarv2"
 import { useTranslation } from "@/core/hooks/useTranslation"
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react"
-import { useState, useMemo, useEffect, useRef, type ReactNode } from "react"
+import { useState, useMemo, useEffect, useRef, useCallback, type ReactNode } from "react"
 import type { MapLatLon } from "@/cms/components/case/createCase/map/mapTypes"
 import { buildWorkloadByUnitId } from "@/cms/components/assignOfficer/workload/unitWorkloadAdapter"
 import { compareWorkloadRank, getWorkloadRank } from "@/cms/components/assignOfficer/workload/workloadRank"
@@ -45,6 +49,16 @@ import type { RouteState } from "@/cms/components/case/createCase/map/staff/rout
 // `grid-cols-[15%_11%_13%_15%_12%_14%_20%]` this replaces is what let the ETA/TTL
 // column outlive the GIS add-on it belongs to.
 const OFFICER_GRID_CLASS = "grid gap-3"
+
+/**
+ * Same page size CasePanel / CaseHistory use to resolve a username to a name.
+ *
+ * The roster response (`GET /dispatch/{caseId}/units` → `Unit`) carries NO person
+ * name at all — only `unitName`, `unitId` and `username`. Without this lookup the
+ * table can only label a row with its unit name, which is why the same officer
+ * used to read as a name on the case page and as a code in this table.
+ */
+const USER_LOOKUP_PAGE = { start: 0, length: 1000 } as const
 
 /** Default wrapper for a cell; a column can override it (name is inset, area is muted). */
 const DEFAULT_OFFICER_CELL_CLASS = "flex items-center justify-center"
@@ -187,6 +201,12 @@ interface OfficerRowContext {
   officer: Unit
   /** The CASE's area label - the same for every row, so it is resolved once per render. */
   areaLabel: string
+  /** "สมชาย ใจดี (UNIT-0986)" - see resolveOfficerLabel; one identity for every surface. */
+  officerLabel: string
+  /** The identity part alone - avatar initials must never come from the id. */
+  officerPrimary: string
+  /** A photo from the user lookup, falling back to the unit's own. */
+  officerPhoto: string | null
   unitStatuses: UnitStatus[]
   workload: UnitWorkload | undefined
   routeState: RouteState
@@ -214,8 +234,8 @@ function renderOfficerCell(
         <>
           <Avatar className="w-8 h-8">
             <AvatarFallback className="bg-gray-200 text-gray-700 text-xs dark:bg-gray-700 dark:text-white">
-              {officer.photo ?
-                <img src={officer.photo} alt="officer" className="w-full h-full object-cover" /> : officer.unitName
+              {context.officerPhoto ?
+                <img src={context.officerPhoto} alt="officer" className="w-full h-full object-cover" /> : context.officerPrimary
                   .split(" ")
                   .map((n) => n[0])
                   .join("")
@@ -223,7 +243,7 @@ function renderOfficerCell(
             </AvatarFallback>
           </Avatar>
           <span className="text-gray-800 dark:text-white font-medium">
-            {officer.unitName}
+            {context.officerLabel}
           </span>
         </>
       )
@@ -369,6 +389,29 @@ export default function AssignOfficerModal({
     [sopUnitLists]
   )
 
+  // --- One identity per officer -------------------------------------------------
+  // The roster has no person name, so each row's username is resolved through the
+  // same bulk user lookup the map's case panel uses (username -> name + photo).
+  // Gated on `open`: this modal is mounted (closed) on every case page, so an
+  // unconditional fetch would ask for the org's users before anyone opened the
+  // picker. RTK caches it under the "User" tag, so reopening costs no request.
+  const { data: usersData } = useGetUsersQuery(USER_LOOKUP_PAGE, { skip: !open })
+  const userInfoIndex = useMemo(
+    () => buildUserInfoIndex((usersData?.data as unknown as UserProfile[] | undefined) ?? []),
+    [usersData?.data]
+  )
+  // A failed or slow lookup costs only the name: resolveOfficerLabel falls back to
+  // the unit name, then the username, so a row is never blank.
+  const officerIdentity = useCallback(
+    (officer: Unit) => resolveOfficerLabel({
+      personName: userInfoIndex.get(officer.username)?.label,
+      unitName: officer.unitName,
+      username: officer.username,
+      unitId: officer.unitId
+    }),
+    [userInfoIndex]
+  )
+
   // Seed/reset the selection ONLY on the modal's open-state TRANSITIONS. The
   // deps below churn while the modal is open: every dispatch POST (each
   // officer of a batch) invalidates the "Dispatch" tag and refetches the SOP,
@@ -492,25 +535,23 @@ export default function AssignOfficerModal({
   }, [areaList, caseData?.provId, caseData?.countryId, caseData?.distId, language])
 
   const filteredOfficers = useMemo(() => {
-    if (!searchTerm.trim()) return rosterOfficers
-    const searchLower = searchTerm.toLowerCase()
-    return rosterOfficers.filter((officer) =>
-      officer.username.toLowerCase().includes(searchLower) ||
-      officer.deptId.toLowerCase().includes(searchLower) ||
-      officer.unitId.toLowerCase().includes(searchTerm) ||
-      officer.skillLists.find(item => item[language === "en" ? "en" : "th"]?.toLowerCase().includes(searchLower)) ||
-      (() => {
-        const matchedArea = areaList.find(
-          item =>
-            caseData?.provId === item.provId &&
-            caseData?.countryId === item.countryId &&
-            caseData?.distId === item.distId
-        );
-        return matchedArea ? mergeArea(matchedArea, language).toLocaleLowerCase().includes(searchTerm) : "";
-      })()
-    )
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rosterOfficers, searchTerm])
+    const term = searchTerm.trim().toLowerCase()
+    if (!term) return rosterOfficers
+    return rosterOfficers.filter((officer) => {
+      // The RESOLVED label is searchable too: a dispatcher knows the person's
+      // name, and the person's name is not on the unit record at all.
+      const identity = officerIdentity(officer)
+      const skills = officer.skillLists ?? []
+      return (
+        identity.label.toLowerCase().includes(term) ||
+        officer.username.toLowerCase().includes(term) ||
+        officer.deptId.toLowerCase().includes(term) ||
+        officer.unitId.toLowerCase().includes(term) ||
+        skills.some(item => (item[language === "en" ? "en" : "th"] ?? "").toLowerCase().includes(term)) ||
+        caseAreaLabel.toLocaleLowerCase().includes(term)
+      )
+    })
+  }, [rosterOfficers, searchTerm, officerIdentity, language, caseAreaLabel])
 
   const sortedOfficers = useMemo(() =>
     [...filteredOfficers].sort((a, b) => {
@@ -759,6 +800,11 @@ export default function AssignOfficerModal({
                         // but the checkbox is disabled and selection guards
                         // (above) make it unselectable by any path.
                         const isAssignedToCase = assignedUnitIds.has(officer.unitId)
+                        // Resolved once per row, not per cell: the name, its initials
+                        // and the photo all come from the same identity.
+                        const identity = officerIdentity(officer)
+                        const officerPhoto = userInfoIndex.get(officer.username)?.photo
+                          ?? (officer.photo?.trim() || null)
                         return (
                           <div
                             key={officer.unitId}
@@ -795,6 +841,9 @@ export default function AssignOfficerModal({
                                   {renderOfficerCell(column.id, {
                                     officer,
                                     areaLabel: caseAreaLabel,
+                                    officerLabel: identity.label,
+                                    officerPrimary: identity.primary,
+                                    officerPhoto,
                                     unitStatuses: unitStatus,
                                     workload: workloadByUnitId[officer.unitId],
                                     routeState: officerRoutes.routeStateFor(officer.unitId),
@@ -830,21 +879,24 @@ export default function AssignOfficerModal({
               </div>
             )}
             <div className="flex flex-wrap gap-2 mt-2 max-h-20 overflow-y-auto custom-scrollbar">
-              {selectedOfficerObjects.map((officer) => (
-                <Badge key={officer.unitId}>
-                  {getAvatarIconFromString(officer.unitName, "bg-blue-600 dark:bg-blue-700 my-1")}
-                  {officer.unitName}
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handleSelectOfficer(officer.unitId)
-                    }}
-                    className="ml-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </Badge>
-              ))}
+              {selectedOfficerObjects.map((officer) => {
+                const identity = officerIdentity(officer)
+                return (
+                  <Badge key={officer.unitId}>
+                    {getAvatarIconFromString(identity.primary, "bg-blue-600 dark:bg-blue-700 my-1")}
+                    {identity.label}
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        handleSelectOfficer(officer.unitId)
+                      }}
+                      className="ml-2 text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </Badge>
+                )
+              })}
             </div>
           </div>
         )}
