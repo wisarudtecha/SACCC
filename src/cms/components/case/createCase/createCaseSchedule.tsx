@@ -328,12 +328,13 @@ export default function CaseDetailViewSchedule({ onBack, caseData, disablePageMe
                 console.log(`Original files: ${originalFiles.length}`);
 
                 // Step 1: Handle file changes (DELETE FROM SERVER & UPLOAD NEW)
-                const fileChanges = await handleFileChanges(
-                    caseState.attachFile || [],
+                const fileChanges = await handleFileChanges({
+                    currentFiles: caseState.attachFile || [],
                     originalFiles,
-                    caseState.workOrderNummber,
-                    delFileApi
-                );
+                    caseId: caseState.workOrderNummber,
+                    delFileApi,
+                    postUploadFile,
+                });
 
                 if (fileChanges.errors.length > 0) {
                     console.warn("⚠️ File operation errors:", fileChanges.errors);
