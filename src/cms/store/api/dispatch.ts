@@ -70,6 +70,13 @@ export const dispantchApi = baseApi.injectEndpoints({
                 url: `/dispatch/${params.caseId}/SOP/unit/${params.unitId}`,
                 method: "GET",
             }),
+            // Without this the per-unit SOP is invisible to invalidation: every
+            // dispatch and every cancel invalidates "Dispatch", but a query that
+            // provides nothing keeps serving whatever it cached first, so the
+            // per-officer next stage on the case detail chips stayed stale until a
+            // page reload. A lazy (unmounted) entry is only marked invalid here -
+            // the network call happens when its unit is looked up again.
+            providesTags: ["Dispatch"],
         }),
 
         postCancelCaseMutation: builder.mutation<ApiResponse<null>, CancelCase>({

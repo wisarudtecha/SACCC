@@ -41,8 +41,10 @@ import { usePermissions, useToast } from "@/core/hooks"
 import { ToastContainer } from "@/core/components/crud/ToastContainer"
 import AssignOfficerModal from "../assignOfficer/singleAssignOfficer"
 import { readDeleteOutcome } from "@/core/utils/apiResponseStatus"
+import { readEnvelopeStatus } from "@/core/utils/apiResponseStatus"
+import { joinAssignedUnits, readAssignedUnits } from "./assignedUnits"
 import TextAreaWithCounter from "@/core/components/form/input/TextAreaWithCounter"
-import { UnitWithSop, Unit, CaseSopUnit, dispatchInterface, CancelCase, CancelUnit } from "@/cms/types/dispatch"
+import { UnitWithSop, Unit, CaseSopUnit, CaseSop, dispatchInterface, CancelCase, CancelUnit } from "@/cms/types/dispatch"
 import removeCaseFromLocalStore from "./caseLocalStorage.tsx/removeCaseFromLocalStore"
 // Type-only: the staff map itself stays behind CaseDisplay's lazy import.
 import type { StaffMarker } from "./createCase/map/staff/staffTypes"
@@ -288,8 +290,20 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
     const [editFormData, setEditFormData] = useState<boolean>(false);
     const [assignedOfficers, setAssignedOfficers] = useState<Unit[]>([]);
     const [showOfficersData, setShowOFFicersData] = useState<UnitWithSop | null>(null);
-    const [dispatchUnit, setDispatchUnit] = useState<CaseSopUnit[] | null>(null);
-    const [unitWorkOrder, setUnitWorkOrder] = useState<UnitWithSop[]>([]);
+    /**
+     * Per-unit SOP, keyed by unitId.
+     *
+     * Only this map is stateful. The LIST of officers on the case is never copied
+     * into state - it is read from the SOP on every render (`assignedUnits`
+     * below) - because a copy is what kept a cancelled officer's chip on screen:
+     * the effect that maintained it only overwrote the copy while `unitLists` was
+     * truthy, so "the last officer was removed" (an absent or empty field) could
+     * not clear it, and only a page reload did.
+     *
+     * The map itself is unavoidable: the per-unit next stage the officer's action
+     * button reads is not part of `unitLists` and comes from a second lookup.
+     */
+    const [unitSopById, setUnitSopById] = useState<Record<string, CaseSop>>({});
     const [isCustomerPanelOpen, setIsCustomerPanelOpen] = useState(false);
     const [showPreviewData, setShowPreviewData] = useState(false);
     const [listCustomerData, setListCustomerData] = useState<Customer[]>([])
@@ -328,6 +342,20 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
             skip: !initialCaseData?.caseId
         }
     );
+    /**
+     * The officers on this case - the ONE definition, read straight from the SOP.
+     *
+     * Nothing copies this into state. `readAssignedUnits` normalises the absent /
+     * null / empty forms to `[]`, so "the last officer was cancelled" is a real,
+     * final answer instead of a value that fails a truthiness check and leaves a
+     * stale name on screen. See the note on `unitSopById` above.
+     */
+    const assignedUnits = useMemo(
+        () => readAssignedUnits(sopData?.data?.unitLists),
+        [sopData?.data?.unitLists]
+    );
+
+
     // Close is allowed when the case is already at a close-ready status, or when
     // the SOP's next step will move it to "closed" (S007) - the latter lets
     // workflows with non-standard status ids still close from the UI.
@@ -399,17 +427,6 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
     }, [onMessage, websocket, connectionState, isConnected, caseState]);
 
 
-    useEffect(() => {
-        if (sopData?.data && initialCaseData) {
-            if (sopData.data.unitLists) {
-                setDispatchUnit(sopData.data.unitLists)
-            }
-        }
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sopData?.data, initialCaseData?.caseId]);
-
-
     const triggerRefetchUnit = useCallback(async () => {
         const result = await refetch();
         setRefetchTriggerUnit(prev => !prev);
@@ -469,69 +486,144 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
     };
 
 
+    /**
+     * Fetches each assigned unit's OWN SOP, keyed by unitId.
+     *
+     * This is enrichment only: it never decides WHICH officers are on the case
+     * (`assignedUnits` does, straight from the SOP). A unit that has left the list
+     * is dropped from this map on the next run, so a cancelled officer cannot come
+     * back through a cached per-unit response.
+     *
+     * The cleanup invalidates the run in flight: React calls it before the next
+     * run, so a slow answer from an earlier list can never overwrite a newer one.
+     */
     useEffect(() => {
-        if (!dispatchUnit || dispatchUnit.length === 0) {
-            setUnitWorkOrder([]);
+        const caseId = initialCaseData?.caseId;
+        if (!caseId || assignedUnits.length === 0) {
+            // Nobody assigned: drop every per-unit SOP. Keeping them would let a
+            // later assignment render a previous officer's stage.
+            setUnitSopById(previous => (Object.keys(previous).length === 0 ? previous : {}));
             return;
         }
 
-        const fetchData = async () => {
-            const results = await Promise.all(
-                dispatchUnit.map(async (item) => {
-                    try {
-                        const data = await getSopUnit({
-                            caseId: initialCaseData?.caseId || "",
-                            unitId: item.unitId,
-                        }).unwrap();
+        let isCurrent = true;
 
-                        if (data?.data) {
-                            return { unit: item, Sop: data.data };
-                        }
-                    } catch (err) {
-                        console.error("Error fetching SOP unit:", err);
+        const fetchSopPerUnit = async () => {
+            const entries = await Promise.all(
+                assignedUnits.map(async (unit): Promise<[string, CaseSop] | null> => {
+                    try {
+                        const response = await getSopUnit({ caseId, unitId: unit.unitId }).unwrap();
+                        return response?.data ? [unit.unitId, response.data] : null;
+                    } catch (error) {
+                        // One unit's SOP failing costs that unit's action button,
+                        // not the whole list - `joinAssignedUnits` renders the rest.
+                        console.error(`Failed to load the SOP of unit ${unit.unitId}`, error);
+                        return null;
                     }
-                    return null;
                 })
             );
 
-            setUnitWorkOrder(results.filter((r): r is UnitWithSop => r !== null));
+            if (!isCurrent) {
+                return;
+            }
+
+            const nextByUnitId: Record<string, CaseSop> = {};
+            for (const entry of entries) {
+                if (entry) {
+                    nextByUnitId[entry[0]] = entry[1];
+                }
+            }
+            setUnitSopById(nextByUnitId);
         };
 
-        fetchData();
-    }, [dispatchUnit, sopData, getSopUnit, refetchTriggerUnit, initialCaseData?.caseId]);
+        void fetchSopPerUnit();
+
+        return () => {
+            isCurrent = false;
+        };
+    }, [assignedUnits, getSopUnit, refetchTriggerUnit, initialCaseData?.caseId]);
+
+    /**
+     * What the chips render: the live assigned list joined with the per-unit SOP.
+     *
+     * Derived, not stored - that is the fix. A cancelled unit is absent from
+     * `assignedUnits`, so it cannot be drawn no matter what is still in
+     * `unitSopById`.
+     */
+    const unitWorkOrder = useMemo<UnitWithSop[]>(
+        () => joinAssignedUnits(assignedUnits, unitSopById),
+        [assignedUnits, unitSopById]
+    );
 
     const handleCancelUnitClick = useCallback((officer: UnitWithSop) => {
         setUnitToCancel(officer);
         setShowCancelUnitModal(true);
     }, []);
 
-    // Resolves true when the cancel went through. The two existing callers ignore
-    // the result; the map's undo popup needs it to know whether the officer is
-    // still assigned.
-    const handleConfirmCancelUnit = useCallback(async (unit: CaseSopUnit): Promise<boolean> => {
-        const cancelUnitJson: CancelUnit = {
-            caseId: initialCaseData!.caseId,
-            unitId: unit.unitId,
-            unitUser: unit.username,
-        };
-        try {
-            if (!(cancelUnitJson.caseId && cancelUnitJson.unitId && cancelUnitJson.unitUser)) {
-                throw new Error("No data found in cancel unit object");
-            }
-            const payload = await postCancelUnit(cancelUnitJson).unwrap();
-            if (payload.msg?.toLocaleLowerCase() !== "success") {
-                throw Error
-            }
-            addToast("success", t("case.display.toast.cancel_unit_success"));
-            return true;
-        } catch (error) {
-            addToast("error", t("case.display.toast.cancel_unit_fail") + ` ${error}`);
-            setDisableButton(false);
-            return false;
-        }
+    /**
+     * Cancels one officer's assignment. Every entry point goes through here - the
+     * chip's Cancel button, the staff card on the map and the map's drag-to-assign
+     * undo - so the two paths cannot drift.
+     *
+     * Two things matter more than the request, and both used to be wrong:
+     *
+     * 1. The screen is refreshed from the SERVER afterwards, whatever this client
+     *    concluded. `postCancelUnit` does invalidate the "Dispatch" tag, but that
+     *    only fires when the base query reports the call as fulfilled; if the
+     *    envelope or the GraphQL layer turns the answer into an error, the server
+     *    may still have applied the cancel and nothing refreshed - which is how a
+     *    cancelled officer stayed on the case until a page reload.
+     * 2. Success is read from the envelope's `status` (`readEnvelopeStatus`), not
+     *    from `msg === "success"`. A response that omits or rewords `msg` is not a
+     *    failed cancel, and treating it as one skipped the refresh above.
+     *
+     * Returns true when the cancel is believed to have gone through; the map's
+     * undo popup uses it to decide whether the officer is still assigned.
+     */
+    const handleConfirmCancelUnit = useCallback(
+        async (unit: Pick<CaseSopUnit, "unitId" | "username">): Promise<boolean> => {
+            const cancelUnitJson: CancelUnit = {
+                caseId: initialCaseData?.caseId ?? "",
+                unitId: unit.unitId,
+                unitUser: unit.username,
+            };
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [postCancelUnit, initialCaseData])
+            if (!(cancelUnitJson.caseId && cancelUnitJson.unitId && cancelUnitJson.unitUser)) {
+                console.error("Cancel unit is missing its dispatch data", cancelUnitJson);
+                addToast("error", t("case.display.toast.cancel_unit_fail"));
+                return false;
+            }
+
+            let isCancelled = false;
+            try {
+                const payload = await postCancelUnit(cancelUnitJson).unwrap();
+                isCancelled = readEnvelopeStatus(payload?.status) !== "failure";
+                if (!isCancelled) {
+                    console.error("The server rejected the unit cancel", payload);
+                }
+            } catch (error) {
+                // The request left the browser but its answer is unusable. The
+                // server may still have applied it, which is exactly why the
+                // refetch below is unconditional.
+                console.error("Cancel unit failed:", error);
+            } finally {
+                await triggerRefetchUnit();
+            }
+
+            addToast(
+                isCancelled ? "success" : "error",
+                t(isCancelled
+                    ? "case.display.toast.cancel_unit_success"
+                    : "case.display.toast.cancel_unit_fail"),
+            );
+            if (!isCancelled) {
+                setDisableButton(false);
+            }
+            return isCancelled;
+        },
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [postCancelUnit, initialCaseData, triggerRefetchUnit],
+    );
 
     const handleOnChickCloseButton = useCallback(async () => {
         const closeCaseData = closeCaseOption.find(items => caseState?.resultId === items[language === "th" ? "th" : "en"])
@@ -1088,26 +1180,20 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
 
     // The SOP unit list is the single source of truth for "already assigned",
     // the same rule AssignOfficerModal applies to make already-assigned officers'
-    // checkboxes unselectable (they stay listed for workload tracking).
+    // checkboxes unselectable (they stay listed for workload tracking). All three
+    // reads below go through the one `assignedUnits` definition at the top of the
+    // component, so a cancel reaches the map, the case panel and the chips at once.
     const assignedUnitIds = useMemo(
-        () => new Set((sopData?.data?.unitLists ?? []).map((unit) => unit.unitId)),
-        [sopData?.data?.unitLists]
+        () => new Set(assignedUnits.map((unit) => unit.unitId)),
+        [assignedUnits]
     );
 
     // Each assigned unit's status ON THIS CASE - distinct from their global duty
     // status (StaffMarker.statusId), which is already shown elsewhere. An absent
     // key means "not assigned to this case", same as assignedUnitIds.has() would say.
     const assignedUnitStatusById = useMemo(
-        () => new Map((sopData?.data?.unitLists ?? []).map((unit) => [unit.unitId, unit.statusId])),
-        [sopData?.data?.unitLists]
-    );
-
-    // The same list whole, for the map's Case Panel: who was assigned, and by whom
-    // (`createdBy`). Memoised so an absent list is one stable [] rather than a new
-    // one every render, which would rebuild `staffOverlay` each time.
-    const assignedUnits = useMemo(
-        () => sopData?.data?.unitLists ?? [],
-        [sopData?.data?.unitLists]
+        () => new Map(assignedUnits.map((unit) => [unit.unitId, unit.statusId])),
+        [assignedUnits]
     );
 
     const handleRequestAssignFromMap = useCallback((marker: StaffMarker) => {
@@ -1146,7 +1232,9 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                 // handleDispatch reads only unitId / username off the Unit.
                 await handleDispatch({ unitId, username } as Unit);
             } else {
-                await handleConfirmCancelUnit({ unitId, username } as CaseSopUnit);
+                // Payload, refresh and toast all live in the handler, so this path
+                // and the chip's Cancel button behave identically.
+                await handleConfirmCancelUnit({ unitId, username });
             }
         } finally {
             setSubmittingUnitId(null);
@@ -1194,19 +1282,14 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
         [dispatchOfficer, refetch, addToast, t]
     );
 
-    // Undo of a drag-and-drop assignment. Refetches on success because, unlike the
-    // dialog path, nothing else is going to make the staff panel drop its
-    // "assigned" state straight away.
-    const handleUndoAssignFromMap = useCallback(async (marker: StaffMarker) => {
-        const isCancelled = await handleConfirmCancelUnit(
-            { unitId: marker.unitId, username: marker.username } as CaseSopUnit
-        );
-        if (isCancelled) {
-            await refetch();
-        }
-        return isCancelled;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [handleConfirmCancelUnit, refetch]);
+    // Undo of a drag-and-drop assignment. No refetch of its own: the cancel
+    // handler already refreshes from the server on every outcome, which is what
+    // makes the staff panel drop its "assigned" state.
+    const handleUndoAssignFromMap = useCallback(
+        (marker: StaffMarker) =>
+            handleConfirmCancelUnit({ unitId: marker.unitId, username: marker.username }),
+        [handleConfirmCancelUnit]
+    );
 
     // Turns on the map's staff layer. Same caseId the assign modal uses, since
     // both read /dispatch/{caseId}/units.
@@ -1487,11 +1570,16 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                 isOpen={showCancelUnitModal}
                 onClose={() => setShowCancelUnitModal(false)}
                 onConfirm={() => {
-                    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
-                    unitToCancel &&
-                        handleConfirmCancelUnit(unitToCancel?.unit)
-                }
-                }
+                    const unit = unitToCancel?.unit;
+                    if (!unit) {
+                        return;
+                    }
+                    // Cleared when the request settles, not before: the dialog's
+                    // own text reads this value, and leaving it set afterwards
+                    // means the last officer's name is still in state the next
+                    // time the dialog is opened.
+                    void handleConfirmCancelUnit(unit).finally(() => setUnitToCancel(null));
+                }}
                 title={t("case.display.cancel_case_assignment_title")}
                 description={<>{t("case.display.cancel_case_assignment_detail")} <strong>{unitToCancel?.unit.username}</strong>?</>}
                 confirmButtonText={t("common.confirm")}
