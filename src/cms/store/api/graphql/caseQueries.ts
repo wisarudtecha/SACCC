@@ -2,6 +2,8 @@
 // Maps REST-style keys to GraphQL operation configs for the Case domain
 // Source: SuperApp.postman_collection.json – "5. Case" and "8. Case-Status"
 
+import { DISPLAY_ONLY_CASE_FIELDS } from "@/cms/utils/caseUpdatePayload";
+
 // ─── Case Queries ─────────────────────────────────────────────────────────────
 
 const GET_LIST_CASE_QUERY = {
@@ -54,9 +56,16 @@ const UPDATE_CASE_MUTATION = {
   // - docId: server-assigned document number, not writable via this mutation
   // - attachments.*: AttachmentInput accepts only id/type/attId/attName/attUrl -
   //   the read model's audit fields (orgId, caseId, createdAt/By, updatedAt/By) fail it.
+  // - assignmentType, assignmentMode: how the case was routed is decided by the
+  //   org's assignmentMode[] settings and applied by the dispatch flow; the case
+  //   record only reports it. Displayed from the SOP payload, never written back
+  //   (see DISPLAY_ONLY_CASE_FIELDS in @/cms/utils/caseUpdatePayload, which the
+  //   save flows strip with - this list is the backstop for any caller that
+  //   spreads the read model without going through them).
   omitInputFields: [
     "customerId",
     "docId",
+    ...DISPLAY_ONLY_CASE_FIELDS,
     "attachments.orgId",
     "attachments.caseId",
     "attachments.createdAt",

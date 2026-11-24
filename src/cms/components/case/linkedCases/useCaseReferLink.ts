@@ -1,6 +1,7 @@
 import { CreateCase, usePatchUpdateCaseMutation } from "@/cms/store/api/caseApi";
 import { useLazyGetCaseSopQuery } from "@/cms/store/api/dispatch";
 import { updateCaseInLocalStorage } from "@/cms/components/case/caseLocalStorage.tsx/caseListUpdate";
+import { stripDisplayOnlyCaseFields } from "@/cms/utils/caseUpdatePayload";
 
 /**
  * Link or unlink a child case by PATCHing its referCaseId.
@@ -24,9 +25,12 @@ export const useCaseReferLink = () => {
         // The SOP read model is not a valid CaseUpdateInput (GraphQL):
         // - customerId is dropped by the mapper (omitInputFields on
         //   UPDATE_CASE_MUTATION) - it belongs to UpdateCaseCustomer.
+        // - assignmentType/assignmentMode are display-only (the case reports how it
+        //   was routed; it is never re-routed by a save) - stripped here so they
+        //   are not sent whatever the transport.
         // - caseSla arrives as a computed number; the input types it String.
         //   Coerce it here - the mapper only omits, it does not convert.
-        const body: Record<string, unknown> = { ...childSop.data };
+        const body: Record<string, unknown> = { ...stripDisplayOnlyCaseFields(childSop.data) };
         if (body.caseSla !== undefined && body.caseSla !== null) {
             body.caseSla = String(body.caseSla);
         }

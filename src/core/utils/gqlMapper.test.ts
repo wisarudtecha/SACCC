@@ -187,6 +187,26 @@ describe("buildGraphQLQuery - Case update input sanitizing", () => {
     expect(result!.variables.input).not.toHaveProperty("docId");
   });
 
+  test("PATCH /case/{id} strips the display-only routing fields even when populated", () => {
+    // assignmentType/assignmentMode describe how the case was routed. The case
+    // record reports them; a save must never write them back (see
+    // DISPLAY_ONLY_CASE_FIELDS in @/cms/utils/caseUpdatePayload). Non-null values
+    // are the case that matters: null was already dropped by the empty-value strip.
+    const result = buildGraphQLQuery({
+      url: "/case/D260929-00003",
+      method: "PATCH",
+      body: { ...body, assignmentType: "auto", assignmentMode: "pic" },
+    });
+
+    expect(result).not.toBeNull();
+    const input = result!.variables.input as Record<string, unknown>;
+    expect(input).not.toHaveProperty("assignmentType");
+    expect(input).not.toHaveProperty("assignmentMode");
+    // And the writable fields around them still travel.
+    expect(input.caseDetail).toBe("....");
+    expect(input.statusId).toBe("S007");
+  });
+
   test("PATCH /case/{id} strips AttachmentInput audit fields but keeps attachment content", () => {
     const result = buildGraphQLQuery({ url: "/case/D260929-00003", method: "PATCH", body });
 

@@ -45,6 +45,7 @@ import { readEnvelopeStatus } from "@/core/utils/apiResponseStatus"
 import { buildCloseCaseDispatches } from "./closeCaseDispatch"
 import { resolveOfficerLabel } from "@/cms/utils/officerIdentity"
 import { joinAssignedUnits, readAssignedUnits } from "./assignedUnits"
+import { stripDisplayOnlyCaseFields } from "@/cms/utils/caseUpdatePayload"
 import TextAreaWithCounter from "@/core/components/form/input/TextAreaWithCounter"
 import { UnitWithSop, Unit, CaseSopUnit, CaseSop, CancelCase, CancelUnit } from "@/cms/types/dispatch"
 import removeCaseFromLocalStore from "./caseLocalStorage.tsx/removeCaseFromLocalStore"
@@ -1087,7 +1088,10 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
             }
         }
         const updateJson = {
-            ...sopData?.data,
+            // The SOP read model carries fields the form only DISPLAYS
+            // (assignmentType/assignmentMode among them) - strip those, never write
+            // them back. See src/cms/utils/caseUpdatePayload.ts for why.
+            ...stripDisplayOnlyCaseFields(sopData?.data),
             caseId: caseState?.workOrderNummber,
             formData: caseState?.caseType?.formField,
             customerName: caseState?.customerData?.name,
