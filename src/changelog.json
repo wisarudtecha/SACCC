@@ -1,4 +1,10 @@
 {
+  "0.107.0": {
+    "date": "2026-11-24",
+    "segment": "MINOR",
+    "notes": "perf(cms): the case screen and its map open faster\n- A map no longer prepares the area outlines that are switched off. Only the levels actually shown are loaded, and a level that has already been loaded is reused instead of prepared again, so the screen stops freezing while it works on outlines nobody is looking at.\n- The map in the Preview & Confirm step opens with no outline level switched on, because it is a small confirmation thumbnail rather than a place to inspect coverage. Switching a level on there still works.\n- The rest of the case panel now appears before its map instead of waiting for it, so the preview step no longer appears to hang.\nfix(cms): saving a case no longer fails because of how it was routed\n- Saving a case, or linking a parent and child case, could be rejected when the case carried the routing information shown on screen. How a case was routed is decided by the organization's assignment settings and is only reported on the case, so it is no longer sent with a save and can no longer cause the save to fail.",
+    "author": "Wisarud Techa"
+  },
   "0.106.0": {
     "date": "2026-11-23",
     "segment": "MINOR",
