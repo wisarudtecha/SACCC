@@ -436,10 +436,10 @@ function loadCountryGeometry(): Promise<Map<string, PolygonCoordinates>> {
 }
 
 // Fetched once per session and reused by every getLayerUrl("province", ...)
-// call - this is also what makes the province layer "preloaded": the
-// country+province build effect in useAdminBoundaryLayers.ts calls
-// getLayerUrl for every level unconditionally on mount, regardless of
-// visibility, so this fetch fires as soon as a case map mounts.
+// call - this is also what makes the province layer "preloaded": the province
+// level is on by default, so a case map's first mount asks for it, and the result
+// is held for the rest of the session (see takeCachedBlobUrl - the whole level is
+// served from the blob cache after that).
 let provinceGeometryPromise: Promise<Map<string, PolygonCoordinates>> | null = null;
 
 function loadProvinceGeometry(): Promise<Map<string, PolygonCoordinates>> {
@@ -601,6 +601,28 @@ function retainBlobUrl(key: string, collection: OrgFeatureCollection): string {
 }
 
 /**
+ * The cached collection's URL for `key`, already reference-counted, or null when
+ * nothing is cached yet.
+ *
+ * Asked BEFORE the build, not instead of it, because everything upstream of
+ * `retainBlobUrl` is the expensive half: one object fetch per area (up to 928 for
+ * a nationwide district level), `assignBoundaryColors` over every vertex of the
+ * level (~2.2 s for the nationwide district set), the FeatureCollection itself and
+ * its ~56 MB of JSON. Caching only the URL left all of that to run again on every
+ * mount, which is the opposite of what the cache is for - a screen holds several
+ * MapViews (the expand modal adds a second) and the case preview modal mounts one
+ * on top of the case page's own map.
+ */
+function takeCachedBlobUrl(key: string): string | null {
+  const url = blobUrlByKey.get(key);
+  if (!url) {
+    return null;
+  }
+  blobRefCount.set(url, (blobRefCount.get(url) ?? 0) + 1);
+  return url;
+}
+
+/**
  * Drops a reference to a blob URL and revokes it once the last holder lets go.
  *
  * Shared by every source that serves geometry as a blob (the org static source and
@@ -651,6 +673,17 @@ export function invalidateOrgBoundaryData(): void {
 
 export const orgAreaSource: BoundarySource = {
   async getLayerUrl(level, selection) {
+    // Country, province and subdistrict content never varies, so their key is just
+    // the level name and a cached collection can be handed back before any fetch
+    // (see takeCachedBlobUrl). District's key depends on the selected provinces, so
+    // its cache is consulted once those are known - below.
+    if (level !== "district") {
+      const cached = takeCachedBlobUrl(level);
+      if (cached) {
+        return cached;
+      }
+    }
+
     const [flat, staticIndex] = await Promise.all([loadFlatOrgData(), loadStaticIndex()]);
 
     if (level === "country") {
@@ -681,13 +714,19 @@ export const orgAreaSource: BoundarySource = {
         return retainBlobUrl("district:none", { type: "FeatureCollection", features: [] });
       }
 
+      const districtKey = `district:${provinceRawIds.join(",")}`;
+      const cached = takeCachedBlobUrl(districtKey);
+      if (cached) {
+        return cached;
+      }
+
       const geometryMaps = await Promise.all(provinceRawIds.map((provId) => loadDistrictGeometry(provId)));
       const mergedGeometry = new Map<string, PolygonCoordinates>();
       geometryMaps.forEach((map) => map.forEach((rings, code) => mergedGeometry.set(code, rings)));
 
       const nodes = provinceRawIds.flatMap((provId) => flat.districtsByProvinceRawId.get(provId) ?? []);
       const features = buildFeatures(nodes, mergedGeometry, colorMapFrom(staticIndex.district), "district");
-      return retainBlobUrl(`district:${provinceRawIds.join(",")}`, { type: "FeatureCollection", features });
+      return retainBlobUrl(districtKey, { type: "FeatureCollection", features });
     }
 
     // subdistrict: the org table has no fourth level.
@@ -943,6 +982,16 @@ export const minioAreaSource: BoundarySource = {
       return retainBlobUrl(`minio:${level}:no-org`, { type: "FeatureCollection", features: [] });
     }
 
+    // Country, province and subdistrict content is fixed per org, so its key is
+    // known here and a cached collection costs neither a fetch nor a colouring
+    // pass. District's key needs the selected provinces - consulted below.
+    if (level !== "district") {
+      const cached = takeCachedBlobUrl(`minio:${orgId}:${level}`);
+      if (cached) {
+        return cached;
+      }
+    }
+
     const flat = await loadFlatOrgData();
     const provinceRawIds = selectedProvinceRawIds(selection, flat);
     const nodes = minioNodesFor(level, flat, provinceRawIds);
@@ -955,6 +1004,13 @@ export const minioAreaSource: BoundarySource = {
     const blobKey = level === "district"
       ? `minio:${orgId}:district:${provinceRawIds.join(",")}`
       : `minio:${orgId}:${level}`;
+
+    if (level === "district") {
+      const cached = takeCachedBlobUrl(blobKey);
+      if (cached) {
+        return cached;
+      }
+    }
 
     const geometryByCode = await loadMinioGeometryByCode(orgId, nodes, level);
     const colorByCode = buildMinioColorMap(nodes, geometryByCode, level);

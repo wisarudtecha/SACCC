@@ -12,6 +12,15 @@
 //      re-download and re-parse the geometry for a colour change.
 //   3. Draw order is set explicitly, never inferred from insertion order. Three
 //      different components now add layers to this map.
+//   4. A LEVEL THAT IS SWITCHED OFF IS NEVER BUILT. Not merely hidden - not
+//      fetched, coloured or serialised at all. Under the MinIO source a level
+//      costs one HTTP object per area (77 provinces, 928 districts nationwide)
+//      plus a full main-thread colouring pass and JSON serialisation of the
+//      result, so building one to draw nothing is seconds of blocked UI. The
+//      case preview modal mounts this map with the District level off and every
+//      area selected, which is exactly that case; see the build effect below.
+//      Toggling a level OFF keeps its layer (switching it back on must stay
+//      instant) - only the first build is deferred.
 //
 // ONE exception to rule 2: the "district" level is special-cased, because
 // under orgAreaSource it is genuinely level-of-detail (see boundarySource.ts) -
@@ -42,7 +51,7 @@ import type { Language } from "@/core/config/i18n";
 import { boundarySource } from "./boundarySource";
 import { BOUNDARY_LEVELS, buildDefinitionExpression, outFieldsFor, type BoundaryLevelConfig } from "./boundaryLevels";
 import { createBoundaryLabelClass, createBoundaryRenderer } from "./boundarySymbols";
-import { EMPTY_BOUNDARY_SELECTION, type BoundaryLayerConfig } from "./boundaryTypes";
+import { EMPTY_BOUNDARY_SELECTION, type AdminLevel, type BoundaryLayerConfig } from "./boundaryTypes";
 
 interface UseAdminBoundaryLayersOptions {
   mapRef: React.MutableRefObject<esriMap | null>;
@@ -61,14 +70,14 @@ export interface UseAdminBoundaryLayersResult {
   isError: boolean;
 }
 
-/** Every level except "district" - built once on mount, never re-fetched. */
-const BUILD_ONCE_LEVELS: readonly BoundaryLevelConfig[] = BOUNDARY_LEVELS.filter(
-  (config) => config.level !== "district"
-);
-
 /** Undefined only if a future level table drops "district" entirely. */
 const DISTRICT_CONFIG: BoundaryLevelConfig | undefined = BOUNDARY_LEVELS.find(
   (config) => config.level === "district"
+);
+
+/** The level table by level, so a built layer can find its own config. */
+const CONFIG_BY_LEVEL = new Map<AdminLevel, BoundaryLevelConfig>(
+  BOUNDARY_LEVELS.map((config) => [config.level, config])
 );
 
 function buildLayer(
@@ -117,8 +126,27 @@ export function useAdminBoundaryLayers({
   isDarkTheme,
   suppressLabels
 }: UseAdminBoundaryLayersOptions): UseAdminBoundaryLayersResult {
-  const buildOnceLayersRef = useRef<GeoJSONLayer[]>([]);
-  const districtLayerRef = useRef<GeoJSONLayer | null>(null);
+  // Level -> live layer. A Map rather than an array indexed by the level table,
+  // because a level is built the first time it is switched on rather than all at
+  // once on mount (see the build effect), so "which slot is which" is no longer
+  // the table's order.
+  const layersRef = useRef<Map<AdminLevel, GeoJSONLayer>>(new Map());
+  // Level -> the retained URL that layer is drawing from, so teardown can hand
+  // each one back exactly once.
+  const urlsRef = useRef<Map<AdminLevel, string>>(new Map());
+  // The province set the district layer currently holds. Stops the rebuild effect
+  // below from re-fetching a district layer the build effect has just created for
+  // that same set (both effects run on the same mount).
+  const districtBuiltKeyRef = useRef<string | null>(null);
+  // Levels whose build is already running. A second build of the same level - the
+  // build effect re-running because another level was switched on while the first
+  // was still fetching - would otherwise install two layers over one map slot and
+  // leak the loser's blob URL.
+  const inFlightLevelsRef = useRef<Set<AdminLevel>>(new Set());
+  // Bumped whenever a layer lands, so the district effect can notice a district
+  // layer that arrived built for an older selection (the user picked a province
+  // while the first build was still fetching) and re-fetch it.
+  const [layerVersion, setLayerVersion] = useState(0);
   const [isError, setIsError] = useState(false);
 
   const isEnabled = Boolean(boundaries);
@@ -129,107 +157,157 @@ export function useAdminBoundaryLayers({
   // would re-run whenever ANY level's selection changed, not just province's.
   const districtProvinceKey = selection?.province.join(",") ?? "";
 
-  // The mount effect reads these through refs so that it can stay a build-once
-  // effect: including them as dependencies would tear down and re-download every
-  // layer whenever the user changed a checkbox or flipped the theme.
+  // Which levels the map has been asked to show, as a stable primitive. This is
+  // what the build effect keys on: it only ever grows, so a level that is toggled
+  // off keeps its layer and toggling it back on stays instant.
+  const wantedLevelsKey = BOUNDARY_LEVELS.filter((config) => visibility?.[config.level])
+    .map((config) => config.level)
+    .join(",");
+
+  // The effects below read these through refs so that they can stay keyed on
+  // primitives: including the objects as dependencies would tear down and
+  // re-download every layer whenever the user changed a checkbox or flipped the
+  // theme.
   const selectionRef = useRef(selection);
   const visibilityRef = useRef(visibility);
   const languageRef = useRef(language);
   const isDarkThemeRef = useRef(isDarkTheme);
   const suppressLabelsRef = useRef(suppressLabels);
+  const districtProvinceKeyRef = useRef(districtProvinceKey);
   selectionRef.current = selection;
   visibilityRef.current = visibility;
   languageRef.current = language;
   isDarkThemeRef.current = isDarkTheme;
   suppressLabelsRef.current = suppressLabels;
+  districtProvinceKeyRef.current = districtProvinceKey;
 
-  /** Every currently-built layer paired with its config - country/province plus district, if built. */
+  /** Every currently-built layer paired with its config. */
   function forEachLayer(fn: (layer: GeoJSONLayer, config: BoundaryLevelConfig) => void): void {
-    BUILD_ONCE_LEVELS.forEach((config, index) => {
-      const layer = buildOnceLayersRef.current[index];
-      if (layer) {
+    layersRef.current.forEach((layer, level) => {
+      const config = CONFIG_BY_LEVEL.get(level);
+      if (config) {
         fn(layer, config);
       }
     });
-    if (DISTRICT_CONFIG && districtLayerRef.current) {
-      fn(districtLayerRef.current, DISTRICT_CONFIG);
-    }
   }
 
-  // Build country/province once. Deliberately does NOT depend on selection/
-  // language/theme - those are applied by the effects below, onto the same
-  // layer objects.
+  /** Remove and release every layer this hook built, leaving nothing behind. */
+  function detachAllLayers(map: esriMap | null): void {
+    layersRef.current.forEach((layer) => {
+      map?.remove(layer);
+      layer.destroy();
+    });
+    layersRef.current.clear();
+    urlsRef.current.forEach((url) => boundarySource.releaseLayerUrl(url));
+    urlsRef.current.clear();
+    districtBuiltKeyRef.current = null;
+  }
+
+  // Build each level the first time it is switched on. Deliberately does NOT depend
+  // on selection/language/theme - those are applied by the effects below, onto the
+  // same layer objects.
   //
-  // Async, because a server-backed source has to fetch before it can produce a
-  // URL (see boundarySource.ts). That makes two things load-bearing: the
-  // `isCancelled` guard, since the effect can resolve after unmount or after a
-  // re-run, and releasing the URLs in cleanup, since a blob: URL that is never
+  // GATED ON VISIBILITY, not on the selection (rule 4 in the header): a level that is
+  // off draws nothing, so fetching, colouring and serialising its whole dataset is
+  // pure cost. Under the MinIO source the district level of a nationwide org is 928
+  // HTTP objects plus ~2.2 s of adjacency colouring and a ~56 MB FeatureCollection -
+  // seconds of blocked main thread per map mount, for a layer nobody can see.
+  //
+  // Async, because a server-backed source has to fetch before it can produce a URL
+  // (see boundarySource.ts). The `isCancelled` guard covers unmount, and a URL that
+  // arrives after cancellation is handed straight back - a blob: URL that is never
   // revoked leaks its whole FeatureCollection for the life of the document.
   useEffect(() => {
     const map = mapRef.current;
-    if (!isReady || !map || !isEnabled || BUILD_ONCE_LEVELS.length === 0) {
+
+    // `boundaries` went away for this map: drop what was built rather than leaving
+    // stale polygons under a map that no longer renders boundaries.
+    if (!isEnabled) {
+      detachAllLayers(map);
+      return;
+    }
+    if (!isReady || !map) {
+      return;
+    }
+    const pending = BOUNDARY_LEVELS.filter(
+      (config) =>
+        visibilityRef.current?.[config.level]
+        && !layersRef.current.has(config.level)
+        && !inFlightLevelsRef.current.has(config.level)
+    );
+    if (pending.length === 0) {
       return;
     }
     setIsError(false);
 
     let isCancelled = false;
-    // Populated as the effect resolves, and read by cleanup - which may run
-    // before any of it exists.
-    let created: GeoJSONLayer[] = [];
-    let retainedUrls: string[] = [];
 
     const build = async () => {
-      const urls = await Promise.all(
-        BUILD_ONCE_LEVELS.map((config) =>
-          boundarySource.getLayerUrl(config.level, selectionRef.current ?? EMPTY_BOUNDARY_SELECTION)
-        )
-      );
+      let builtAny = false;
+      for (const config of pending) {
+        // Captured before the await: it is what the URL this call produces will be
+        // built from, and the district rebuild effect compares against it.
+        const requestedProvinceKey = districtProvinceKeyRef.current;
+        inFlightLevelsRef.current.add(config.level);
 
-      // Unmounted while fetching: hand the URLs straight back, since cleanup has
-      // already run and will not see them.
-      if (isCancelled) {
-        urls.forEach((url) => boundarySource.releaseLayerUrl(url));
-        return;
+        try {
+          const url = await boundarySource.getLayerUrl(
+            config.level,
+            selectionRef.current ?? EMPTY_BOUNDARY_SELECTION
+          );
+
+          if (isCancelled) {
+            boundarySource.releaseLayerUrl(url);
+            return;
+          }
+
+          // Read AFTER the await, not before it. The selection is empty on the first
+          // render and only fills in once the index resolves, so a value captured at
+          // the top of the effect would usually be the empty one - and because the
+          // selection effect below runs while the ref is still empty, its update
+          // would be lost and every layer would stay filtered to "1=0", drawing
+          // nothing at all. The ref is reassigned on every render, so by the time
+          // this line runs it holds the current applied selection.
+          const layer = buildLayer(
+            config,
+            url,
+            selectionRef.current ?? EMPTY_BOUNDARY_SELECTION,
+            visibilityRef.current?.[config.level] ?? false,
+            languageRef.current,
+            isDarkThemeRef.current,
+            // From the ref, not a literal true: the effect below may already have
+            // run and found no layers to suppress, so a layer built afterwards has
+            // to start in whatever state that effect would have put it in.
+            !suppressLabelsRef.current
+          );
+
+          layer.load().catch((error: unknown) => {
+            console.error(`Failed to load the ${config.level} boundary layer`, error);
+            setIsError(true);
+          });
+
+          map.add(layer);
+          // Bottom of the stack, finest level highest within the group, so the case
+          // marker and the staff layer always stay clickable above them. Done after
+          // the add because reorder needs the layer to already be in the map.
+          map.reorder(layer, config.drawIndex);
+          layersRef.current.set(config.level, layer);
+          urlsRef.current.set(config.level, url);
+          if (config.level === "district") {
+            districtBuiltKeyRef.current = requestedProvinceKey;
+          }
+          builtAny = true;
+        }
+        finally {
+          inFlightLevelsRef.current.delete(config.level);
+        }
       }
-      retainedUrls = urls;
 
-      // Read AFTER the await, not before it. The selection is empty on the first
-      // render and only fills in once the index resolves, so a value captured at
-      // the top of the effect would usually be the empty one - and because the
-      // selection effect below runs while the ref is still empty, its update
-      // would be lost and every layer would stay filtered to "1=0", drawing
-      // nothing at all. The ref is reassigned on every render, so by the time
-      // this line runs it holds the current applied selection.
-      const selectionNow = selectionRef.current ?? EMPTY_BOUNDARY_SELECTION;
-
-      created = BUILD_ONCE_LEVELS.map((config, index) =>
-        buildLayer(
-          config,
-          urls[index],
-          selectionNow,
-          visibilityRef.current?.[config.level] ?? false,
-          languageRef.current,
-          isDarkThemeRef.current,
-          // From the ref, not a literal true: the effect below may already have
-          // run and found no layers to suppress, so a layer built afterwards has
-          // to start in whatever state that effect would have put it in.
-          !suppressLabelsRef.current
-        )
-      );
-
-      created.forEach((layer, index) => {
-        layer.load().catch((error: unknown) => {
-          console.error(`Failed to load the ${BUILD_ONCE_LEVELS[index].level} boundary layer`, error);
-          setIsError(true);
-        });
-      });
-
-      map.addMany(created);
-      // Bottom of the stack, finest level highest within the group, so the case
-      // marker and the staff layer always stay clickable above them. Done after
-      // addMany because reorder needs the layer to already be in the map.
-      BUILD_ONCE_LEVELS.forEach((config, index) => map.reorder(created[index], config.drawIndex));
-      buildOnceLayersRef.current = created;
+      // Lets the district effect re-check a district layer that landed built for a
+      // selection that has since moved on.
+      if (builtAny) {
+        setLayerVersion((version) => version + 1);
+      }
     };
 
     build().catch((error: unknown) => {
@@ -240,41 +318,63 @@ export function useAdminBoundaryLayers({
       setIsError(true);
     });
 
+    // Deliberately no teardown here: this effect re-runs whenever another level is
+    // switched on, and destroying the layers built so far would throw away geometry
+    // the user is already looking at. Teardown is the unmount effect below.
     return () => {
       isCancelled = true;
-      created.forEach((layer) => {
-        map.remove(layer);
-        layer.destroy();
-      });
-      retainedUrls.forEach((url) => boundarySource.releaseLayerUrl(url));
-      buildOnceLayersRef.current = [];
     };
-  }, [isReady, isEnabled, mapRef]);
+  }, [isReady, isEnabled, mapRef, wantedLevelsKey]);
 
-  // District: built on mount like the levels above, but ALSO rebuilt whenever
-  // the set of selected provinces changes - see the header comment. Every
-  // other level ignores selection changes entirely; this is the one place a
-  // selection change re-fetches instead of just re-filtering.
+  // Tear every layer down when this hook goes away, or when the map it drew on is
+  // replaced. Kept out of the build effect's cleanup for the reason stated there.
+  useEffect(() => {
+    return () => {
+      // The ref is read in the cleanup on purpose: the map is built
+      // asynchronously, so this effect can run while mapRef.current is still null.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      detachAllLayers(mapRef.current);
+    };
+  }, [isReady, mapRef]);
+
+  // District: ALSO rebuilt whenever the set of selected provinces changes - see the
+  // header comment. Every other level ignores selection changes entirely; this is
+  // the one place a selection change re-fetches instead of just re-filtering.
+  //
+  // The FIRST build belongs to the effect above (which skips a level that is off).
+  // This one only replaces an existing district layer, which is what keeps a modal
+  // that opens with District hidden from ever touching the nationwide dataset.
   useEffect(() => {
     const map = mapRef.current;
     if (!isReady || !map || !isEnabled || !DISTRICT_CONFIG) {
       return;
     }
+    if (!layersRef.current.has("district")) {
+      return;
+    }
+    if (districtBuiltKeyRef.current === districtProvinceKey) {
+      return;
+    }
 
     let isCancelled = false;
-    let created: GeoJSONLayer | null = null;
-    let retainedUrl: string | null = null;
     const config = DISTRICT_CONFIG;
+    // The province set this run is fetching for. Checked again after the await, so
+    // a slower run cannot install stale geometry over a newer one.
+    const requestedProvinceKey = districtProvinceKey;
 
     const build = async () => {
       const selectionNow = selectionRef.current ?? EMPTY_BOUNDARY_SELECTION;
       const url = await boundarySource.getLayerUrl(config.level, selectionNow);
 
-      if (isCancelled) {
+      if (isCancelled || districtProvinceKeyRef.current !== requestedProvinceKey) {
+        // Torn down, or the selection moved on while this was fetching - the newer
+        // run owns the layer now.
         boundarySource.releaseLayerUrl(url);
         return;
       }
-      retainedUrl = url;
+
+      const previousLayer = layersRef.current.get(config.level) ?? null;
+      const previousUrl = urlsRef.current.get(config.level) ?? null;
 
       const layer = buildLayer(
         config,
@@ -290,10 +390,22 @@ export function useAdminBoundaryLayers({
         setIsError(true);
       });
 
+      // Swapped in before the old one goes: the previous layer's URL has to stay
+      // alive until nothing draws from it, and the new geometry is only worth
+      // showing once it is actually in the map.
       map.add(layer);
       map.reorder(layer, config.drawIndex);
-      created = layer;
-      districtLayerRef.current = layer;
+      layersRef.current.set(config.level, layer);
+      urlsRef.current.set(config.level, url);
+      districtBuiltKeyRef.current = requestedProvinceKey;
+
+      if (previousLayer) {
+        map.remove(previousLayer);
+        previousLayer.destroy();
+      }
+      if (previousUrl) {
+        boundarySource.releaseLayerUrl(previousUrl);
+      }
     };
 
     build().catch((error: unknown) => {
@@ -306,20 +418,13 @@ export function useAdminBoundaryLayers({
 
     return () => {
       isCancelled = true;
-      if (created) {
-        map.remove(created);
-        created.destroy();
-      }
-      if (retainedUrl) {
-        boundarySource.releaseLayerUrl(retainedUrl);
-      }
-      districtLayerRef.current = null;
     };
     // districtProvinceKey (not selection itself) is the dependency: a change to
     // which DISTRICTS are checked within an already-selected province must not
     // re-fetch - only a change to the set of selected PROVINCES should.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isReady, isEnabled, mapRef, districtProvinceKey]);
+    // layerVersion re-checks after the first build lands, in case the selection
+    // moved while it was fetching.
+  }, [isReady, isEnabled, mapRef, districtProvinceKey, layerVersion]);
 
   // Applied selection -> which areas are drawn, within whatever each layer has
   // already fetched. Still a pure client-side filter: country/province always

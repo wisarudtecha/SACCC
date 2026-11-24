@@ -161,11 +161,6 @@ function removeAllBoundaryLayers(map: MlMap): void {
   });
 }
 
-/** Every level except "district" - fetched once, never re-fetched. */
-const BUILD_ONCE_LEVELS: readonly BoundaryLevelConfig[] = BOUNDARY_LEVELS.filter(
-  (config) => config.level !== "district"
-);
-
 /** Undefined only if a future level table drops "district" entirely. */
 const DISTRICT_CONFIG: BoundaryLevelConfig | undefined = BOUNDARY_LEVELS.find(
   (config) => config.level === "district"
@@ -193,12 +188,34 @@ export function useMapTilerBoundaryOverlays({
   // would refetch whenever ANY level's selection changed, not just province's.
   const districtProvinceKey = selection?.province.join(",") ?? "";
 
-  // Fetch country + province once, then hand the URLs straight back - the
-  // same lifecycle the Longdo hook uses, and for the same reason (the org
-  // source serves a blob: URL that leaks once parsed). These two levels
-  // always return their whole dataset regardless of selection (see
-  // boundarySource.ts); district is genuinely selection-scoped and gets its
-  // own effect below.
+  // Which levels the map has been asked to show, as a stable primitive. A level
+  // that is switched off is never fetched (see the build effect below and rule 4
+  // in useAdminBoundaryLayers.ts's header): under the MinIO source a level costs
+  // one HTTP object per area, and the nationwide district level is 928 of them
+  // plus seconds of colouring - too much to pay for something not drawn.
+  const wantedLevelsKey = BOUNDARY_LEVELS.filter((config) => visibility?.[config.level])
+    .map((config) => config.level)
+    .join(",");
+
+  // The province set the held district geometry belongs to, and the levels whose
+  // fetch is already running - both read by refs so the effects stay keyed on
+  // primitives instead of on objects that change identity every render.
+  const districtBuiltKeyRef = useRef<string | null>(null);
+  const inFlightLevelsRef = useRef<Set<AdminLevel>>(new Set());
+  const selectionRef = useRef(selection);
+  const visibilityRef = useRef(visibility);
+  const districtProvinceKeyRef = useRef(districtProvinceKey);
+  selectionRef.current = selection;
+  visibilityRef.current = visibility;
+  districtProvinceKeyRef.current = districtProvinceKey;
+
+  // Fetch each level the first time it is switched on, then keep the parsed
+  // features - these levels always return their whole dataset regardless of
+  // selection (see boundarySource.ts), so a selection change filters what is drawn
+  // without refetching anything. District is genuinely selection-scoped and gets
+  // its own effect below.
+  //
+  // Visibility, not selection, is the gate: see `wantedLevelsKey`.
   useEffect(() => {
     if (!isReady || !isEnabled) {
       return;
@@ -207,16 +224,31 @@ export function useMapTilerBoundaryOverlays({
     let isCancelled = false;
 
     const load = async () => {
+      const pending = BOUNDARY_LEVELS.filter(
+        (config) =>
+          visibilityRef.current?.[config.level]
+          && !featuresRef.current[config.level]
+          && !inFlightLevelsRef.current.has(config.level)
+      );
+      if (pending.length === 0) {
+        return;
+      }
+
       const results = await Promise.all(
-        BUILD_ONCE_LEVELS.map(async (config) => {
-          const url = await boundarySource.getLayerUrl(
-            config.level,
-            selection ?? EMPTY_BOUNDARY_SELECTION
-          );
+        pending.map(async (config) => {
+          inFlightLevelsRef.current.add(config.level);
           try {
-            return [config.level, await fetchFeatures(url)] as const;
+            const url = await boundarySource.getLayerUrl(
+              config.level,
+              selectionRef.current ?? EMPTY_BOUNDARY_SELECTION
+            );
+            try {
+              return [config.level, await fetchFeatures(url)] as const;
+            } finally {
+              boundarySource.releaseLayerUrl(url);
+            }
           } finally {
-            boundarySource.releaseLayerUrl(url);
+            inFlightLevelsRef.current.delete(config.level);
           }
         })
       );
@@ -240,8 +272,7 @@ export function useMapTilerBoundaryOverlays({
     return () => {
       isCancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isReady, isEnabled]);
+  }, [isReady, isEnabled, wantedLevelsKey]);
 
   // District: genuinely selection-scoped under orgAreaSource (see
   // boundarySource.ts) - getLayerUrl("district", selection) returns only the
@@ -249,18 +280,32 @@ export function useMapTilerBoundaryOverlays({
   // whenever the set of selected PROVINCES changes; a change to which
   // districts are checked within an already-fetched province is still just a
   // draw-time filter (setFilter), same as country/province.
+  //
+  // Never fetched while the level is off - that is the whole nationwide dataset.
   useEffect(() => {
     if (!isReady || !isEnabled || !DISTRICT_CONFIG) {
+      return;
+    }
+    if (!visibilityRef.current?.[DISTRICT_CONFIG.level]) {
+      return;
+    }
+    if (
+      featuresRef.current[DISTRICT_CONFIG.level]
+      && districtBuiltKeyRef.current === districtProvinceKey
+    ) {
       return;
     }
 
     let isCancelled = false;
     const config = DISTRICT_CONFIG;
+    // Checked again after the fetch: a newer run owns the geometry once the
+    // selection has moved on.
+    const requestedProvinceKey = districtProvinceKey;
 
     const load = async () => {
       const url = await boundarySource.getLayerUrl(
         config.level,
-        selection ?? EMPTY_BOUNDARY_SELECTION
+        selectionRef.current ?? EMPTY_BOUNDARY_SELECTION
       );
       let features: readonly BoundaryFeature[];
       try {
@@ -269,10 +314,11 @@ export function useMapTilerBoundaryOverlays({
         boundarySource.releaseLayerUrl(url);
       }
 
-      if (isCancelled) {
+      if (isCancelled || districtProvinceKeyRef.current !== requestedProvinceKey) {
         return;
       }
       featuresRef.current = { ...featuresRef.current, [config.level]: features };
+      districtBuiltKeyRef.current = requestedProvinceKey;
       setDataVersion((version) => version + 1);
     };
 
@@ -287,11 +333,10 @@ export function useMapTilerBoundaryOverlays({
     return () => {
       isCancelled = true;
     };
-    // districtProvinceKey (not selection itself) is the dependency: a change
-    // to which districts are checked within an already-selected province must
+    // districtProvinceKey (not selection itself) is the dependency: a change to
+    // which districts are checked within an already-selected province must
     // not refetch - only a change to the set of selected provinces should.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isReady, isEnabled, districtProvinceKey]);
+  }, [isReady, isEnabled, districtProvinceKey, wantedLevelsKey]);
 
   // Read `zoom` so the linter does not flag it; MapLibre's own `minzoom` does
   // the label thinning, but keeping the dependency documents that a zoom change
