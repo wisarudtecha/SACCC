@@ -10,7 +10,7 @@ import { cancelAndCloseStatus, closeStatus } from "../ui/status/status";
 import AttachedFiles from "@/cms/components/Attachment/AttachmentPreviewList";
 import Badge from "@/core/components/ui/badge/Badge";
 import SOPMetaData from "./CaseSopMetaData";
-import { lazy, Suspense, useMemo } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import Loading from "@/core/components/common/Loading";
 // Type-only import - it carries no runtime code, so the staff map stays lazy.
 import type { StaffAssignmentOverlay } from "./createCase/map/staff/CaseStaffMapField";
@@ -28,12 +28,76 @@ const BoundaryMapField = lazy(() => import("./createCase/map/BoundaryMapField"))
 // for it, so it is a separate lazy chunk rather than a flag on the plain map.
 const CaseStaffMapField = lazy(() => import("./createCase/map/staff/CaseStaffMapField"));
 
+/**
+ * How long the read-only map waits before it mounts.
+ *
+ * The map is by far the heaviest thing this component renders - a map SDK chunk,
+ * a MapView, and on surfaces that keep their boundaries on, a whole level of
+ * boundary geometry. Mounting it in the same commit as the panel that contains it
+ * is what made the case preview modal appear to hang for seconds on the case
+ * update screen: the panel's text, this map's SDK and its geometry all blocked the
+ * same thread before anything was painted. Deferring it by one beat lets the
+ * modal paint first; long enough to be invisible as a delay, short enough that
+ * nobody reads the placeholder.
+ */
+const MAP_MOUNT_DELAY_MS = 350;
+
+/**
+ * Height of the small read-only map, or of its placeholder. Fixed so the map's
+ * arrival does not push the contact details below it down the panel.
+ */
+const SMALL_MAP_HEIGHT = 220;
+const STAFF_MAP_HEIGHT = 320;
+
+/** Stand-in held in the map's space until the map itself mounts. */
+const MapPlaceholder: React.FC<{ height: number }> = ({ height }) => (
+    <div
+        className="flex items-center justify-center rounded-lg border border-gray-200 bg-gray-100 dark:border-gray-700 dark:bg-gray-800"
+        style={{ height }}
+        aria-hidden
+    >
+        <Loading />
+    </div>
+);
+
+/**
+ * True once `enabled` has been true for `delayMs`; false again as soon as it is
+ * not. Used to keep a heavy child out of the first render of its parent.
+ */
+function useDeferredMount(enabled: boolean, delayMs: number): boolean {
+    const [isMounted, setIsMounted] = useState(false);
+
+    useEffect(() => {
+        if (!enabled) {
+            setIsMounted(false);
+            return;
+        }
+        const handle = window.setTimeout(() => setIsMounted(true), delayMs);
+        return () => window.clearTimeout(handle);
+    }, [enabled, delayMs]);
+
+    return isMounted;
+}
+
 const requireElements = <span className=" text-red-500 text-sm font-bold">*</span>
 interface FormFieldValueDisplayProps {
     caseData?: CaseDetails;
     isCreate?: boolean;
     /** Render a read-only map of the case location (needs stored coordinates). */
     showMap?: boolean;
+    /**
+     * Start the read-only map with every boundary level hidden and nothing
+     * selected, instead of the historical auto-default (one level on with every
+     * area under it checked).
+     *
+     * Set by the Preview & Confirm modal. That modal is a confirmation step, not a
+     * place to inspect coverage: its map is 220px tall, the boundaries arrive
+     * nationwide (77 provinces, and 928 districts across every selected province
+     * under the MinIO source), and the layer hooks skip a level that is off - so
+     * leaving the auto-default in place meant downloading a whole level of
+     * geometry to draw it into a thumbnail nobody asked to zoom.
+     */
+    mapStartsManual?: boolean;
     /**
      * Case assignment only: also draw the case's dispatch units on the map.
      * Opt-in by design - the creation form and the preview modal share this
@@ -48,7 +112,7 @@ interface FormFieldValueDisplayProps {
 // Read-only map never emits a selection, but the prop is required upstream.
 const noopSelect = () => { };
 
-const FormFieldValueDisplay: React.FC<FormFieldValueDisplayProps> = ({ caseData, isCreate, showMap = false, staffOverlay }) => {
+const FormFieldValueDisplay: React.FC<FormFieldValueDisplayProps> = ({ caseData, isCreate, showMap = false, mapStartsManual = false, staffOverlay }) => {
 
     const { t, language } = useTranslation();
 
@@ -91,6 +155,11 @@ const FormFieldValueDisplay: React.FC<FormFieldValueDisplayProps> = ({ caseData,
     const autoShowDistrictCode = serviceCenterMatch.matchedArea
         ? buildDistrictBoundaryCode(serviceCenterMatch.matchedArea)
         : null;
+
+    // Keep the map out of the first paint - see MAP_MOUNT_DELAY_MS. The height it
+    // reserves is fixed per branch, so nothing below it moves when it arrives.
+    const mapHeight = staffOverlay ? STAFF_MAP_HEIGHT : SMALL_MAP_HEIGHT;
+    const isMapMounted = useDeferredMount(showMap && !!mapValue, MAP_MOUNT_DELAY_MS);
 
 
     return (
@@ -205,38 +274,46 @@ const FormFieldValueDisplay: React.FC<FormFieldValueDisplayProps> = ({ caseData,
                     </div>
 
                     {/* Read-only location map - view only, so it has no search box
-                        and clicking it can't change the case location. */}
+                        and clicking it can't change the case location. Mounted one
+                        beat after the rest of the panel painted (see
+                        MAP_MOUNT_DELAY_MS); until then its own height is held by a
+                        placeholder so the layout does not jump. */}
                     {showMap && mapValue && (
                         <div className="mt-3">
-                            <Suspense fallback={<Loading />}>
-                                {staffOverlay ? (
-                                    <CaseStaffMapField
-                                        caseId={staffOverlay.caseId}
-                                        value={mapValue}
-                                        onSelect={noopSelect}
-                                        address={caseData?.location}
-                                        readOnly
-                                        height={320}
-                                        incidentRadius={serviceCenterMatch.incidentRadius}
-                                        manualOnly
-                                        authorizedDistrictIds={authorizedDistrictIds}
-                                        autoShowDistrictCode={autoShowDistrictCode}
-                                        assignment={staffOverlay.assignment}
-                                        caseData={caseData}
-                                    />
-                                ) : (
-                                    <BoundaryMapField
-                                        value={mapValue}
-                                        onSelect={noopSelect}
-                                        address={caseData?.location}
-                                        readOnly
-                                        height={220}
-                                        showPlaceButton
-                                        showDeviceButton={CASE_IOT_ENABLED}
-                                        incidentRadius={serviceCenterMatch.incidentRadius}
-                                    />
-                                )}
-                            </Suspense>
+                            {isMapMounted ? (
+                                <Suspense fallback={<MapPlaceholder height={mapHeight} />}>
+                                    {staffOverlay ? (
+                                        <CaseStaffMapField
+                                            caseId={staffOverlay.caseId}
+                                            value={mapValue}
+                                            onSelect={noopSelect}
+                                            address={caseData?.location}
+                                            readOnly
+                                            height={STAFF_MAP_HEIGHT}
+                                            incidentRadius={serviceCenterMatch.incidentRadius}
+                                            manualOnly
+                                            authorizedDistrictIds={authorizedDistrictIds}
+                                            autoShowDistrictCode={autoShowDistrictCode}
+                                            assignment={staffOverlay.assignment}
+                                            caseData={caseData}
+                                        />
+                                    ) : (
+                                        <BoundaryMapField
+                                            value={mapValue}
+                                            onSelect={noopSelect}
+                                            address={caseData?.location}
+                                            readOnly
+                                            height={SMALL_MAP_HEIGHT}
+                                            showPlaceButton
+                                            showDeviceButton={CASE_IOT_ENABLED}
+                                            incidentRadius={serviceCenterMatch.incidentRadius}
+                                            manualOnly={mapStartsManual}
+                                        />
+                                    )}
+                                </Suspense>
+                            ) : (
+                                <MapPlaceholder height={mapHeight} />
+                            )}
                             <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
                                 {t("case.display.location_coordinates")}: {caseData?.caseLat}, {caseData?.caseLon}
                             </p>

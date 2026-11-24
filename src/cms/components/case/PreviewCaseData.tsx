@@ -117,7 +117,17 @@ const PreviewDataBeforeSubmit: React.FC<PreviewDataBeforeSubmitProps> = ({
                     </>
                 )}
 
-                <FormFieldValueDisplay caseData={caseData} isCreate={isCreate} showMap />
+                {/* The map is a 220px confirmation thumbnail, not a coverage
+                    inspector: start it with no boundary level drawn (and therefore
+                    none downloaded - see the layer hooks' visibility gate). The
+                    case screen's own map is the place to look at boundaries, and
+                    the user can still switch a level on here. */}
+                <FormFieldValueDisplay
+                    caseData={caseData}
+                    isCreate={isCreate}
+                    showMap
+                    mapStartsManual
+                />
 
                 {submitButton && (
                     <div className="flex justify-end">
