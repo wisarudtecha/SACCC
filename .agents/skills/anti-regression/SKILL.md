@@ -2552,3 +2552,93 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   }
   await refetch();   // still worth it: the rest of the SOP may have moved
   ```
+### Caching a RESULT but not the WORK that produces it is not a cache — and a layer that is off must never be built
+- **Date:** 2026-11-24
+- **Mistake:** The case **Preview & Confirm** modal appeared to hang for many seconds on an update,
+  in every environment (all of them run `VITE_BOUNDARY_SOURCE="minio"`). `boundarySource.ts` cached
+  the finished `blob:` URL per selection key, so the code "had a cache" - but every `getLayerUrl`
+  call still ran the whole expensive half BEFORE reaching `retainBlobUrl`: one HTTP object per area,
+  `assignBoundaryColors` over every vertex, and a `JSON.stringify` of the whole FeatureCollection.
+  Measured on the real nationwide geometry: province 77 areas / ~0.69 M vertices = **~1.0 s** and a
+  20.8 MB blob; district 928 areas / ~1.86 M vertices = **~2.8 s** and a 56.5 MB blob; a single
+  province's districts, for contrast, 25 ms. Compounding it, the layer hooks built **every** level on
+  mount regardless of `visibility`, so the district level was fetched, coloured and serialised while
+  the District toggle was OFF - 928 requests and ~2.8 s of blocked main thread per map mount, to
+  draw nothing. The preview modal was the worst case because, unlike the create/assignment surfaces,
+  it omits `manualOnly`, so its selection is "every area in the country".
+- **Root Cause:** Two independent rules were broken at once, and each hid the other. (1) The cache
+  was placed at the END of the pipeline instead of the START: `blobUrlByKey` short-circuits only the
+  serialisation, while the fetch + colouring work that feeds it re-ran on every call - the code read
+  as "cached" in eight comment lines and behaved as uncached. (2) Build work was keyed on
+  `isEnabled`/`isReady`, never on **which levels are actually shown**, so "hidden" and "not loaded"
+  were conflated. The visible symptom (a modal freeze) pointed at the Modal, the map SDK and the
+  network, none of which was the cause; the cause was a cost paid for output that is then discarded.
+- **Correct Behavior:** Ask the cache first, before any fetch: `takeCachedBlobUrl(key)` returns the
+  reference-counted URL when the key is known (`level` for fixed-content levels, `<sorted province
+  ids>` for district) and only then run the build. Build a boundary level the first time it is
+  switched ON, not when the map mounts: `wantedLevelsKey` (the visible levels, as one string) is the
+  effect's dependency; a level toggled off keeps its layer so toggling back on stays instant. Applied
+  to all three providers (`useAdminBoundaryLayers`, `useMapTilerBoundaryOverlays`,
+  `useLongdoBoundaryOverlays`), the preview modal's cost drops from five national levels' worth of
+  work to the one level that is on (province), and repeat mounts cost nothing.
+- **Prevention Rule:** A cache earns its name only if it is consulted BEFORE the expensive step, and
+  only if the expensive step is the un-cached one. When adding a cache to a multi-stage pipeline,
+  locate its key at the earliest point the key is computable and return there. Separately: a
+  rendering surface must never pay load cost for something it does not display - key every build
+  effect on visibility (what is shown), not on availability (what exists). And when a UI freezes,
+  check for work done on behalf of discarded output before blaming the component that froze.
+- **Example:**
+  ```ts
+  // WRONG - the cache is consulted only after the work it was meant to avoid
+  const geometry = await loadAllAreas(nodes);
+  const colors = assignBoundaryColors(geometry, 4);
+  return retainBlobUrl(key, buildCollection(geometry, colors)); // cache hit here is too late
+
+  // CORRECT - key first, work only on a miss
+  const cached = takeCachedBlobUrl(key);
+  if (cached) return cached;
+
+  // WRONG - builds a level nobody is looking at
+  useEffect(() => { buildAllLevels(); }, [isReady, isEnabled]);
+
+  // CORRECT - builds a level the moment it is switched on
+  const wantedKeys = LEVELS.filter(c => visibility?.[c.level]).map(c => c.level).join(",");
+  useEffect(() => { buildMissingVisibleLevels(); }, [isReady, isEnabled, wantedKeys]);
+  ```
+
+### Spreading a read model into a write body sends every field the read model happens to carry
+- **Date:** 2026-11-24
+- **Mistake:** The case-update body was built as `{ ...sopData.data, ...overrides }` - the SOP
+  read model is spread because the update REPLACES the record and a field left out is a field
+  cleared. But the read model carries more than `CaseUpdateInput` defines, so fields the case form
+  never edits (`assignmentType`, `assignmentMode`, `customerId`, `docId`, attachment audit fields)
+  travelled back on every save. They were invisible while their values were `null` - the GraphQL
+  mapper's empty-value strip dropped them - so the leak only shows up on a record where they are
+  populated, and then it either re-writes server-owned routing data or fails the whole mutation with
+  `BAD_USER_INPUT` (no REST fallback, so the save simply dies).
+- **Root Cause:** "Spread the record, then override what the form owns" is the right shape for a
+  REPLACE-style update, but it silently exports the read model's whole surface into a write
+  contract. The two contracts were never compared: `omitInputFields` had been grown case by case
+  (customerId, docId, attachments.*) as each failure surfaced, and the fields added to the read
+  model afterwards were never added to it.
+- **Correct Behavior:** Strip read-only fields at the source, in the one place both save flows agree
+  on (`stripDisplayOnlyCaseFields` in `src/cms/utils/caseUpdatePayload.ts`), and feed the GraphQL
+  `omitInputFields` list from the SAME constant so the two cannot drift. Every save flow that
+  spreads the SOP read model goes through it - the case-detail save and the refer-case link/unlink.
+- **Prevention Rule:** When a write body is built by spreading a read model, enumerate the read
+  model's fields against the target input type and remove the ones the form does not own - do not
+  wait for a failure to name them. Also: a field that is `null` in the environment you tested is not
+  evidence that it is not sent; check the contract, not the payload of one record. And when the
+  payload is right, still verify it on the wire - the request body of the real save is the only
+  proof, because a mapper can be hiding the mistake.
+- **Example:**
+  ```ts
+  // WRONG - exports whatever the read model carries, now and after the next field is added
+  const updateJson = { ...sopData.data, caseDetail: form.description } as CreateCase;
+
+  // CORRECT - the read model minus the display-only fields, shared with the GraphQL omit list
+  const updateJson = {
+      ...stripDisplayOnlyCaseFields(sopData.data),
+      caseDetail: form.description,
+  } as CreateCase;
+  ```
