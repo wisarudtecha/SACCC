@@ -12,6 +12,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useDashboardLayoutActions } from "./useDashboardLayoutActions";
+import { DEFAULT_LAYOUT_ID } from "./constants";
 import type {
   LayoutActionResult,
   UseDashboardLayoutsResult,
@@ -76,14 +77,18 @@ let container: HTMLDivElement | null = null;
 
 function renderActions(
   persistence: UseDashboardLayoutsResult,
-  draft: DashboardLayout | undefined = fullLayout
+  draft: DashboardLayout | undefined = fullLayout,
+  spies: {
+    selectLayout?: (layoutId: string) => void;
+    refetchDetail?: (layoutId: string) => Promise<DashboardLayout | undefined>;
+  } = {}
 ): TestHarness {
   const addToast = vi.fn(() => "toast-id");
   const adopt = vi.fn();
   const syncMetadata = vi.fn();
-  const selectLayout = vi.fn();
+  const selectLayout = spies.selectLayout ?? vi.fn();
   const clearSelection = vi.fn();
-  const refetchDetail = vi.fn(async () => fullLayout);
+  const refetchDetail = spies.refetchDetail ?? vi.fn(async () => fullLayout);
   const harness = {} as TestHarness;
 
   function Harness() {
@@ -249,5 +254,115 @@ describe("useDashboardLayoutActions — busy guard", () => {
       resolveRemove({ ok: true, message: "" });
     });
     expect(harness.actions.isBusy).toBe(false);
+  });
+});
+
+describe("useDashboardLayoutActions — selection after create", () => {
+  const created: DashboardLayout = { ...fullLayout, id: "layout-new", name: "Second" };
+
+  const buildCalls = () => {
+    const calls: string[] = [];
+    const refetch = vi.fn(async () => {
+      calls.push("refetch");
+      return [fullLayout, created];
+    });
+    const selectLayout = vi.fn((layoutId: string) => {
+      calls.push(`select:${layoutId}`);
+    });
+    return { calls, refetch, selectLayout };
+  };
+
+  it("refreshes the layout list before selecting a newly created layout", async () => {
+    const { calls, refetch, selectLayout } = buildCalls();
+    const persistence = buildPersistence({
+      createLayout: vi.fn(async () => ({ ok: true, layout: created, message: "" })),
+      refetch,
+    });
+    const harness = renderActions(persistence, fullLayout, { selectLayout });
+
+    await act(async () => {
+      await harness.actions.createLayout("Second");
+    });
+
+    expect(calls).toEqual(["refetch", "select:layout-new"]);
+    expect(harness.adopt).toHaveBeenCalledWith(created);
+  });
+
+  it("does the same when duplicating the current layout", async () => {
+    const { calls, refetch, selectLayout } = buildCalls();
+    const persistence = buildPersistence({
+      createLayout: vi.fn(async () => ({ ok: true, layout: created, message: "" })),
+      refetch,
+    });
+    const harness = renderActions(persistence, fullLayout, { selectLayout });
+
+    await act(async () => {
+      await harness.actions.duplicateLayout(fullLayout.id, "Copy");
+    });
+
+    expect(calls).toEqual(["refetch", "select:layout-new"]);
+  });
+
+  it("does the same when the built-in layout is saved for the first time", async () => {
+    const builtIn: DashboardLayout = { ...fullLayout, id: DEFAULT_LAYOUT_ID, name: "Default Dashboard" };
+    const { calls, refetch, selectLayout } = buildCalls();
+    const persistence = buildPersistence({
+      createLayout: vi.fn(async () => ({ ok: true, layout: created, message: "" })),
+      refetch,
+    });
+    const harness = renderActions(persistence, builtIn, { selectLayout });
+
+    await act(async () => {
+      await harness.actions.saveDraft();
+    });
+
+    expect(calls).toEqual(["refetch", "select:layout-new"]);
+  });
+
+  it("re-reads the detail instead of adopting a create response with no entity", async () => {
+    const calls: string[] = [];
+    const refetch = vi.fn(async () => {
+      calls.push("refetch");
+      return [fullLayout, created];
+    });
+    const refetchDetail = vi.fn(async () => {
+      calls.push("refetchDetail");
+      return created;
+    });
+    const persistence = buildPersistence({
+      // A conclusive success that echoes nothing: resolveLayout must refresh + re-read.
+      createLayout: vi.fn(async () => ({ ok: true, message: "" })),
+      refetch,
+    });
+    const harness = renderActions(persistence, fullLayout, {
+      selectLayout: layoutId => {
+        calls.push(`select:${layoutId}`);
+      },
+      refetchDetail,
+    });
+
+    await act(async () => {
+      await harness.actions.createLayout("Second");
+    });
+
+    // Exactly one list GET, then the detail read, then the selection.
+    expect(calls).toEqual(["refetch", "refetchDetail", "select:layout-new"]);
+    expect(harness.adopt).toHaveBeenCalledWith(created);
+  });
+
+  it("warns in DEV when the refreshed list still lacks the new id", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const persistence = buildPersistence({
+      createLayout: vi.fn(async () => ({ ok: true, layout: created, message: "" })),
+      refetch: vi.fn(async () => [fullLayout]), // pagination cap or a server-side filter
+    });
+    const harness = renderActions(persistence, fullLayout, { selectLayout: vi.fn() });
+
+    await act(async () => {
+      await harness.actions.createLayout("Second");
+    });
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("layout-new"));
+    warn.mockRestore();
   });
 });

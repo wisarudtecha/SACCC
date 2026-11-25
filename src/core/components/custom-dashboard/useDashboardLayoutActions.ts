@@ -46,6 +46,17 @@ export interface DashboardLayoutActions {
   isBusy: boolean;
 }
 
+/**
+ * What a mutation result resolves to.
+ *
+ * `listRefreshed` records whether resolving it already re-read the layout list, so the
+ * caller does not ask for the same list twice when it then selects a just-created layout.
+ */
+interface ResolvedLayout {
+  layout: DashboardLayout | undefined;
+  listRefreshed: boolean;
+}
+
 export const useDashboardLayoutActions = ({
   persistence,
   draft,
@@ -97,13 +108,13 @@ export const useDashboardLayoutActions = ({
     async (
       result: LayoutActionResult,
       options: { expectedId?: string; knownIdsBefore?: ReadonlySet<string> }
-    ): Promise<DashboardLayout | undefined> => {
+    ): Promise<ResolvedLayout> => {
       if (result.layout) {
-        return result.layout;
+        return { layout: result.layout, listRefreshed: false };
       }
 
       if (options.expectedId) {
-        return refetchDetail(options.expectedId);
+        return { layout: await refetchDetail(options.expectedId), listRefreshed: false };
       }
 
       // Create: the id is server-assigned, so find whichever row is new, then fetch it in full.
@@ -111,9 +122,36 @@ export const useDashboardLayoutActions = ({
       const created = options.knownIdsBefore
         ? refreshed.find(layout => !options.knownIdsBefore?.has(layout.id))
         : undefined;
-      return created ? refetchDetail(created.id) : undefined;
+      return {
+        layout: created ? await refetchDetail(created.id) : undefined,
+        listRefreshed: true,
+      };
     },
     [refetch, refetchDetail]
+  );
+
+  /**
+   * Select a layout this session just created.
+   *
+   * `selectLayout` writes `?layout=<id>` immediately, but `layouts` (the list query) has not
+   * necessarily caught up: `resolveSelectedLayout` reads an id it cannot find as "gone", falls
+   * back to the default/first layout, and the reconcile effect writes that fallback back into
+   * the URL — so the user lands on the previous layout and the new one looks unsaved. Awaiting
+   * the refetch first closes that window. A create whose response carries the full entity never
+   * refetched before this (`resolveLayout` short-circuits), which is exactly the common case.
+   */
+  const selectCreatedLayout = useCallback(
+    async (layoutId: string, options: { listAlreadyRefreshed?: boolean } = {}): Promise<void> => {
+      if (!options.listAlreadyRefreshed) {
+        const refreshed = await refetch();
+        if (import.meta.env.DEV && !refreshed.some(layout => layout.id === layoutId)) {
+          // A pagination cap or a server-side filter: it exists, but the switcher cannot list it.
+          console.warn(`[custom-dashboard] created layout ${layoutId} is absent from the refreshed list`);
+        }
+      }
+      selectLayout(layoutId);
+    },
+    [refetch, selectLayout]
   );
 
   const runExclusive = useCallback(
@@ -192,7 +230,7 @@ export const useDashboardLayoutActions = ({
       }
 
       // An update knows its own id; a create has to discover the server-assigned one.
-      const saved = await resolveLayout(
+      const { layout: saved, listRefreshed } = await resolveLayout(
         result,
         isNew ? { knownIdsBefore: knownIds } : { expectedId: draft.id }
       );
@@ -201,14 +239,14 @@ export const useDashboardLayoutActions = ({
         adopt(saved);
         if (isNew) {
           // The server-assigned id replaces the "default" sentinel in both URL and localStorage.
-          selectLayout(saved.id);
+          await selectCreatedLayout(saved.id, { listAlreadyRefreshed: listRefreshed });
         }
       }
       else {
         await refetch();
       }
     });
-  }, [draft, runExclusive, layouts, create, update, notify, resolveLayout, adopt, selectLayout, refetch]);
+  }, [draft, runExclusive, layouts, create, update, notify, resolveLayout, adopt, selectCreatedLayout, refetch]);
 
   const createLayout = useCallback(
     async (name: string) => {
@@ -220,15 +258,15 @@ export const useDashboardLayoutActions = ({
           return;
         }
 
-        const created = await resolveLayout(result, { knownIdsBefore: knownIds });
+        const { layout: created, listRefreshed } = await resolveLayout(result, { knownIdsBefore: knownIds });
         if (created) {
           adopt(created);
-          selectLayout(created.id);
+          await selectCreatedLayout(created.id, { listAlreadyRefreshed: listRefreshed });
           onAfterCreate?.();
         }
       });
     },
-    [runExclusive, layouts, create, notify, resolveLayout, adopt, selectLayout, onAfterCreate]
+    [runExclusive, layouts, create, notify, resolveLayout, adopt, selectCreatedLayout, onAfterCreate]
   );
 
   const renameLayout = useCallback(
@@ -273,14 +311,14 @@ export const useDashboardLayoutActions = ({
           return;
         }
 
-        const created = await resolveLayout(result, { knownIdsBefore: knownIds });
+        const { layout: created, listRefreshed } = await resolveLayout(result, { knownIdsBefore: knownIds });
         if (created) {
           adopt(created);
-          selectLayout(created.id);
+          await selectCreatedLayout(created.id, { listAlreadyRefreshed: listRefreshed });
         }
       });
     },
-    [findFullLayout, draft, runExclusive, layouts, create, notify, resolveLayout, adopt, selectLayout]
+    [findFullLayout, draft, runExclusive, layouts, create, notify, resolveLayout, adopt, selectCreatedLayout]
   );
 
   const deleteLayout = useCallback(
