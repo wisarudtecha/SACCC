@@ -1014,6 +1014,7 @@
       "display_mode_compact": "แบบย่อ",
       "groups": {
         "case": "การจัดการเคส",
+        "dispatch": "การสั่งการ",
         "product": "การจัดการสินค้า",
         "kms": "ฐานความรู้",
         "workspace": "พื้นที่ทำงาน"
@@ -1073,6 +1074,14 @@
           "label": "สถานะเจ้าหน้าที่",
           "description": "สถานะปัจจุบันของเจ้าหน้าที่ที่ถูกมอบหมาย",
           "compact_label": "เจ้าหน้าที่"
+        },
+        "case_summary_by_area_top_districts": {
+          "label": "อันดับพื้นที่ที่มีเคสสูงสุด",
+          "description": "รายชื่อพื้นที่ที่มีจำนวนเคสมากที่สุด เรียงตามจำนวน"
+        },
+        "case_summary_by_area_heatmap": {
+          "label": "แผนที่ความหนาแน่นเคสตามพื้นที่",
+          "description": "แผนที่สีแสดงความหนาแน่นของเคสในแต่ละพื้นที่"
         }
       }
     },
@@ -4595,6 +4604,7 @@
       "cancel_case": "ยกเลิกเหตุ",
       "cancel": "ยกเลิก",
       "close_case": "อนุมัติปิดงาน",
+      "close_case_result_hint": "เลือกประเภทปิดงานก่อนกดอนุมัติปิดงาน",
       "request_schedule_date": "นัดหมายล่วงหน้า",
       "save_change": "บันทึกการเปลี่ยนแปลง",
       "save_as_draft": "บันทึกแบบร่าง",
@@ -4629,6 +4639,8 @@
       "toast": {
         "close_case_success": "ปิดงานสำเร็จ",
         "close_case_fail": "ปิดงานไม่สำเร็จ",
+        "missing_close_case_result": "กรุณาเลือกประเภทปิดงาน",
+        "close_case_via_case_stage": "ปิดผ่านขั้นปิดงานของเคสให้เจ้าหน้าที่",
         "cancel_case_success": "ยกเลิกงานสำเร็จ",
         "cancel_case_fail": "ยกเลิกงานไม่สำเร็จ",
         "cancel_unit_success": "ยกเลิกเจ้าหน้าที่สำเร็จ",

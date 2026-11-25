@@ -1014,6 +1014,7 @@
       "display_mode_compact": "Compact",
       "groups": {
         "case": "Case Management",
+        "dispatch": "Dispatch",
         "product": "Product Management",
         "kms": "Knowledge Base",
         "workspace": "Workspace"
@@ -1073,6 +1074,14 @@
           "label": "Officer Status",
           "description": "Current status of dispatched officers.",
           "compact_label": "Officers"
+        },
+        "case_summary_by_area_top_districts": {
+          "label": "Top Districts by Cases",
+          "description": "Ranked list of districts with the most cases."
+        },
+        "case_summary_by_area_heatmap": {
+          "label": "Case Heatmap by Area",
+          "description": "Choropleth map of case density by district."
         }
       }
     },
@@ -4597,6 +4606,7 @@
       "cancel_case": "Cancel",
       "cancel": "Cancel",
       "close_case": "Close Case",
+      "close_case_result_hint": "Select a close result type before closing",
       "request_schedule_date": "Request Schedule Date",
       "save_change": "Save Changes",
       "save_as_draft": "Save As Draft",
@@ -4631,6 +4641,8 @@
       "toast": {
         "close_case_success": "Close Case Success.",
         "close_case_fail": "Close Case fail.",
+        "missing_close_case_result": "Please select a close result type",
+        "close_case_via_case_stage": "closed through the case's close step for officer",
         "cancel_case_success": "Cancel Case Success.",
         "cancel_case_fail": "Cancel Case fail.",
         "cancel_unit_success": "Cancel Officer Success.",

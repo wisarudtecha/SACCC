@@ -912,8 +912,13 @@
       "show_header": "显示标题",
       "connected": "实时",
       "disconnected": "未连接",
+      "top_n_districts": "区域排行数量",
+      "display_mode": "显示方式",
+      "display_mode_detailed": "详细",
+      "display_mode_compact": "简洁",
       "groups": {
         "case": "案件管理",
+        "dispatch": "调度",
         "product": "产品管理",
         "kms": "知识库",
         "workspace": "工作区"
@@ -958,6 +963,29 @@
         "inventory_alert": {
           "label": "库存预警",
           "description": "低库存备件与待审批的采购申请。"
+        },
+        "officer_status": {
+          "label": "调度人员状态",
+          "description": "已调度人员的当前状态。",
+          "compact_label": "人员"
+        },
+        "events_feed": {
+          "label": "事件流",
+          "description": "最近的调度事件。",
+          "compact_label": "事件"
+        },
+        "incident_heatmap": {
+          "label": "事件热力图",
+          "description": "实时事件密度地图。",
+          "compact_label": "热力图"
+        },
+        "case_summary_by_area_top_districts": {
+          "label": "案件最多的区域排行",
+          "description": "按案件数量排序的区域列表。"
+        },
+        "case_summary_by_area_heatmap": {
+          "label": "按区域案件热力图",
+          "description": "按区域显示案件密度的分级统计图。"
         }
       }
     },
@@ -4473,6 +4501,7 @@
       "cancel_case": "取消",
       "cancel": "取消",
       "close_case": "关闭案件",
+      "close_case_result_hint": "关闭前请选择关闭结果类型",
       "request_schedule_date": "请求安排日期",
       "save_change": "保存更改",
       "save_as_draft": "保存为草稿",
@@ -4499,7 +4528,9 @@
       "delete_file_confirm": "确定要删除此文件吗？文件将从案例中移除，且无法恢复。",
       "toast": {
         "delete_file_success": "文件删除成功",
-        "delete_file_fail": "文件删除失败"
+        "delete_file_fail": "文件删除失败",
+        "missing_close_case_result": "请选择关闭结果类型",
+        "close_case_via_case_stage": "已通过案件的关闭步骤为以下人员关闭"
       }
     },
     "sop_card": {
