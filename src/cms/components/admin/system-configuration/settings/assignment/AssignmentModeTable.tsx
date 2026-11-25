@@ -76,6 +76,12 @@ interface AssignmentModeTableProps {
   /** Target chosen but no status yet - UI state only, never stored (decision T3). */
   pendingTargets: Readonly<Record<string, AssignmentModeTarget>>;
   onPendingTargetChange: (subTypeId: string, target: AssignmentModeTarget | null) => void;
+  /**
+   * True once a Save has been attempted (decision T7). The missing-target warning is
+   * raised by that attempt, not shown permanently: on 67 rows a permanent line is noise
+   * that says nothing has gone wrong BEFORE anything has been asked of the admin.
+   */
+  showTargetErrors?: boolean;
   /** The shell's validation message for this table, when Save was blocked. */
   errorKey?: string;
 }
@@ -85,6 +91,7 @@ export function AssignmentModeTable({
   onChange,
   pendingTargets,
   onPendingTargetChange,
+  showTargetErrors = false,
   errorKey,
 }: AssignmentModeTableProps) {
   const { t, language } = useTranslation();
@@ -283,9 +290,9 @@ export function AssignmentModeTable({
                                 disabled={effectiveTarget === null}
                                 ariaLabel={statusAriaLabel}
                               />
-                              {effectiveTarget === null && (
-                                <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
-                                  {t("settings.assignment.mode_table.select_target_first")}
+                              {effectiveTarget === null && showTargetErrors && (
+                                <p className="mt-0.5 text-[11px] text-red-500 dark:text-red-400">
+                                  {t("settings.assignment.mode_table.target_required")}
                                 </p>
                               )}
                             </td>

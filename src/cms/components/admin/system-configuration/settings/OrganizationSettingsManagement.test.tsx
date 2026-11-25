@@ -145,6 +145,9 @@ afterEach(async () => {
   const doc = state.loaded as OrgConfigPropertiesDoc | null;
   if (doc) {
     doc.assignmentRules.routingModes.skillBased = false;
+    // Also reset: one case turns it on to prove "auto is saveable once a criterion
+    // exists", and a later case would otherwise inherit a criterion it never selected.
+    doc.assignmentRules.routingModes.unitProperty = false;
     doc.assignmentMode = [];
     doc.mapSettings.general.mapProvider = null;
   }
@@ -452,5 +455,98 @@ describe("OrganizationSettingsManagement assignment target step (2026-11-25)", (
     });
 
     expect(container.textContent).not.toContain("settings.shell.dirty");
+  });
+});
+
+// Decision T7 (2026-11-25): the per-row "choose an assignment mode" line used to be
+// permanent, on every one of 67 rows. It is now a WARNING raised by the Save attempt
+// only - and it does not block, because a tenant with nothing configured must still be
+// able to save (the rule that already lets "manual only" through).
+describe("OrganizationSettingsManagement target warning (2026-11-25)", () => {
+  const TARGET_REQUIRED = "settings.assignment.mode_table.target_required";
+
+  const openAssignmentTab = async () => {
+    await act(async () => {
+      findButton("settings.section.assignment_rules")?.click();
+    });
+  };
+
+  it("shows no warning before a Save is attempted", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openAssignmentTab();
+
+    expect(container.textContent).not.toContain(TARGET_REQUIRED);
+  });
+
+  it("warns about the unset row after Save, and still saves", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openAssignmentTab();
+
+    await act(async () => {
+      findButton(SAVE_LABEL)?.click();
+    });
+
+    expect(container.textContent).toContain(TARGET_REQUIRED);
+    // Warn-only: the document still went to the server.
+    expect(state.savedDoc).not.toBeNull();
+  });
+
+  it("clears the warning when the edit is cancelled", async () => {
+    mount();
+    const doc = state.loaded as OrgConfigPropertiesDoc;
+    // An "auto" staging with no routing criterion blocks the Save (the older rule), so
+    // the form stays dirty and Cancel stays available. The id is not in the mocked
+    // catalogue, which leaves the catalogue's own row with no target - so this case has
+    // BOTH kinds of message on screen at once, which is the interaction worth pinning.
+    doc.assignmentMode = [{ type: "pic", mode: "auto", caseSubTypes: ["s-type-gone"] }];
+    // No criterion may be ticked, or the "auto" staging no longer blocks the Save.
+    doc.assignmentRules.routingModes.skillBased = false;
+    doc.assignmentRules.routingModes.unitProperty = false;
+    state.loadState = "ready";
+    await render();
+    await openAssignmentTab();
+
+    await act(async () => {
+      findButton(SAVE_LABEL)?.click();
+    });
+
+    expect(state.savedDoc).toBeNull();
+    expect(container.textContent).toContain(
+      "settings.assignment.validation.no_criteria_selected"
+    );
+    expect(container.textContent).toContain(TARGET_REQUIRED);
+
+    // Make the form dirty without answering the catalogue row: move the orphan entry to
+    // the other target. Cancel is only offered while there is something to discard.
+    const orphanTargetGroup = Array.from(
+      container.querySelectorAll<HTMLElement>('[role="radiogroup"]')
+    ).find((group) =>
+      (group.getAttribute("aria-label") ?? "").startsWith(
+        "settings.assignment.mode_table.unknown_sub_type:"
+      )
+    );
+    const assignmentRadio = Array.from(
+      orphanTargetGroup?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? []
+    ).find(
+      (radio) =>
+        (radio.textContent ?? "").trim() ===
+        "settings.assignment.mode_table.column_assignment"
+    );
+    await act(async () => {
+      assignmentRadio?.click();
+    });
+
+    await act(async () => {
+      findButton("settings.actions.cancel")?.click();
+    });
+
+    expect(container.textContent).not.toContain(TARGET_REQUIRED);
+    expect(container.textContent).not.toContain(
+      "settings.assignment.validation.no_criteria_selected"
+    );
   });
 });

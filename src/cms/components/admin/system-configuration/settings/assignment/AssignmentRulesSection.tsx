@@ -34,6 +34,8 @@ export interface AssignmentRulesSectionProps {
   /** Target chosen but not staged yet - owned by the shell (decision T3). */
   pendingTargets: Readonly<Record<string, AssignmentModeTarget>>;
   onPendingTargetChange: (subTypeId: string, target: AssignmentModeTarget | null) => void;
+  /** True once a Save has been attempted - the table then flags rows with no target (T7). */
+  showTargetErrors?: boolean;
   /** Validation errors keyed by field (`routingModes`, `assignmentMode`), from the shell. */
   errors?: Record<string, string>;
 }
@@ -45,6 +47,7 @@ export function AssignmentRulesSection({
   onAssignmentModeChange,
   pendingTargets,
   onPendingTargetChange,
+  showTargetErrors = false,
   errors = {},
 }: AssignmentRulesSectionProps) {
   return (
@@ -54,6 +57,7 @@ export function AssignmentRulesSection({
         onChange={onAssignmentModeChange}
         pendingTargets={pendingTargets}
         onPendingTargetChange={onPendingTargetChange}
+        showTargetErrors={showTargetErrors}
         errorKey={errors["assignmentMode"]}
       />
       <SmartRoutingSettings

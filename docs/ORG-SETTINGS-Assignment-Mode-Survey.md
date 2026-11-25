@@ -508,6 +508,7 @@ mapSettings    : general.mapProvider=longdo · staff.tracking manual/60 · layer
 | **T4** | แยกงานตั้งค่า/นำไปใช้ | แยก 2 แผน ห้ามทำรวม |
 | **T5** | ขอบเขตแผน 2 | FE อ่านค่า + ผูกกับ manual dispatch surfaces + เอกสารขอ backend |
 | **T6** | บล็อกการมอบหมายเองเมื่อโหมด auto ไหม | **ยังไม่บล็อก** — annotate อย่างเดียวจนกว่า backend ยืนยัน engine (BDR-11) |
+| **T7** | ข้อความ "เลือกโหมดการมอบหมายก่อน" | **ไม่แสดงตลอดเวลา** (67 แถวคือเสียงรบกวน) — ขึ้นเป็น **คำเตือนสีแดงใต้แถว** เฉพาะหลังผู้ใช้กดบันทึก และ **ไม่บล็อก Save** (รอบปรับ 2026-11-25) |
 
 ### 14.2 สิ่งที่เปลี่ยนในโค้ด (แผนที่ 1)
 
@@ -517,9 +518,9 @@ mapSettings    : general.mapProvider=longdo · staff.tracking manual/60 · layer
 | `cms/utils/orgAssignmentMode.ts` | `decode` อ่าน 2 pass (pic ก่อน, ข้าม id ที่ถูกจอง) · +`getAssignmentChoiceForSubType` / `getAssignmentTargetForSubType` / `setAssignmentChoiceForSubType` · **ลบ** `get/setAssignmentModeForSubType` (เข้ารหัสโมเดล 2 คอลัมน์ที่ถูกยกเลิก) |
 | `settings/assignment/AssignmentTargetControl.tsx` (**ใหม่**) | radiogroup 2 ตัวเลือก PIC / CASE ASSIGNMENT (roving tabindex, ลูกศร, Home/End) |
 | `settings/assignment/StageModeControl.tsx` | +`disabled` (สถานะไม่มีความหมายจนเลือกโหมด) |
-| `settings/assignment/AssignmentModeTable.tsx` | 3 คอลัมน์: ประเภทย่อย · โหมด · สถานะ · ย้ายโหมดแล้ว **สถานะตามไปด้วย** · Not set ลบ entry · คง hierarchy/orphan group เดิม |
+| `settings/assignment/AssignmentModeTable.tsx` | 3 คอลัมน์: ประเภทย่อย · โหมด · สถานะ · ย้ายโหมดแล้ว **สถานะตามไปด้วย** · Not set ลบ entry · คง hierarchy/orphan group เดิม · คำเตือน "ยังไม่เลือกโหมด" แสดงเฉพาะเมื่อ `showTargetErrors` (หลังกด Save — T7) และเป็นสีแดง |
 | `settings/AssignmentRulesSection.tsx` · `OrganizationSettingsManagement.tsx` | ส่ง `pendingTargets` ผ่าน context · นับเป็น dirty · เคลียร์ตอน load/save/cancel |
-| `public/i18n/{en,th,cn}.json` | +`column_target`, +`column_status`, +`select_target_first`, เขียน `help` ใหม่ (คง key เดิมทั้งหมดไว้) |
+| `public/i18n/{en,th,cn}.json` | +`column_target`, +`column_status`, +`select_target_first`, +`target_required`, เขียน `help` ใหม่ (คง key เดิมทั้งหมดไว้ — `select_target_first` ไม่ถูกอ้างแล้วหลัง T7 แต่เก็บไว้เป็นบันทึกตามกติกา) |
 | `scripts/smoke-org-settings.mjs` | +check "each sub-type sits under one target only" |
 | tests | `orgAssignmentMode.test.ts` (25) · `AssignmentModeTable.test.tsx` (12) · `AssignmentTargetControl.test.tsx` (5) · shell (15) · adapter/fixture (35) |
 
@@ -551,6 +552,7 @@ mapSettings    : general.mapProvider=longdo · staff.tracking manual/60 · layer
 | กดยกเลิก | กลับเป็น "ไม่ตั้งค่า" · กลุ่มสถานะ disabled เหมือนเดิม · dirty หาย |
 | `scripts/smoke-org-settings.mjs --cleanup` | **ALL CHECKS PASSED (exit 0)** รวม check ใหม่ "each sub-type sits under one target only" · smoke row ถูกลบ |
 | เอกสารจริงของ BMA | ยังมี top-level แค่ `assignmentRules, mapSettings` (ยังไม่มี `assignmentMode`) ⇒ ยังไม่มีข้อมูลเก่าซ้ำสองโหมดให้ migrate |
+| ข้อความ "เลือกโหมดการมอบหมายก่อน" (T7) | **ไม่แสดงแล้ว** ทั้ง 67 แถว (วัดจาก DOM) · สถานะยัง disabled เหมือนเดิม · คำเตือนสีแดงจะขึ้นเมื่อกดบันทึกเท่านั้น — ตรวจด้วย unit test (16 เคสของตาราง + 18 เคสของ shell) ไม่ได้กดบันทึกกับ BMA จริงเพื่อไม่ให้เขียนทับการตั้งค่าของ tenant |
 
 ### 14.6 ยังค้าง
 

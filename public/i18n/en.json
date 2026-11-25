@@ -234,6 +234,7 @@
         "column_assignment": "Case assignment",
         "column_sub_types": "Case sub-type",
         "select_target_first": "Choose an assignment mode first",
+        "target_required": "No assignment mode chosen yet (PIC or Case assignment)",
         "unknown_group": "No longer in the catalogue",
         "option_auto": "Auto",
         "option_manual": "Manual",

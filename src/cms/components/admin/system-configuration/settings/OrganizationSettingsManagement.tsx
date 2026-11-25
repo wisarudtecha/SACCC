@@ -54,6 +54,11 @@ interface DocumentSectionContext {
    */
   pendingTargets: Readonly<Record<string, AssignmentModeTarget>>;
   onChangePendingTarget: (subTypeId: string, target: AssignmentModeTarget | null) => void;
+  /**
+   * True once a Save has been attempted (decision T7): the assignment table then points
+   * at the rows still missing a target. Warn-only - it never blocks the Save.
+   */
+  showTargetErrors: boolean;
 }
 
 interface SettingsSectionDef {
@@ -85,7 +90,7 @@ const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     labelKey: "settings.section.assignment_rules",
     icon: Waypoints,
     editable: true,
-    render: ({ form, errors, onChangeAssignment, onChangeAssignmentMode, pendingTargets, onChangePendingTarget }) => (
+    render: ({ form, errors, onChangeAssignment, onChangeAssignmentMode, pendingTargets, onChangePendingTarget, showTargetErrors }) => (
       <AssignmentRulesSection
         value={form.assignmentRules}
         assignmentMode={form.assignmentMode}
@@ -94,6 +99,7 @@ const SETTINGS_SECTIONS: SettingsSectionDef[] = [
         onAssignmentModeChange={onChangeAssignmentMode}
         pendingTargets={pendingTargets}
         onPendingTargetChange={onChangePendingTarget}
+        showTargetErrors={showTargetErrors}
       />
     ),
   },
@@ -179,6 +185,10 @@ export default function OrganizationSettingsManagement() {
   const [form, setForm] = useState<OrgConfigPropertiesDoc>(loaded);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pendingTargets, setPendingTargets] = useState<Record<string, AssignmentModeTarget>>({});
+  // Set by a Save attempt, cleared whenever the form is re-seeded or reset. The table
+  // uses it to flag rows with no target - a warning raised when the admin asked to
+  // save, not a permanent line under all 67 rows (decision T7).
+  const [showTargetErrors, setShowTargetErrors] = useState(false);
   const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null);
   const [activeId, setActiveId] = useState(SETTINGS_SECTIONS[0]?.id ?? "");
   const [hasSettledOnce, setHasSettledOnce] = useState(false);
@@ -200,6 +210,7 @@ export default function OrganizationSettingsManagement() {
     setForm(loaded);
     setErrors({});
     setPendingTargets({});
+    setShowTargetErrors(false);
   }, [loaded]);
 
   const isDirty =
@@ -272,6 +283,12 @@ export default function OrganizationSettingsManagement() {
   const canSave = loadState !== "error" && !isSaving;
 
   const handleSave = async () => {
+    // The Save attempt is what raises the missing-target warning (decision T7). It comes
+    // BEFORE the checks below and does not enter `nextErrors`: a row without a target is
+    // a prompt to finish the setup, not a reason to refuse the document - a tenant that
+    // has configured nothing yet must still be able to save.
+    setShowTargetErrors(true);
+
     // All three parts of the document travel in one Save, so all are checked here.
     // The assignment-mode rule is the one that replaced the retired
     // `assignmentRules.mode` check: a sub-type staged as "auto" in an organisation
@@ -318,6 +335,7 @@ export default function OrganizationSettingsManagement() {
     setForm(loaded);
     setErrors({});
     setPendingTargets({});
+    setShowTargetErrors(false);
     setSaveErrorMessage(null);
   };
 
@@ -385,6 +403,7 @@ export default function OrganizationSettingsManagement() {
           onChangeAssignmentMode: handleAssignmentModeChange,
           pendingTargets,
           onChangePendingTarget: handlePendingTargetChange,
+          showTargetErrors,
         })}
 
         {active?.editable && (

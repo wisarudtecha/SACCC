@@ -234,6 +234,7 @@
         "column_assignment": "工单分配",
         "column_sub_types": "工单子类型",
         "select_target_first": "请先选择分配模式",
+        "target_required": "尚未选择分配模式（PIC 或工单分配）",
         "unknown_group": "已不在当前清单中",
         "option_auto": "自动",
         "option_manual": "手动",

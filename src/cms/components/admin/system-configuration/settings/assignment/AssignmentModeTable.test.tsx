@@ -75,7 +75,13 @@ const OPTION_MANUAL = "settings.assignment.mode_table.option_manual";
 let latest: AssignmentModeEntry[] = [];
 let latestPending: Record<string, AssignmentModeTarget> = {};
 
-function Harness({ initial }: { initial: AssignmentModeEntry[] }) {
+function Harness({
+  initial,
+  showTargetErrors = false,
+}: {
+  initial: AssignmentModeEntry[];
+  showTargetErrors?: boolean;
+}) {
   const [entries, setEntries] = useState<AssignmentModeEntry[]>(initial);
   const [pendingTargets, setPendingTargets] = useState<Record<string, AssignmentModeTarget>>({});
   latest = entries;
@@ -96,6 +102,7 @@ function Harness({ initial }: { initial: AssignmentModeEntry[] }) {
           return next;
         })
       }
+      showTargetErrors={showTargetErrors}
     />
   );
 }
@@ -103,14 +110,14 @@ function Harness({ initial }: { initial: AssignmentModeEntry[] }) {
 let container: HTMLDivElement;
 let root: Root;
 
-const mount = async (initial: AssignmentModeEntry[] = []) => {
+const mount = async (initial: AssignmentModeEntry[] = [], showTargetErrors = false) => {
   latest = initial;
   latestPending = {};
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root.render(<Harness initial={initial} />);
+    root.render(<Harness initial={initial} showTargetErrors={showTargetErrors} />);
   });
 };
 
@@ -297,5 +304,46 @@ describe("AssignmentModeTable two-step editing", () => {
       { type: "pic", mode: "auto", caseSubTypes: ["st-alarm"] },
       { type: "pic", mode: "manual", caseSubTypes: ["st-water"] },
     ]);
+  });
+});
+
+// 2026-11-25 (T7): the "choose a mode first" line used to sit under every row, all the
+// time, on 67 rows. It is now a WARNING that only appears after the admin presses Save -
+// the screen asks for the answer once, at the moment it matters, instead of nagging.
+// It never blocks: Save still goes through (a tenant with nothing configured must be able
+// to save), and the control stays inert either way.
+describe("AssignmentModeTable target warning", () => {
+  const TARGET_REQUIRED = "settings.assignment.mode_table.target_required";
+  const OLD_HINT = "settings.assignment.mode_table.select_target_first";
+
+  it("says nothing at rest - the warning waits for a Save", async () => {
+    await mount();
+
+    expect(container.textContent).not.toContain(OLD_HINT);
+    expect(container.textContent).not.toContain(TARGET_REQUIRED);
+  });
+
+  it("marks a row with no target once a Save has been attempted", async () => {
+    await mount([], true);
+
+    const row = rowFor("101-Alarm");
+    expect(row?.textContent).toContain(TARGET_REQUIRED);
+    // The warning does not make the status control usable.
+    expect(radiosIn(statusGroupOf(row)).every((radio) => radio.disabled)).toBe(true);
+  });
+
+  it("marks only the rows that have no target", async () => {
+    await mount([{ type: "pic", mode: "auto", caseSubTypes: ["st-alarm"] }], true);
+
+    expect(rowFor("101-Alarm")?.textContent).not.toContain(TARGET_REQUIRED);
+    expect(rowFor("102-Smoke")?.textContent).toContain(TARGET_REQUIRED);
+  });
+
+  it("stops marking a row as soon as its target is chosen", async () => {
+    await mount([], true);
+
+    await click(radioByLabel(targetGroupOf(rowFor("101-Alarm")), TARGET_PIC));
+
+    expect(rowFor("101-Alarm")?.textContent).not.toContain(TARGET_REQUIRED);
   });
 });

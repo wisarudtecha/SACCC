@@ -234,6 +234,7 @@
         "column_assignment": "การมอบหมายเคส",
         "column_sub_types": "ประเภทย่อยของเคส",
         "select_target_first": "เลือกโหมดการมอบหมายก่อน",
+        "target_required": "ยังไม่ได้เลือกโหมดการมอบหมาย (PIC หรือการมอบหมายเคส)",
         "unknown_group": "ไม่อยู่ในรายการปัจจุบันแล้ว",
         "option_auto": "อัตโนมัติ",
         "option_manual": "กำหนดเอง",
