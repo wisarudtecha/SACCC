@@ -291,6 +291,26 @@ const main = async () => {
       deepEqual(stored.assignmentMode, document.assignmentMode),
       firstDifference(document.assignmentMode, stored.assignmentMode) ?? ""
     );
+    // Decision T1 (2026-11-25): a sub-type may sit under only ONE target. The wire
+    // shape still allows both (it is an array of `{type, mode, caseSubTypes}`), so this
+    // is the check that catches a regression in the client's write path before a real
+    // tenant ends up with a sub-type under PIC and CASE ASSIGNMENT at once.
+    const ownerBySubType = new Map();
+    const duplicatedSubTypes = [];
+    for (const entry of stored.assignmentMode ?? []) {
+      for (const subTypeId of entry.caseSubTypes ?? []) {
+        const previousOwner = ownerBySubType.get(subTypeId);
+        if (previousOwner !== undefined && previousOwner !== entry.type) {
+          duplicatedSubTypes.push(subTypeId);
+        }
+        ownerBySubType.set(subTypeId, entry.type);
+      }
+    }
+    check(
+      "each sub-type sits under one target only",
+      duplicatedSubTypes.length === 0,
+      `sub-types under two types: ${JSON.stringify(duplicatedSubTypes)}`
+    );
     check(
       "the retired assignment keys stay out of the stored rules",
       stored.assignmentRules?.mode === undefined &&

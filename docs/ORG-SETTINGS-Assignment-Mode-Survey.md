@@ -48,9 +48,20 @@
 | **U7** | `unitProperty` | **เป็น boolean ไปก่อน** | 1 checkbox ไม่ต้องมีรายการ property |
 | **U8** | `advancedOptions.auto*` / `manual*` | **ยังเป็น org-level** | ไม่ย้ายเข้า `assignmentMode` — คงอยู่ที่การ์ด Advanced |
 
+> **SUPERSEDED 2026-11-25 (decision T1):** U1 ข้างบนถูกแทนที่ — `pic` และ `assignment`
+> **ไม่ใช่สองขั้นอิสระ** อีกต่อไป แต่เป็น **การเลือกอย่างใดอย่างหนึ่งต่อ sub-type**
+> (เลือกโหมดก่อน แล้วจึงเลือก Not Set / Auto / Manual) เหตุผล: การตั้งค่าทั้งสองขั้น
+> พร้อมกันคือความกำกวมที่ทำให้เอกสารเก็บสองความหมายใน sub-type เดียว
+> แผนงานที่ใช้แทน: `docs/ORG-SETTINGS-Assignment-Target-Plan-1-Settings.md` ·
+> `docs/ORG-SETTINGS-Assignment-Target-Plan-2-Application.md`
+
 ---
 
 ## 4. โครงสร้าง UI ที่ล็อก (ทางเลือก A + U1)
+
+> **SUPERSEDED 2026-11-25 (T1/T3):** ตาราง **2 คอลัมน์อิสระ** ด้านล่างถูกแทนที่ด้วยตาราง
+> **3 คอลัมน์** — ประเภทย่อย · **โหมด (PIC / CASE ASSIGNMENT — เลือกได้อย่างเดียว)** ·
+> **สถานะ (Not Set / Auto / Manual ซึ่ง disabled จนกว่าจะเลือกโหมด)** ดู §14
 
 **แทนที่** toggle Automatic/Manual และ MultiSelect `caseTypeSubTypes` ใน `SmartRoutingSettings` ด้วยตาราง:
 
@@ -477,3 +488,57 @@ mapSettings    : general.mapProvider=longdo · staff.tracking manual/60 · layer
 | console | **0 error** (1 warning เดิม ไม่เกี่ยวข้อง) |
 
 **ยังไม่ได้ทดสอบ positive path ผ่าน UI ใหม่ (Save จริง)** — §12 พิสูจน์ positive path ไว้แล้วตอนยังเป็นตารางแบน/Select และ `SetConfigPropertyByKey` ผ่าน smoke script มาแล้ว 2 รอบ; การทำผ่าน UI ใหม่จะเขียนลง staging จริงและต้อง restore baseline แบบ §12.2
+
+---
+
+## 14. Target exclusivity — PIC **หรือ** CASE ASSIGNMENT (2026-11-25)
+
+**ที่มา:** requirement ใหม่ — แต่ละ sub-type ต้องเลือกโหมดอย่างเดียว (ไม่ใช่ตั้งทั้งสองขั้นพร้อมกัน)
+แล้วจึงเลือก `Not Set / Auto / Manual` ของโหมดนั้น · งานถูกแยกเป็น **2 แผนงานคนละฉบับ**:
+`docs/ORG-SETTINGS-Assignment-Target-Plan-1-Settings.md` (การตั้งค่า) และ
+`docs/ORG-SETTINGS-Assignment-Target-Plan-2-Application.md` (การนำไปใช้)
+
+### 14.1 Decisions
+
+| # | คำถาม | คำตอบ |
+| --- | --- | --- |
+| **T1** | บังคับ exclusivity ที่ชั้นไหน | คงรูป `assignmentMode[]` เดิม + บังคับ invariant "1 sub-type อยู่ใต้ `type` เดียว" ฝั่ง client — **ไม่มี contract change** |
+| **T2** | ข้อมูลเก่าที่ id เดียวอยู่ทั้ง 2 โหมด | **PIC ชนะ** ตอนอ่าน และ entry ฝั่ง `assignment` หายไปตอน Save (ไม่ต้องมี migration script) |
+| **T3** | "เลือกโหมดแล้วแต่ยัง Not Set" ต้องอยู่รอดหลัง reload ไหม | **ไม่ต้อง** — Not Set = ไม่มี entry; ตัวเลือกโหมดที่ยังไม่ตั้งค่าเป็น UI state (`pendingTargets`) ที่ shell ถือ |
+| **T4** | แยกงานตั้งค่า/นำไปใช้ | แยก 2 แผน ห้ามทำรวม |
+| **T5** | ขอบเขตแผน 2 | FE อ่านค่า + ผูกกับ manual dispatch surfaces + เอกสารขอ backend |
+| **T6** | บล็อกการมอบหมายเองเมื่อโหมด auto ไหม | **ยังไม่บล็อก** — annotate อย่างเดียวจนกว่า backend ยืนยัน engine (BDR-11) |
+
+### 14.2 สิ่งที่เปลี่ยนในโค้ด (แผนที่ 1)
+
+| ไฟล์ | สิ่งที่ทำ |
+| --- | --- |
+| `core/types/organization.ts` | `AssignmentModeTarget` = **การเลือกโหมด** (ไม่ใช่สองขั้น) · +`AssignmentModeChoice { target, mode }` · comment ของ `AssignmentModeEntry` ระบุ T1/T2 |
+| `cms/utils/orgAssignmentMode.ts` | `decode` อ่าน 2 pass (pic ก่อน, ข้าม id ที่ถูกจอง) · +`getAssignmentChoiceForSubType` / `getAssignmentTargetForSubType` / `setAssignmentChoiceForSubType` · **ลบ** `get/setAssignmentModeForSubType` (เข้ารหัสโมเดล 2 คอลัมน์ที่ถูกยกเลิก) |
+| `settings/assignment/AssignmentTargetControl.tsx` (**ใหม่**) | radiogroup 2 ตัวเลือก PIC / CASE ASSIGNMENT (roving tabindex, ลูกศร, Home/End) |
+| `settings/assignment/StageModeControl.tsx` | +`disabled` (สถานะไม่มีความหมายจนเลือกโหมด) |
+| `settings/assignment/AssignmentModeTable.tsx` | 3 คอลัมน์: ประเภทย่อย · โหมด · สถานะ · ย้ายโหมดแล้ว **สถานะตามไปด้วย** · Not set ลบ entry · คง hierarchy/orphan group เดิม |
+| `settings/AssignmentRulesSection.tsx` · `OrganizationSettingsManagement.tsx` | ส่ง `pendingTargets` ผ่าน context · นับเป็น dirty · เคลียร์ตอน load/save/cancel |
+| `public/i18n/{en,th,cn}.json` | +`column_target`, +`column_status`, +`select_target_first`, เขียน `help` ใหม่ (คง key เดิมทั้งหมดไว้) |
+| `scripts/smoke-org-settings.mjs` | +check "each sub-type sits under one target only" |
+| tests | `orgAssignmentMode.test.ts` (25) · `AssignmentModeTable.test.tsx` (12) · `AssignmentTargetControl.test.tsx` (5) · shell (15) · adapter/fixture (35) |
+
+### 14.3 หลักฐาน
+
+- RED ก่อน implement ทุกกอง: 10 → 25 pass (model) · 12 → 12 pass (table) · 5 → 5 pass (control) · 5 → 15 pass (shell)
+- **Negative control:** ถอดตัวกรอง "ข้าม id ที่ถูก target ก่อนหน้าจอง" ออกจาก `decode` → **4 เทสต์ล้ม** (3 exclusivity + 1 prune) แล้วคืนไฟล์ → กลับมาเขียว
+- `pnpm test` → **98 ไฟล์ / 1062 เทสต์** ผ่าน · `eslint` ไฟล์ที่แก้ → 0 problem · `tsc -b` → 0 error
+- `node --check scripts/smoke-org-settings.mjs` → ผ่าน
+
+### 14.4 สิ่งที่ตั้งใจไม่ทำ
+
+- ไม่แตะ wire shape / ไม่เพิ่ม token `"none"` (T1/T3) — ถ้า backend ต้องการรูป `{ sTypeId, target, mode }` ต้องเป็น contract change แยก
+- ไม่เปลี่ยนกติกา validation (auto + ไม่มี criterion = error ยังอยู่, "ไม่ตั้งค่า" ยัง Save ได้)
+- ไม่แตะ `src/core/mocks/organizationSettings.sh` และ `orgConfigProperties.payload.json`
+- ไม่แตะ runtime surfaces — เป็นแผนที่ 2
+- ไม่ลบ §3/U1 และ §4 เดิม (เติมหมายเหตุ SUPERSEDED แทน)
+
+### 14.5 ยังค้าง
+
+- ยังไม่ได้ทดสอบ positive path (Save จริง) ผ่าน UI ใหม่บนเบราว์เซอร์ — จะทำพร้อม smoke test รอบถัดไป
+- ข้อมูลจริงของ BMA เคยมี sub-type เดียวกันทั้งสองโหมด (§12.2) — decode แก้ให้แล้ว แต่ต้องยืนยันด้วยการอ่านเอกสารจริงหลัง Save หนึ่งครั้ง
