@@ -538,10 +538,24 @@ mapSettings    : general.mapProvider=longdo · staff.tracking manual/60 · layer
 - ไม่แตะ runtime surfaces — เป็นแผนที่ 2
 - ไม่ลบ §3/U1 และ §4 เดิม (เติมหมายเหตุ SUPERSEDED แทน)
 
-### 14.5 ยังค้าง
+### 14.5 Live UI + smoke test (2026-11-25, BMA / admin, dev server :5173)
 
-- ยังไม่ได้ทดสอบ positive path (Save จริง) ผ่าน UI ใหม่บนเบราว์เซอร์ — จะทำพร้อม smoke test รอบถัดไป
-- ข้อมูลจริงของ BMA เคยมี sub-type เดียวกันทั้งสองโหมด (§12.2) — decode แก้ให้แล้ว แต่ต้องยืนยันด้วยการอ่านเอกสารจริงหลัง Save หนึ่งครั้ง
+วัดจาก DOM จริงบนหน้าเว็บ (ไม่ใช่ภาพ) และ **ไม่มีการเขียนข้อมูลลง staging** — กด Cancel ทิ้งทุกครั้ง
+
+| ตรวจ | ผล |
+| --- | --- |
+| หัวตาราง | `ประเภทย่อยของเคส` / `โหมดการมอบหมาย` / `สถานะ` · 67 แถว leaf |
+| สถานะเริ่มต้น | ทุกแถว: โหมดยังไม่เลือก · กลุ่มสถานะ `aria-disabled="true"` ทุกปุ่ม disabled · เห็นข้อความ "เลือกโหมดการมอบหมายก่อน" |
+| คลิก PIC | โหมด = PIC · กลุ่มสถานะ **เปิดใช้งาน** และ label เปลี่ยนเป็น `001-DEMO - ผู้รับผิดชอบ (PIC) - สถานะ` · ยังเป็น "ไม่ตั้งค่า" · `มีการแก้ไขที่ยังไม่บันทึก` + ปุ่มบันทึก/ยกเลิกติด |
+| สลับแท็บ Map → กลับ | PIC ยังเลือกอยู่ และ dirty ยังอยู่ ⇒ `pendingTargets` อยู่ที่ shell จริง |
+| กดยกเลิก | กลับเป็น "ไม่ตั้งค่า" · กลุ่มสถานะ disabled เหมือนเดิม · dirty หาย |
+| `scripts/smoke-org-settings.mjs --cleanup` | **ALL CHECKS PASSED (exit 0)** รวม check ใหม่ "each sub-type sits under one target only" · smoke row ถูกลบ |
+| เอกสารจริงของ BMA | ยังมี top-level แค่ `assignmentRules, mapSettings` (ยังไม่มี `assignmentMode`) ⇒ ยังไม่มีข้อมูลเก่าซ้ำสองโหมดให้ migrate |
+
+### 14.6 ยังค้าง
+
+- ยังไม่ได้ทดสอบ positive path (Save จริง) ผ่าน UI ใหม่ เพราะจะเขียนทับการตั้งค่าจริงของ BMA — storage path ถูกพิสูจน์ด้วย smoke script กับ key ทดสอบแล้ว
+- ข้อมูลจริงของ BMA เคยมี sub-type เดียวกันทั้งสองโหมด (§12.2) — decode แก้ให้แล้ว แต่เอกสารวันนี้ไม่มีเคสดังกล่าวแล้ว จึงยืนยันด้วยข้อมูลจริงไม่ได้ (มี test ปักไว้)
 
 ---
 
@@ -578,8 +592,20 @@ mapSettings    : general.mapProvider=longdo · staff.tracking manual/60 · layer
 - `Dispatch.SOPCase` คืน `data` ที่ **มี** `assignmentType` และ `assignmentMode` (ทั้งคู่เป็นค่าว่าง) ⇒ ยืนยันชื่อ field ก่อนเขียน type ไม่ได้เดา
 - unit tests: `useOrgAssignmentMode` 5 · `AssignmentModeNotice` 7 · `singleAssignOfficer` 10 (เดิม 8) ผ่านทั้งหมด
 
-### 15.4 ยังค้าง
+### 15.4 Live check (2026-11-25, BMA / admin)
 
-- ยังไม่ได้เปิดดู notice บนเบราว์เซอร์กับเคสจริง (ต้องมี session — จะทำพร้อม smoke test)
-- hard-block / การซ่อนปุ่มเมื่อ `assignment + auto` **ตั้งใจไม่ทำ** จนกว่า BDR-11 จะตอบว่า engine ทำงานจริง
+BMA ยังไม่มี `assignmentMode` ในเอกสารจริง ⇒ เหมาะกับการพิสูจน์ด้าน "เงียบ":
+
+| ตรวจ | ผล |
+| --- | --- |
+| หน้ารายละเอียดเคส `D261117-00002` | โหลดปกติ · **ไม่มี** `role="status"` ใด ๆ · ไม่มีข้อความ "ประเภทย่อยนี้…" |
+| เปิด modal มอบหมายเจ้าหน้าที่ | เปิดได้ · ยังไม่มี notice · checkbox ของเจ้าหน้าที่ยังกดได้ (1,000/1,001 ตัว enabled) |
+
+⇒ พฤติกรรม "ไม่ตั้งค่า = ไม่มีบรรทัดใด ๆ" ตรงตาม decision A3 · กรณี "ตั้งค่าแล้วเห็นข้อความ/คำเตือน" ครอบด้วย unit test
+(10 เคสของ modal + 7 เคสของ `AssignmentModeNotice`) เพราะการพิสูจน์บนเบราว์เซอร์ต้องเขียนค่าลงการตั้งค่าจริงของ BMA
+ก่อน ซึ่งยังไม่ได้รับอนุญาตให้ทำ
+
+### 15.5 ยังค้าง
+
 - notice ยังไม่ถูกใส่ใน dispatch map / staff panel (`CaseStaffMapField`, `StaffAssignSection`) — ต้อง thread ค่าผ่าน `StaffSectionContext` หลายชั้น จึงแยกเป็นงานต่อยอด
+- ยังไม่ได้ทดสอบ `applied_by_system` กับเคสจริง เพราะ backend ยังไม่เติม `assignmentType` (BDR-11)
