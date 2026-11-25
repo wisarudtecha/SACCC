@@ -216,6 +216,26 @@ describe("encodeOrgConfigProperties", () => {
     ]);
   });
 
+  it("prunes the second target left by a document written before the exclusivity rule", () => {
+    // Real staging data held one sub-type under BOTH types (survey §12.2). Decoding
+    // resolves that to PIC (decision T2), and because the array is rebuilt from the
+    // decoded model, the next Save leaves exactly one entry - no migration script.
+    const raw = {
+      assignmentMode: [
+        { type: "pic", mode: "auto", caseSubTypes: ["a"] },
+        { type: "assignment", mode: "manual", caseSubTypes: ["a"] },
+      ],
+    };
+    const loaded = decodeOrgConfigProperties(raw, ORG_ID);
+
+    expect(loaded.assignmentMode).toEqual([
+      { type: "pic", mode: "auto", caseSubTypes: ["a"] },
+    ]);
+    expect(encodeOrgConfigProperties(raw, loaded).assignmentMode).toEqual([
+      { type: "pic", mode: "auto", caseSubTypes: ["a"] },
+    ]);
+  });
+
   it("does not introduce an empty assignmentMode array into a document that never had one", () => {
     const encoded = encodeOrgConfigProperties({}, buildDefaultOrgConfigProperties(ORG_ID));
     expect(encoded.assignmentMode).toBeUndefined();

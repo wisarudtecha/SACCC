@@ -86,6 +86,28 @@ describe("orgConfigProperties.payload.json", () => {
     expect(decoded.assignmentMode).toEqual(payload.assignmentMode);
   });
 
+  it("never stores one sub-type under two targets (T1 contract guard)", () => {
+    // Decision T1 (2026-11-25): the wire shape still has a `type` per entry, so nothing
+    // in the contract stops a future edit of this fixture from writing the same id
+    // under both PIC and CASE ASSIGNMENT - exactly what the real staging document did.
+    // The decode would silently resolve it, so the guard has to read the RAW payload.
+    const raw = readPayload().assignmentMode as Array<Record<string, unknown>>;
+    const ownerBySubType = new Map<string, unknown>();
+    const duplicated: string[] = [];
+
+    for (const entry of raw) {
+      for (const subTypeId of (entry.caseSubTypes as string[] | undefined) ?? []) {
+        const previousOwner = ownerBySubType.get(subTypeId);
+        if (previousOwner !== undefined && previousOwner !== entry.type) {
+          duplicated.push(subTypeId);
+        }
+        ownerBySubType.set(subTypeId, entry.type);
+      }
+    }
+
+    expect(duplicated).toEqual([]);
+  });
+
   it("writes back exactly what it read - the whole point of the guard", () => {
     const payload = readPayload();
     const decoded = decodeOrgConfigProperties(payload, ORG_ID);

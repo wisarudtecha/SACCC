@@ -26,6 +26,12 @@ interface StageModeControlProps {
   onChange: (value: StageValue) => void;
   /** Screen-reader context, e.g. "101-Fire Alarm - PIC". */
   ariaLabel: string;
+  /**
+   * True until the row's assignment TARGET has been chosen (decision T1): the status
+   * is meaningless without one, so the control is inert rather than silently writing
+   * an entry under the wrong target.
+   */
+  disabled?: boolean;
 }
 
 const OPTIONS: ReadonlyArray<{
@@ -50,11 +56,19 @@ const OPTIONS: ReadonlyArray<{
   },
 ];
 
-export function StageModeControl({ value, onChange, ariaLabel }: StageModeControlProps) {
+export function StageModeControl({
+  value,
+  onChange,
+  ariaLabel,
+  disabled = false,
+}: StageModeControlProps) {
   const { t } = useTranslation();
   const selectedIndex = OPTIONS.findIndex((option) => option.value === value);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) {
+      return;
+    }
     const lastIndex = OPTIONS.length - 1;
     let nextIndex: number | null = null;
 
@@ -82,8 +96,11 @@ export function StageModeControl({ value, onChange, ariaLabel }: StageModeContro
     <div
       role="radiogroup"
       aria-label={ariaLabel}
+      aria-disabled={disabled || undefined}
       onKeyDown={handleKeyDown}
-      className="inline-flex items-center gap-0.5 rounded-lg bg-gray-100 p-0.5 dark:bg-gray-800"
+      className={`inline-flex items-center gap-0.5 rounded-lg bg-gray-100 p-0.5 dark:bg-gray-800 ${
+        disabled ? "opacity-50" : ""
+      }`}
     >
       {OPTIONS.map((option) => {
         const isSelected = option.value === value;
@@ -96,14 +113,15 @@ export function StageModeControl({ value, onChange, ariaLabel }: StageModeContro
             type="button"
             role="radio"
             aria-checked={isSelected}
+            disabled={disabled}
             // Roving tabindex: the group is one tab stop, arrows move inside it.
-            tabIndex={isSelected ? 0 : -1}
+            tabIndex={!disabled && isSelected ? 0 : -1}
             onClick={() => onChange(option.value)}
             className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
               isSelected
                 ? "bg-white text-gray-900 shadow-sm dark:bg-gray-700 dark:text-white"
                 : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
-            }`}
+            } ${disabled ? "cursor-not-allowed" : ""}`}
           >
             <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="whitespace-nowrap">{label}</span>

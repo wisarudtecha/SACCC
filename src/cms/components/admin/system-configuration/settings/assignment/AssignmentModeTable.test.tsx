@@ -1,17 +1,23 @@
-// The hierarchy + segmented control that replaced the flat Select table.
+// The table that replaced two independent stage columns (2026-11-25, decision T1).
 //
-// Three things are worth pinning, because all three are silent when wrong:
-//   1. the grouping is by CASE TYPE (that is the whole point of the hierarchy);
-//   2. collapsing a group is a view concern - it must not touch the stored entries;
-//   3. the stage control is a real radiogroup (one selection, arrow keys, roving
-//      tabindex) and writing one stage never disturbs the other.
+// A row is now a two-step answer: pick the assignment TARGET (PIC or CASE ASSIGNMENT),
+// then its STATUS (Not set / Auto / Manual). Five behaviours are pinned here, all of
+// which are silent when wrong:
+//   1. the status control is inert until a target is chosen - otherwise it would write
+//      an entry under a target the admin never picked;
+//   2. a target with no status yet is UI state only (no entry in the document) - that
+//      is decision T3, and it is what makes "Not set" expressible at all;
+//   3. changing the target MOVES the sub-type and carries the status along, instead of
+//      duplicating the row into two targets;
+//   4. Not set removes the entry entirely, never `caseSubTypes: []`;
+//   5. a sub-type never ends up under two targets.
 //
 // @vitest-environment jsdom
 import { useState } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { AssignmentModeEntry } from "@/core/types/organization";
+import type { AssignmentModeEntry, AssignmentModeTarget } from "@/core/types/organization";
 import { AssignmentModeTable } from "./AssignmentModeTable";
 
 vi.mock("@/core/hooks/useTranslation", () => ({
@@ -58,17 +64,40 @@ vi.mock("@/cms/store/api/serviceApi", () => ({
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const PIC = "settings.assignment.mode_table.column_pic";
-const ASSIGNMENT = "settings.assignment.mode_table.column_assignment";
+const TARGET_PIC = "settings.assignment.mode_table.column_pic";
+const TARGET_ASSIGNMENT = "settings.assignment.mode_table.column_assignment";
+const COL_TARGET = "settings.assignment.mode_table.column_target";
+const COL_STATUS = "settings.assignment.mode_table.column_status";
 const OPTION_NONE = "settings.assignment.mode_table.option_none";
 const OPTION_AUTO = "settings.assignment.mode_table.option_auto";
+const OPTION_MANUAL = "settings.assignment.mode_table.option_manual";
 
 let latest: AssignmentModeEntry[] = [];
+let latestPending: Record<string, AssignmentModeTarget> = {};
 
 function Harness({ initial }: { initial: AssignmentModeEntry[] }) {
   const [entries, setEntries] = useState<AssignmentModeEntry[]>(initial);
+  const [pendingTargets, setPendingTargets] = useState<Record<string, AssignmentModeTarget>>({});
   latest = entries;
-  return <AssignmentModeTable entries={entries} onChange={setEntries} />;
+  latestPending = pendingTargets;
+  return (
+    <AssignmentModeTable
+      entries={entries}
+      onChange={setEntries}
+      pendingTargets={pendingTargets}
+      onPendingTargetChange={(subTypeId, target) =>
+        setPendingTargets((previous) => {
+          const next = { ...previous };
+          if (target === null) {
+            delete next[subTypeId];
+          } else {
+            next[subTypeId] = target;
+          }
+          return next;
+        })
+      }
+    />
+  );
 }
 
 let container: HTMLDivElement;
@@ -76,6 +105,7 @@ let root: Root;
 
 const mount = async (initial: AssignmentModeEntry[] = []) => {
   latest = initial;
+  latestPending = {};
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -84,16 +114,31 @@ const mount = async (initial: AssignmentModeEntry[] = []) => {
   });
 };
 
-const radiogroupFor = (rowLabel: string, stageKey: string): HTMLElement | null =>
-  container.querySelector<HTMLElement>(`[role="radiogroup"][aria-label="${rowLabel} - ${stageKey}"]`);
+/** The leaf row for a sub-type (group headers use `scope="colgroup"`). */
+const rowFor = (label: string): HTMLTableRowElement | null =>
+  Array.from(container.querySelectorAll<HTMLTableRowElement>("tbody tr")).find(
+    (row) => (row.querySelector('th[scope="row"]')?.textContent ?? "").trim() === label
+  ) ?? null;
 
-const radioByLabel = (group: HTMLElement | null, optionKey: string): HTMLButtonElement | null => {
-  if (!group) return null;
-  return (
-    Array.from(group.querySelectorAll<HTMLButtonElement>('[role="radio"]')).find(
-      (radio) => (radio.textContent ?? "").trim() === optionKey
-    ) ?? null
-  );
+const radiosIn = (group: HTMLElement | null): HTMLButtonElement[] =>
+  Array.from(group?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? []);
+
+const targetGroupOf = (row: HTMLTableRowElement | null): HTMLElement | null =>
+  row?.querySelector<HTMLElement>(`[role="radiogroup"][aria-label$="${COL_TARGET}"]`) ?? null;
+
+const statusGroupOf = (row: HTMLTableRowElement | null): HTMLElement | null =>
+  row?.querySelector<HTMLElement>(`[role="radiogroup"][aria-label$="${COL_STATUS}"]`) ?? null;
+
+const radioByLabel = (
+  group: HTMLElement | null,
+  labelKey: string
+): HTMLButtonElement | null =>
+  radiosIn(group).find((radio) => (radio.textContent ?? "").trim() === labelKey) ?? null;
+
+const click = async (element: HTMLElement | null) => {
+  await act(async () => {
+    element?.click();
+  });
 };
 
 afterEach(async () => {
@@ -102,6 +147,7 @@ afterEach(async () => {
   });
   container.remove();
   latest = [];
+  latestPending = {};
 });
 
 describe("AssignmentModeTable hierarchy", () => {
@@ -124,81 +170,132 @@ describe("AssignmentModeTable hierarchy", () => {
     const fireToggle = Array.from(
       container.querySelectorAll<HTMLButtonElement>("button[aria-expanded]")
     ).find((button) => (button.textContent ?? "").includes("Fire"));
-    expect(fireToggle).toBeDefined();
     expect(fireToggle?.getAttribute("aria-expanded")).toBe("true");
 
-    await act(async () => {
-      fireToggle?.click();
-    });
+    await click(fireToggle ?? null);
 
     expect(fireToggle?.getAttribute("aria-expanded")).toBe("false");
-    // The child rows are gone from the DOM...
     expect(container.textContent).not.toContain("101-Alarm");
-    // ...but the data is untouched.
     expect(latest).toEqual(initial);
   });
 
-  it("renders a radiogroup per stage, with exactly one option checked", async () => {
-    await mount([{ type: "pic", mode: "auto", caseSubTypes: ["st-alarm"] }]);
+  it("keeps a stored sub-type the catalogue no longer returns", async () => {
+    await mount([{ type: "pic", mode: "auto", caseSubTypes: ["st-gone"] }]);
 
-    const picGroup = radiogroupFor("101-Alarm", PIC);
-    expect(picGroup).not.toBeNull();
-    expect(picGroup?.querySelectorAll('[role="radio"]').length).toBe(3);
-    expect(radioByLabel(picGroup, OPTION_AUTO)?.getAttribute("aria-checked")).toBe("true");
-    expect(radioByLabel(picGroup, OPTION_NONE)?.getAttribute("aria-checked")).toBe("false");
-
-    // The other stage of the same row is untouched and starts unset.
-    const assignmentGroup = radiogroupFor("101-Alarm", ASSIGNMENT);
-    expect(radioByLabel(assignmentGroup, OPTION_NONE)?.getAttribute("aria-checked")).toBe("true");
+    expect(container.textContent).toContain("settings.assignment.mode_table.unknown_group");
+    const orphanStatus = statusGroupOf(rowFor("settings.assignment.mode_table.unknown_sub_type: st-gone"));
+    expect(radioByLabel(orphanStatus, OPTION_AUTO)?.getAttribute("aria-checked")).toBe("true");
   });
 });
 
-describe("AssignmentModeTable editing", () => {
-  it("writes one stage and leaves the other stage alone", async () => {
+describe("AssignmentModeTable two-step editing", () => {
+  it("keeps the status control disabled until a target is chosen", async () => {
     await mount();
 
-    const assignmentGroup = radiogroupFor("101-Alarm", ASSIGNMENT);
-    await act(async () => {
-      radioByLabel(assignmentGroup, OPTION_AUTO)?.click();
-    });
+    const row = rowFor("101-Alarm");
+    const targetRadios = radiosIn(targetGroupOf(row));
+    expect(targetRadios.length).toBe(2);
+    expect(targetRadios.every((radio) => radio.getAttribute("aria-checked") === "false")).toBe(
+      true
+    );
 
-    expect(latest).toEqual([
-      { type: "assignment", mode: "auto", caseSubTypes: ["st-alarm"] },
-    ]);
-
-    const picGroup = radiogroupFor("101-Alarm", PIC);
-    await act(async () => {
-      radioByLabel(picGroup, OPTION_AUTO)?.click();
-    });
-
-    // Normalized order is by stage (pic, then assignment) - stable across saves.
-    expect(latest).toEqual([
-      { type: "pic", mode: "auto", caseSubTypes: ["st-alarm"] },
-      { type: "assignment", mode: "auto", caseSubTypes: ["st-alarm"] },
-    ]);
+    const statusRadios = radiosIn(statusGroupOf(row));
+    expect(statusRadios.length).toBe(3);
+    expect(statusRadios.every((radio) => radio.disabled)).toBe(true);
   });
 
-  it("clears a mode back to 'not set'", async () => {
-    await mount([{ type: "pic", mode: "auto", caseSubTypes: ["st-alarm"] }]);
+  it("records a chosen target as pending without writing an entry", async () => {
+    await mount();
 
-    await act(async () => {
-      radioByLabel(radiogroupFor("101-Alarm", PIC), OPTION_NONE)?.click();
-    });
+    await click(radioByLabel(targetGroupOf(rowFor("101-Alarm")), TARGET_PIC));
 
     expect(latest).toEqual([]);
+    expect(latestPending).toEqual({ "st-alarm": "pic" });
+    // The status control becomes usable on the strength of the pending choice alone.
+    expect(radiosIn(statusGroupOf(rowFor("101-Alarm"))).some((radio) => !radio.disabled)).toBe(
+      true
+    );
   });
 
-  it("moves the selection with the arrow keys (radiogroup behaviour)", async () => {
+  it("writes one entry once a status is chosen", async () => {
     await mount();
 
-    const picGroup = radiogroupFor("101-Alarm", PIC);
-    expect(picGroup).not.toBeNull();
+    await click(radioByLabel(targetGroupOf(rowFor("101-Alarm")), TARGET_PIC));
+    await click(radioByLabel(statusGroupOf(rowFor("101-Alarm")), OPTION_AUTO));
 
+    expect(latest).toEqual([{ type: "pic", mode: "auto", caseSubTypes: ["st-alarm"] }]);
+    expect(latestPending).toEqual({});
+  });
+
+  it("moves the sub-type to the other target and carries its status along", async () => {
+    await mount([{ type: "pic", mode: "auto", caseSubTypes: ["st-alarm"] }]);
+
+    await click(radioByLabel(targetGroupOf(rowFor("101-Alarm")), TARGET_ASSIGNMENT));
+
+    expect(latest).toEqual([
+      { type: "assignment", mode: "auto", caseSubTypes: ["st-alarm"] },
+    ]);
+    expect(latestPending).toEqual({});
+  });
+
+  it("clears the entry when the status goes back to not set", async () => {
+    await mount([{ type: "pic", mode: "auto", caseSubTypes: ["st-alarm"] }]);
+
+    await click(radioByLabel(statusGroupOf(rowFor("101-Alarm")), OPTION_NONE));
+
+    expect(latest).toEqual([]);
+    expect(latestPending).toEqual({});
+  });
+
+  it("writes a manual status under the target that was chosen", async () => {
+    await mount();
+
+    await click(radioByLabel(targetGroupOf(rowFor("101-Alarm")), TARGET_ASSIGNMENT));
+    await click(radioByLabel(statusGroupOf(rowFor("101-Alarm")), OPTION_MANUAL));
+
+    expect(latest).toEqual([
+      { type: "assignment", mode: "manual", caseSubTypes: ["st-alarm"] },
+    ]);
+  });
+
+  it("moves the selection with the arrow keys in the target control", async () => {
+    await mount();
+
+    const group = targetGroupOf(rowFor("101-Alarm"));
     await act(async () => {
-      picGroup?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      group?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
     });
 
-    // Not set -> Auto is the next option in the group.
-    expect(latest).toEqual([{ type: "pic", mode: "auto", caseSubTypes: ["st-alarm"] }]);
+    // No selection yet -> the first option (PIC) becomes pending.
+    expect(latestPending).toEqual({ "st-alarm": "pic" });
+  });
+
+  it("never puts one sub-type under two targets", async () => {
+    await mount();
+
+    await click(radioByLabel(targetGroupOf(rowFor("101-Alarm")), TARGET_PIC));
+    await click(radioByLabel(statusGroupOf(rowFor("101-Alarm")), OPTION_AUTO));
+    await click(radioByLabel(targetGroupOf(rowFor("101-Alarm")), TARGET_ASSIGNMENT));
+    await click(radioByLabel(statusGroupOf(rowFor("101-Alarm")), OPTION_MANUAL));
+
+    const owners = latest.filter((entry) => entry.caseSubTypes.includes("st-alarm"));
+    expect(owners.length).toBe(1);
+    expect(owners[0]).toEqual({
+      type: "assignment",
+      mode: "manual",
+      caseSubTypes: ["st-alarm"],
+    });
+  });
+
+  it("leaves other rows untouched when one row is edited", async () => {
+    await mount([{ type: "pic", mode: "manual", caseSubTypes: ["st-water"] }]);
+
+    await click(radioByLabel(targetGroupOf(rowFor("101-Alarm")), TARGET_PIC));
+    await click(radioByLabel(statusGroupOf(rowFor("101-Alarm")), OPTION_AUTO));
+
+    expect(latest).toEqual([
+      { type: "pic", mode: "auto", caseSubTypes: ["st-alarm"] },
+      { type: "pic", mode: "manual", caseSubTypes: ["st-water"] },
+    ]);
   });
 });

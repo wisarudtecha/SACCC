@@ -58,12 +58,26 @@ vi.mock("@/cms/store/api/placesApi", () => ({
   useGetPlacesQuery: () => ({ data: { data: [] }, isLoading: false, isError: false }),
 }));
 
-// Same reasoning for the Assignment half: `SmartRoutingSettings` reads the case
-// types that feed its sub-type list. It is `skip`ped unless the Case Type criterion
-// is ticked, but RTK's `useQuery` still needs a store - and the Phase D cases below
-// render that section, which the map-only cases never did.
+// `SmartRoutingSettings` reads the case types that feed its sub-type list, and the
+// assignment-mode table groups its rows by the same catalogue. RTK's `useQuery` needs a
+// store this test does not mount, so it answers with ONE sub-type (enough for the
+// two-step cases below to have a row to click).
 vi.mock("@/cms/store/api/serviceApi", () => ({
-  useGetCaseTypesSubTypesQuery: () => ({ data: { data: [] } }),
+  useGetCaseTypesSubTypesQuery: () => ({
+    data: {
+      data: [
+        {
+          typeId: "type-1",
+          en: "Fire",
+          th: "ไฟ",
+          sTypeId: "s-type-1",
+          sTypeCode: "101",
+          subTypeEn: "Alarm",
+          subTypeTh: "แจ้งเหตุ",
+        },
+      ],
+    },
+  }),
 }));
 
 vi.mock("./useOrgConfigProperties", async () => {
@@ -345,5 +359,98 @@ describe("OrganizationSettingsManagement applies the saved provider (no reload)"
     // Otherwise the admin would have to reload the page to see what they chose.
     expect(getMapRuntimeConfig().provider).toBe("longdo");
     expect(getMapRuntimeConfig().requestedProvider).toBe("longdo");
+  });
+});
+
+// Decision T1/T3: the assignment target is chosen before its status, and a target with
+// no status has no document representation. It still has to survive a tab switch and
+// reach the dirty flag, or the admin loses it without a warning - and it must NOT be
+// written, because "target chosen, status not set" is not a stored state.
+describe("OrganizationSettingsManagement assignment target step (2026-11-25)", () => {
+  const TARGET_GROUP = "settings.assignment.mode_table.column_target";
+  const TARGET_PIC = "settings.assignment.mode_table.column_pic";
+
+  const targetGroup = (): HTMLElement | null =>
+    container.querySelector<HTMLElement>(`[role="radiogroup"][aria-label$="${TARGET_GROUP}"]`);
+
+  const picRadio = (): HTMLButtonElement | null =>
+    Array.from(targetGroup()?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? []).find(
+      (radio) => (radio.textContent ?? "").trim() === TARGET_PIC
+    ) ?? null;
+
+  const openAssignmentTab = async () => {
+    await act(async () => {
+      findButton("settings.section.assignment_rules")?.click();
+    });
+  };
+
+  it("counts a chosen-but-unset target as unsaved work", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openAssignmentTab();
+
+    expect(picRadio()).not.toBeNull();
+
+    await act(async () => {
+      picRadio()?.click();
+    });
+
+    expect(container.textContent).toContain("settings.shell.dirty");
+    expect(findButton(SAVE_LABEL)?.disabled).toBe(false);
+  });
+
+  it("keeps the pending target while the admin switches tabs and comes back", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openAssignmentTab();
+
+    await act(async () => {
+      picRadio()?.click();
+    });
+    // Switch away and back: the section unmounts, so only the shell can remember.
+    await act(async () => {
+      findButton("settings.section.map")?.click();
+    });
+    await openAssignmentTab();
+
+    const checked = Array.from(
+      targetGroup()?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? []
+    ).find((radio) => radio.getAttribute("aria-checked") === "true");
+    expect((checked?.textContent ?? "").trim()).toBe(TARGET_PIC);
+  });
+
+  it("does not send a target-only choice in the saved document", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openAssignmentTab();
+
+    await act(async () => {
+      picRadio()?.click();
+    });
+    await act(async () => {
+      findButton(SAVE_LABEL)?.click();
+    });
+
+    expect(state.savedDoc).not.toBeNull();
+    expect((state.savedDoc as OrgConfigPropertiesDoc).assignmentMode).toEqual([]);
+  });
+
+  it("drops the pending target once the document is saved", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openAssignmentTab();
+
+    await act(async () => {
+      picRadio()?.click();
+    });
+    await act(async () => {
+      findButton(SAVE_LABEL)?.click();
+    });
+
+    expect(container.textContent).not.toContain("settings.shell.dirty");
   });
 });

@@ -8,11 +8,16 @@
 //
 // The org-wide Automatic/Manual toggle is GONE (2026-11-19 contract): auto/manual is
 // decided per case sub-type by `AssignmentModeTable` - docs/ORG-SETTINGS-Assignment-Mode-Survey.md.
+// Since 2026-11-25 that table also decides WHICH mode (PIC or CASE ASSIGNMENT) a
+// sub-type uses, so this section passes the shell's `pendingTargets` straight through:
+// a target chosen without a status is UI state with no document representation
+// (decision T3) and only the shell can keep it alive across tab switches.
 //
 // Configuration only - selecting a routing or allocation method here does not change
 // how any real case is assigned; no engine consumes these values yet.
 import type {
   AssignmentModeEntry,
+  AssignmentModeTarget,
   OrgAssignmentRuleSettings,
 } from "@/core/types/organization";
 import { AdvancedAssignmentSettings } from "./AdvancedAssignmentSettings";
@@ -26,6 +31,9 @@ export interface AssignmentRulesSectionProps {
   assignmentMode: AssignmentModeEntry[];
   onChange: (patch: Partial<OrgAssignmentRuleSettings>) => void;
   onAssignmentModeChange: (entries: AssignmentModeEntry[]) => void;
+  /** Target chosen but not staged yet - owned by the shell (decision T3). */
+  pendingTargets: Readonly<Record<string, AssignmentModeTarget>>;
+  onPendingTargetChange: (subTypeId: string, target: AssignmentModeTarget | null) => void;
   /** Validation errors keyed by field (`routingModes`, `assignmentMode`), from the shell. */
   errors?: Record<string, string>;
 }
@@ -35,6 +43,8 @@ export function AssignmentRulesSection({
   assignmentMode,
   onChange,
   onAssignmentModeChange,
+  pendingTargets,
+  onPendingTargetChange,
   errors = {},
 }: AssignmentRulesSectionProps) {
   return (
@@ -42,6 +52,8 @@ export function AssignmentRulesSection({
       <AssignmentModeTable
         entries={assignmentMode}
         onChange={onAssignmentModeChange}
+        pendingTargets={pendingTargets}
+        onPendingTargetChange={onPendingTargetChange}
         errorKey={errors["assignmentMode"]}
       />
       <SmartRoutingSettings

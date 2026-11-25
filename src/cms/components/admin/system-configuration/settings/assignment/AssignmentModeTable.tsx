@@ -1,5 +1,19 @@
 // Assignment mode per case sub-type, as a HIERARCHY: case type (parent, collapsible)
-// > case sub-type (leaf) x two stages (PIC / case assignment).
+// > case sub-type (leaf) x a TWO-STEP answer per row (decision T1, 2026-11-25).
+//
+// Step 1 - the target: PIC or CASE ASSIGNMENT. Exactly one, never both; that choice is
+// what the stored `type` means now.
+// Step 2 - that target's status: Not set / Auto / Manual. "Not set" is the ABSENCE of
+// an entry, not a third token (decision U2/T3), so the editor has to express it.
+//
+// WHY THE SECOND STEP IS DISABLED UNTIL THE FIRST IS ANSWERED: a status has no target
+// of its own. Letting it write first would put the sub-type under a target the admin
+// never picked - the exact ambiguity this change removes.
+//
+// WHY `pendingTargets` COMES FROM THE PARENT: "target chosen, status not set yet" is
+// real UI state with no document representation (T3), and this table unmounts whenever
+// the admin switches settings tabs. State kept here would be lost silently; the page
+// shell owns it (see OrganizationSettingsManagement).
 //
 // Why a hierarchy rather than a flat list: the stored `caseSubTypes` ids belong to case
 // TYPES, and an admin reasons about them that way ("the Fire types", "the Flood types").
@@ -7,36 +21,40 @@
 // expand/chevron/folder treatment is the same one the project already uses for the
 // Service and Area hierarchies.
 //
-// The cell control is `StageModeControl` (a real radiogroup segmented control), not a
-// dropdown: three fixed options with no search do not belong behind a click.
-//
-// "Not set" is the ABSENCE of an entry, not a third token: there is no org-wide default
-// left to inherit (decision U2), so the editor has to be able to express it.
+// The controls are `AssignmentTargetControl` and `StageModeControl` (real radiogroups),
+// not dropdowns: fixed options with no search do not belong behind a click.
 import { Fragment, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, Folder, FolderOpen } from "lucide-react";
 import { useTranslation } from "@/core/hooks/useTranslation";
-import {
-  ASSIGNMENT_MODE_TARGETS,
-  type AssignmentModeEntry,
-  type AssignmentModeTarget,
+import type {
+  AssignmentModeEntry,
+  AssignmentModeTarget,
+  AssignmentModeToken,
 } from "@/core/types/organization";
 import {
   collectAssignmentModeSubTypeIds,
-  getAssignmentModeForSubType,
-  setAssignmentModeForSubType,
+  getAssignmentChoiceForSubType,
+  setAssignmentChoiceForSubType,
 } from "@/cms/utils/orgAssignmentMode";
 import { useGetCaseTypesSubTypesQuery } from "@/cms/store/api/serviceApi";
 import type { CaseTypeSubType } from "@/cms/types/case";
 import { SubsectionCard } from "../map/settingsControls";
+import { AssignmentTargetControl } from "./AssignmentTargetControl";
 import { StageModeControl } from "./StageModeControl";
 
-const COLUMN_LABEL_KEYS: Record<AssignmentModeTarget, string> = {
+const TARGET_LABEL_KEYS: Record<AssignmentModeTarget, string> = {
   pic: "settings.assignment.mode_table.column_pic",
   assignment: "settings.assignment.mode_table.column_assignment",
 };
 
+const COLUMN_STATUS_KEY = "settings.assignment.mode_table.column_status";
+const COLUMN_TARGET_KEY = "settings.assignment.mode_table.column_target";
+
 /** Groups that have no catalogue entry get their own trailing section. */
 const ORPHAN_GROUP_ID = "__uncatalogued__";
+
+/** Label + target + status. */
+const COLUMN_COUNT = 3;
 
 interface ModeRow {
   id: string;
@@ -55,6 +73,9 @@ interface ModeGroup {
 interface AssignmentModeTableProps {
   entries: AssignmentModeEntry[];
   onChange: (entries: AssignmentModeEntry[]) => void;
+  /** Target chosen but no status yet - UI state only, never stored (decision T3). */
+  pendingTargets: Readonly<Record<string, AssignmentModeTarget>>;
+  onPendingTargetChange: (subTypeId: string, target: AssignmentModeTarget | null) => void;
   /** The shell's validation message for this table, when Save was blocked. */
   errorKey?: string;
 }
@@ -62,6 +83,8 @@ interface AssignmentModeTableProps {
 export function AssignmentModeTable({
   entries,
   onChange,
+  pendingTargets,
+  onPendingTargetChange,
   errorKey,
 }: AssignmentModeTableProps) {
   const { t, language } = useTranslation();
@@ -147,7 +170,7 @@ export function AssignmentModeTable({
 
       {groups.length > 0 && (
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
+          <table className="w-full min-w-[42rem] border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-gray-200 dark:border-gray-700">
                 <th
@@ -156,15 +179,18 @@ export function AssignmentModeTable({
                 >
                   {t("settings.assignment.mode_table.column_sub_types")}
                 </th>
-                {ASSIGNMENT_MODE_TARGETS.map((type) => (
-                  <th
-                    key={type}
-                    scope="col"
-                    className="pb-2 pl-3 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400"
-                  >
-                    {t(COLUMN_LABEL_KEYS[type])}
-                  </th>
-                ))}
+                <th
+                  scope="col"
+                  className="pb-2 pl-3 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400"
+                >
+                  {t(COLUMN_TARGET_KEY)}
+                </th>
+                <th
+                  scope="col"
+                  className="pb-2 pl-3 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400"
+                >
+                  {t(COLUMN_STATUS_KEY)}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -173,7 +199,7 @@ export function AssignmentModeTable({
                 return (
                   <Fragment key={group.id}>
                     <tr className="bg-gray-50/80 dark:bg-white/[0.03]">
-                      <th colSpan={3} scope="colgroup" className="py-1.5 pr-3 text-left">
+                      <th colSpan={COLUMN_COUNT} scope="colgroup" className="py-1.5 pr-3 text-left">
                         <button
                           type="button"
                           onClick={() => toggleGroup(group.id)}
@@ -199,30 +225,73 @@ export function AssignmentModeTable({
                     </tr>
 
                     {!isCollapsed &&
-                      group.rows.map((row) => (
-                        <tr
-                          key={row.id}
-                          className="border-b border-gray-100 last:border-0 dark:border-gray-800"
-                        >
-                          <th
-                            scope="row"
-                            className="py-1.5 pl-9 pr-3 text-left text-sm font-normal text-gray-700 dark:text-gray-300"
+                      group.rows.map((row) => {
+                        const choice = getAssignmentChoiceForSubType(entries, row.id);
+                        // A pending target only counts while nothing is stored: once an
+                        // entry exists, the document is the truth.
+                        const effectiveTarget = choice?.target ?? pendingTargets[row.id] ?? null;
+                        const rowLabel = renderRowLabel(row);
+                        const statusAriaLabel = effectiveTarget
+                          ? `${rowLabel} - ${t(TARGET_LABEL_KEYS[effectiveTarget])} - ${t(COLUMN_STATUS_KEY)}`
+                          : `${rowLabel} - ${t(COLUMN_STATUS_KEY)}`;
+
+                        const handleTargetChange = (target: AssignmentModeTarget) => {
+                          if (choice) {
+                            // Moving the target keeps the answered status: the admin
+                            // changed WHICH mode, not how it should run.
+                            onChange(
+                              setAssignmentChoiceForSubType(entries, row.id, target, choice.mode)
+                            );
+                            onPendingTargetChange(row.id, null);
+                            return;
+                          }
+                          onPendingTargetChange(row.id, target);
+                        };
+
+                        const handleStatusChange = (mode: AssignmentModeToken | null) => {
+                          if (effectiveTarget === null) {
+                            return;
+                          }
+                          onChange(
+                            setAssignmentChoiceForSubType(entries, row.id, effectiveTarget, mode)
+                          );
+                          onPendingTargetChange(row.id, null);
+                        };
+
+                        return (
+                          <tr
+                            key={row.id}
+                            className="border-b border-gray-100 last:border-0 dark:border-gray-800"
                           >
-                            {renderRowLabel(row)}
-                          </th>
-                          {ASSIGNMENT_MODE_TARGETS.map((type) => (
-                            <td key={type} className="py-1.5 pl-3">
-                              <StageModeControl
-                                value={getAssignmentModeForSubType(entries, type, row.id)}
-                                onChange={(mode) =>
-                                  onChange(setAssignmentModeForSubType(entries, type, row.id, mode))
-                                }
-                                ariaLabel={`${renderRowLabel(row)} - ${t(COLUMN_LABEL_KEYS[type])}`}
+                            <th
+                              scope="row"
+                              className="py-1.5 pl-9 pr-3 text-left text-sm font-normal text-gray-700 dark:text-gray-300"
+                            >
+                              {rowLabel}
+                            </th>
+                            <td className="py-1.5 pl-3">
+                              <AssignmentTargetControl
+                                value={effectiveTarget}
+                                onChange={handleTargetChange}
+                                ariaLabel={`${rowLabel} - ${t(COLUMN_TARGET_KEY)}`}
                               />
                             </td>
-                          ))}
-                        </tr>
-                      ))}
+                            <td className="py-1.5 pl-3">
+                              <StageModeControl
+                                value={choice?.mode ?? null}
+                                onChange={handleStatusChange}
+                                disabled={effectiveTarget === null}
+                                ariaLabel={statusAriaLabel}
+                              />
+                              {effectiveTarget === null && (
+                                <p className="mt-0.5 text-[11px] text-gray-500 dark:text-gray-400">
+                                  {t("settings.assignment.mode_table.select_target_first")}
+                                </p>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                   </Fragment>
                 );
               })}

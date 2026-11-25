@@ -19,6 +19,7 @@ import { useToast } from "@/core/hooks/useToast";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import type {
   AssignmentModeEntry,
+  AssignmentModeTarget,
   OrgAssignmentRuleSettings,
   OrgConfigPropertiesDoc,
   OrgMapSettings,
@@ -46,6 +47,13 @@ interface DocumentSectionContext {
   onChangeAssignment: (patch: Partial<OrgAssignmentRuleSettings>) => void;
   /** `assignmentMode[]` is a document-level array, not a field of assignmentRules. */
   onChangeAssignmentMode: (entries: AssignmentModeEntry[]) => void;
+  /**
+   * Assignment target chosen but not staged yet (decision T3). Held HERE, not in the
+   * table, because a section unmounts when the admin switches tabs - and that state has
+   * no document representation, so losing it would be silent.
+   */
+  pendingTargets: Readonly<Record<string, AssignmentModeTarget>>;
+  onChangePendingTarget: (subTypeId: string, target: AssignmentModeTarget | null) => void;
 }
 
 interface SettingsSectionDef {
@@ -77,13 +85,15 @@ const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     labelKey: "settings.section.assignment_rules",
     icon: Waypoints,
     editable: true,
-    render: ({ form, errors, onChangeAssignment, onChangeAssignmentMode }) => (
+    render: ({ form, errors, onChangeAssignment, onChangeAssignmentMode, pendingTargets, onChangePendingTarget }) => (
       <AssignmentRulesSection
         value={form.assignmentRules}
         assignmentMode={form.assignmentMode}
         errors={errors}
         onChange={onChangeAssignment}
         onAssignmentModeChange={onChangeAssignmentMode}
+        pendingTargets={pendingTargets}
+        onPendingTargetChange={onChangePendingTarget}
       />
     ),
   },
@@ -168,6 +178,7 @@ export default function OrganizationSettingsManagement() {
 
   const [form, setForm] = useState<OrgConfigPropertiesDoc>(loaded);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [pendingTargets, setPendingTargets] = useState<Record<string, AssignmentModeTarget>>({});
   const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null);
   const [activeId, setActiveId] = useState(SETTINGS_SECTIONS[0]?.id ?? "");
   const [hasSettledOnce, setHasSettledOnce] = useState(false);
@@ -182,12 +193,18 @@ export default function OrganizationSettingsManagement() {
   }, [loadState]);
 
   // Re-seed from the stored document: first load, and again after a successful save.
+  // `pendingTargets` is cleared with it: it describes an edit against the OLD document,
+  // and keeping it would leave a row looking half-answered after the document it was
+  // going to be written into has been replaced.
   useEffect(() => {
     setForm(loaded);
     setErrors({});
+    setPendingTargets({});
   }, [loaded]);
 
-  const isDirty = JSON.stringify(form) !== JSON.stringify(loaded);
+  const isDirty =
+    JSON.stringify(form) !== JSON.stringify(loaded) ||
+    Object.keys(pendingTargets).length > 0;
 
   // One Save for the whole page means leaving the page silently loses everything,
   // so warn on unload. The message is read through a ref: `t` is rebuilt on every
@@ -233,6 +250,23 @@ export default function OrganizationSettingsManagement() {
     setForm((previous) => ({ ...previous, assignmentMode: entries }));
   };
 
+  // A target chosen before its status is UI state only - it never enters the document,
+  // which is why it lives outside `form` (decision T3).
+  const handlePendingTargetChange = (
+    subTypeId: string,
+    target: AssignmentModeTarget | null
+  ) => {
+    setPendingTargets((previous) => {
+      const next = { ...previous };
+      if (target === null) {
+        delete next[subTypeId];
+      } else {
+        next[subTypeId] = target;
+      }
+      return next;
+    });
+  };
+
   // A save must never run on a document we could not read: `loaded` would be schema
   // defaults, and writing them over the stored settings would destroy real values.
   const canSave = loadState !== "error" && !isSaving;
@@ -259,6 +293,9 @@ export default function OrganizationSettingsManagement() {
     const result = await save(form);
     if (result.ok) {
       setSaveErrorMessage(null);
+      // Not left to the `[loaded]` effect: the hook may keep the same document identity
+      // across a save, and a pending target describes an edit the save has now settled.
+      setPendingTargets({});
       addToast("success", "settings.shell.save.success", 4000, true);
       // MOST SETTINGS APPLY ON THEIR OWN: the save invalidates the OrgSettings tag,
       // so every `useOrgMapSettings` consumer refetches. The three knobs that live
@@ -280,6 +317,7 @@ export default function OrganizationSettingsManagement() {
   const handleCancel = () => {
     setForm(loaded);
     setErrors({});
+    setPendingTargets({});
     setSaveErrorMessage(null);
   };
 
@@ -345,6 +383,8 @@ export default function OrganizationSettingsManagement() {
           onChangeMap: handleMapChange,
           onChangeAssignment: handleAssignmentChange,
           onChangeAssignmentMode: handleAssignmentModeChange,
+          pendingTargets,
+          onChangePendingTarget: handlePendingTargetChange,
         })}
 
         {active?.editable && (

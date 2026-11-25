@@ -11,9 +11,10 @@ import {
   collectAssignmentModeSubTypeIds,
   decodeOrgAssignmentMode,
   encodeOrgAssignmentMode,
-  getAssignmentModeForSubType,
+  getAssignmentChoiceForSubType,
+  getAssignmentTargetForSubType,
   readUnknownAssignmentModeEntries,
-  setAssignmentModeForSubType,
+  setAssignmentChoiceForSubType,
   validateAssignmentMode,
 } from "./orgAssignmentMode";
 
@@ -60,24 +61,57 @@ describe("decodeOrgAssignmentMode", () => {
     expect(decoded).toEqual([{ type: "pic", mode: "manual", caseSubTypes: ["a"] }]);
   });
 
-  it("does not mix the same sub-type across stages", () => {
-    const decoded = decodeOrgAssignmentMode([
-      { caseSubTypes: ["a"], mode: "auto", type: "pic" },
-      { caseSubTypes: ["a"], mode: "manual", type: "assignment" },
-    ]);
-
-    expect(decoded).toEqual([
-      { type: "pic", mode: "auto", caseSubTypes: ["a"] },
-      { type: "assignment", mode: "manual", caseSubTypes: ["a"] },
-    ]);
-  });
-
   it("drops non-string sub-type ids", () => {
     const decoded = decodeOrgAssignmentMode([
       { caseSubTypes: ["a", 42, null, ""], mode: "auto", type: "pic" },
     ]);
 
     expect(decoded).toEqual([{ type: "pic", mode: "auto", caseSubTypes: ["a"] }]);
+  });
+});
+
+// Decision T1/T2 (2026-11-25): a sub-type picks ONE assignment target - PIC or CASE
+// ASSIGNMENT - not both. The picture before this rule let an admin stage the same
+// sub-type twice, in two independent columns, and the stored array happily held both.
+// PIC wins on read, so a document written under the old rule resolves deterministically
+// and the next save leaves one entry behind.
+describe("target exclusivity (T1/T2)", () => {
+  it("keeps the pic entry and drops the assignment copy of the same sub-type", () => {
+    const decoded = decodeOrgAssignmentMode([
+      { type: "pic", mode: "auto", caseSubTypes: ["a"] },
+      { type: "assignment", mode: "manual", caseSubTypes: ["a"] },
+    ]);
+
+    expect(decoded).toEqual([{ type: "pic", mode: "auto", caseSubTypes: ["a"] }]);
+  });
+
+  it("does not depend on the order the raw array happens to have", () => {
+    const decoded = decodeOrgAssignmentMode([
+      { type: "assignment", mode: "manual", caseSubTypes: ["a"] },
+      { type: "pic", mode: "auto", caseSubTypes: ["a"] },
+    ]);
+
+    expect(decoded).toEqual([{ type: "pic", mode: "auto", caseSubTypes: ["a"] }]);
+  });
+
+  it("leaves a sub-type that only has an assignment entry where it is", () => {
+    const decoded = decodeOrgAssignmentMode([
+      { type: "assignment", mode: "manual", caseSubTypes: ["b"] },
+    ]);
+
+    expect(decoded).toEqual([{ type: "assignment", mode: "manual", caseSubTypes: ["b"] }]);
+  });
+
+  it("keeps the other sub-types of the losing entry", () => {
+    const decoded = decodeOrgAssignmentMode([
+      { type: "pic", mode: "auto", caseSubTypes: ["a"] },
+      { type: "assignment", mode: "manual", caseSubTypes: ["a", "b"] },
+    ]);
+
+    expect(decoded).toEqual([
+      { type: "pic", mode: "auto", caseSubTypes: ["a"] },
+      { type: "assignment", mode: "manual", caseSubTypes: ["b"] },
+    ]);
   });
 });
 
@@ -117,29 +151,36 @@ describe("readUnknownAssignmentModeEntries", () => {
   });
 });
 
-describe("getAssignmentModeForSubType", () => {
+describe("getAssignmentChoiceForSubType", () => {
   const entries = [{ type: "pic" as const, mode: "auto" as const, caseSubTypes: ["a"] }];
 
-  it("returns the mode for a configured sub-type", () => {
-    expect(getAssignmentModeForSubType(entries, "pic", "a")).toBe("auto");
+  it("returns the target and its mode for a configured sub-type", () => {
+    expect(getAssignmentChoiceForSubType(entries, "a")).toEqual({
+      target: "pic",
+      mode: "auto",
+    });
   });
 
-  it("returns null for an unconfigured sub-type or the other stage", () => {
-    expect(getAssignmentModeForSubType(entries, "pic", "z")).toBeNull();
-    expect(getAssignmentModeForSubType(entries, "assignment", "a")).toBeNull();
+  it("returns null for a sub-type nobody configured", () => {
+    expect(getAssignmentChoiceForSubType(entries, "z")).toBeNull();
+  });
+
+  it("reports the target alone, for a caller that does not need the mode", () => {
+    expect(getAssignmentTargetForSubType(entries, "a")).toBe("pic");
+    expect(getAssignmentTargetForSubType(entries, "z")).toBeNull();
   });
 });
 
-describe("setAssignmentModeForSubType", () => {
+describe("setAssignmentChoiceForSubType", () => {
   it("adds a new entry for a sub-type that was not set", () => {
-    expect(setAssignmentModeForSubType([], "pic", "a", "auto")).toEqual([
+    expect(setAssignmentChoiceForSubType([], "a", "pic", "auto")).toEqual([
       { type: "pic", mode: "auto", caseSubTypes: ["a"] },
     ]);
   });
 
-  it("moves a sub-type between modes instead of duplicating it", () => {
+  it("moves a sub-type between modes inside the same target", () => {
     const start = [{ type: "pic" as const, mode: "auto" as const, caseSubTypes: ["a", "b"] }];
-    const next = setAssignmentModeForSubType(start, "pic", "a", "manual");
+    const next = setAssignmentChoiceForSubType(start, "a", "pic", "manual");
 
     expect(next).toEqual([
       { type: "pic", mode: "auto", caseSubTypes: ["b"] },
@@ -149,17 +190,17 @@ describe("setAssignmentModeForSubType", () => {
 
   it("clears the entry, and drops the group once it is empty", () => {
     const start = [{ type: "pic" as const, mode: "auto" as const, caseSubTypes: ["a"] }];
-    expect(setAssignmentModeForSubType(start, "pic", "a", null)).toEqual([]);
+    expect(setAssignmentChoiceForSubType(start, "a", "pic", null)).toEqual([]);
   });
 
-  it("leaves the other stage untouched", () => {
+  it("leaves another sub-type in the other target untouched", () => {
     const start = [
       { type: "pic" as const, mode: "auto" as const, caseSubTypes: ["a"] },
-      { type: "assignment" as const, mode: "manual" as const, caseSubTypes: ["a"] },
+      { type: "assignment" as const, mode: "manual" as const, caseSubTypes: ["b"] },
     ];
-    const next = setAssignmentModeForSubType(start, "pic", "a", null);
+    const next = setAssignmentChoiceForSubType(start, "a", "pic", null);
 
-    expect(next).toEqual([{ type: "assignment", mode: "manual", caseSubTypes: ["a"] }]);
+    expect(next).toEqual([{ type: "assignment", mode: "manual", caseSubTypes: ["b"] }]);
   });
 });
 

@@ -4,25 +4,36 @@
  * and validate.
  *
  * Shape (contract 2026-11-19): an array of `{ type, mode, caseSubTypes[] }` where
- * `type` names one of two STAGES - `pic` (deciding who the responsible person is)
- * and `assignment` (assigning the case itself) - and `mode` is `"auto" | "manual"`.
- * It replaced the org-wide `assignmentRules.mode`, so "not set" is expressed by the
- * ABSENCE of an entry rather than by a third token (decision U2).
+ * `type` names the CHOSEN assignment mode of those sub-types - `pic` (the step that
+ * decides who the responsible person is) or `assignment` (the step that assigns the
+ * case itself) - and `mode` is `"auto" | "manual"`. It replaced the org-wide
+ * `assignmentRules.mode`, so "not set" is expressed by the ABSENCE of an entry rather
+ * than by a third token (decision U2).
+ *
+ * TARGET EXCLUSIVITY (decision T1, 2026-11-25): the two `type` values are a CHOICE,
+ * not two independent stages. A sub-type picks ONE of them and then its auto/manual
+ * status - the wire shape did not change, but the invariant "a sub-type appears in at
+ * most one entry, ever" is enforced here. Documents written before the rule can hold
+ * the same sub-type under both types (a real staging record did); `pic` wins on read
+ * (T2), so such a document resolves deterministically and the next save leaves one
+ * entry behind.
  *
  * Two storage rules shaped this module:
  *
  *   1. The adapter's `deepMerge` REPLACES arrays wholesale, so an edit has to rebuild
  *      the whole array - including entries this client cannot represent - or a Save
  *      would delete them. `readUnknownEntries` is the other half of that contract.
- *   2. One sub-type must never appear twice for the same stage. The last occurrence
- *      wins on read, and every write goes through `setAssignmentModeForSubType`, so
- *      the array this module returns is always already normalized.
+ *   2. One sub-type must never appear twice, in ANY entry. The last occurrence wins
+ *      within a target, `pic` wins across targets, and every write goes through
+ *      `setAssignmentChoiceForSubType`, so the array this module returns is always
+ *      already normalized.
  *
  * Pure module: no React, no SDK. The table component and the adapter both read here.
  */
 import {
   ASSIGNMENT_MODE_TARGETS,
   ASSIGNMENT_MODE_TOKENS,
+  type AssignmentModeChoice,
   type AssignmentModeEntry,
   type AssignmentModeTarget,
   type AssignmentModeToken,
@@ -52,7 +63,13 @@ function readSubTypeIds(value: unknown): string[] {
 
 /**
  * Decode the stored array into the model the UI edits: at most one entry per
- * (stage, mode) pair, no duplicate sub-type within a stage, stable order.
+ * (target, mode) pair, no duplicate sub-type anywhere, stable order.
+ *
+ * Read in TWO PASSES over `ASSIGNMENT_MODE_TARGETS` order (`pic` first): a sub-type
+ * already claimed by an earlier target is skipped, which is what makes `pic` win over
+ * `assignment` on a document written under the pre-2026-11-25 rule regardless of the
+ * order the raw array happens to have (decision T2). Within one target the last
+ * occurrence still wins, which is the older, narrower rule.
  *
  * A missing array, a non-array, or entries with an unknown `type`/`mode` are skipped
  * here - they stay in the raw document and survive a Save via
@@ -67,40 +84,54 @@ export function decodeOrgAssignmentMode(raw: unknown): AssignmentModeEntry[] {
     string,
     { type: AssignmentModeTarget; mode: AssignmentModeToken; caseSubTypes: string[] }
   >();
-  // `${type}|${subType}` -> the mode it currently belongs to, so a duplicate can be
-  // taken away from its earlier group instead of appearing in both.
-  const assigned = new Map<string, AssignmentModeToken>();
+  // subType -> `${type}|${mode}` it currently belongs to, so a repeat can be taken
+  // away from its earlier group instead of appearing twice.
+  const claimed = new Map<string, string>();
 
-  for (const item of raw) {
-    if (!isRecord(item)) {
-      continue;
-    }
-    const { type, mode } = item;
-    if (!isAssignmentModeTarget(type) || !isAssignmentModeToken(mode)) {
-      continue;
-    }
-    for (const subType of readSubTypeIds(item.caseSubTypes)) {
-      const previousMode = assigned.get(`${type}|${subType}`);
-      if (previousMode !== undefined) {
-        const previousGroup = groups.get(`${type}|${previousMode}`);
+  const claim = (
+    type: AssignmentModeTarget,
+    mode: AssignmentModeToken,
+    subTypeIds: readonly string[]
+  ) => {
+    for (const subType of subTypeIds) {
+      const previousGroupKey = claimed.get(subType);
+      if (previousGroupKey !== undefined) {
+        const previousGroup = groups.get(previousGroupKey);
         if (previousGroup) {
           previousGroup.caseSubTypes = previousGroup.caseSubTypes.filter(
             (id) => id !== subType
           );
         }
       }
-      assigned.set(`${type}|${subType}`, mode);
 
       const groupKey = `${type}|${mode}`;
+      claimed.set(subType, groupKey);
+
       const group = groups.get(groupKey) ?? { type, mode, caseSubTypes: [] };
       if (!group.caseSubTypes.includes(subType)) {
         group.caseSubTypes.push(subType);
       }
       groups.set(groupKey, group);
     }
+  };
+
+  const records = raw.filter(isRecord);
+  for (const type of ASSIGNMENT_MODE_TARGETS) {
+    for (const item of records) {
+      if (item.type !== type || !isAssignmentModeToken(item.mode)) {
+        continue;
+      }
+      // A sub-type already claimed by an EARLIER target stays there (pic wins).
+      const ownTarget = `${type}|`;
+      const subTypeIds = readSubTypeIds(item.caseSubTypes).filter((id) => {
+        const owner = claimed.get(id);
+        return owner === undefined || owner.startsWith(ownTarget);
+      });
+      claim(type, item.mode, subTypeIds);
+    }
   }
 
-  // Stable order (stage order, then mode order) so the array does not churn between
+  // Stable order (target order, then mode order) so the array does not churn between
   // saves and produce a diff the backend has to reconcile for no reason.
   const entries: AssignmentModeEntry[] = [];
   for (const type of ASSIGNMENT_MODE_TARGETS) {
@@ -142,37 +173,48 @@ export function encodeOrgAssignmentMode(
   return decodeOrgAssignmentMode(entries);
 }
 
-/** The mode set for one sub-type at one stage, or null when it is not configured. */
-export function getAssignmentModeForSubType(
+/**
+ * The single choice of one sub-type: which target it was put under, and that
+ * target's auto/manual status. `null` = not configured, which is the "Not set"
+ * state the UI shows and the only way to express it (decision T3).
+ */
+export function getAssignmentChoiceForSubType(
   entries: readonly AssignmentModeEntry[],
-  type: AssignmentModeTarget,
   subTypeId: string
-): AssignmentModeToken | null {
-  const entry = entries.find(
-    (candidate) => candidate.type === type && candidate.caseSubTypes.includes(subTypeId)
-  );
-  return entry ? entry.mode : null;
+): AssignmentModeChoice | null {
+  for (const entry of entries) {
+    if (entry.caseSubTypes.includes(subTypeId)) {
+      return { target: entry.type, mode: entry.mode };
+    }
+  }
+  return null;
+}
+
+/** The chosen target of one sub-type, or null when it has none. */
+export function getAssignmentTargetForSubType(
+  entries: readonly AssignmentModeEntry[],
+  subTypeId: string
+): AssignmentModeTarget | null {
+  return getAssignmentChoiceForSubType(entries, subTypeId)?.target ?? null;
 }
 
 /**
- * Set (or clear, with `mode === null`) the mode of one sub-type at one stage.
+ * Set the single choice of one sub-type - moving it to `target` and `mode`, or
+ * clearing it entirely when `mode === null`.
  *
- * Returns a NEW normalized array: the sub-type is removed from every entry of that
- * stage first, so a sub-type can never end up in two modes at once.
+ * Returns a NEW normalized array: the sub-type is removed from EVERY entry first, so
+ * a sub-type can never end up under two targets (decision T1). `target` is ignored
+ * when clearing, because there is nothing left to say where it belongs.
  */
-export function setAssignmentModeForSubType(
+export function setAssignmentChoiceForSubType(
   entries: readonly AssignmentModeEntry[],
-  type: AssignmentModeTarget,
   subTypeId: string,
+  target: AssignmentModeTarget,
   mode: AssignmentModeToken | null
 ): AssignmentModeEntry[] {
   const next: AssignmentModeEntry[] = [];
 
   for (const entry of entries) {
-    if (entry.type !== type) {
-      next.push({ ...entry, caseSubTypes: [...entry.caseSubTypes] });
-      continue;
-    }
     const remaining = entry.caseSubTypes.filter((id) => id !== subTypeId);
     if (remaining.length > 0) {
       next.push({ ...entry, caseSubTypes: remaining });
@@ -180,7 +222,7 @@ export function setAssignmentModeForSubType(
   }
 
   if (mode !== null) {
-    next.push({ type, mode, caseSubTypes: [subTypeId] });
+    next.push({ type: target, mode, caseSubTypes: [subTypeId] });
   }
 
   return decodeOrgAssignmentMode(next);

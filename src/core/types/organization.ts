@@ -435,11 +435,15 @@ export function isConfigPropertyRow(value: unknown): value is ConfigPropertyRow 
 }
 
 /**
- * The two stages an assignment mode can be set for (decision U1).
+ * The two assignment modes a case sub-type can be put under (decision U1, revised by
+ * T1 on 2026-11-25).
  *
  * `pic` = the step that decides who the responsible person (PIC) is.
  * `assignment` = the step that assigns the case itself.
- * They are separate stages, not two views of the same value.
+ * TARGET EXCLUSIVITY: they are a CHOICE, not two independent stages - a sub-type is
+ * configured under exactly one of them and then gets its auto/manual status. Setting
+ * both at once is the ambiguity this change removed; see
+ * docs/ORG-SETTINGS-Assignment-Target-Plan-1-Settings.md.
  */
 export type AssignmentModeTarget = "pic" | "assignment";
 
@@ -452,17 +456,28 @@ export type AssignmentModeToken = "auto" | "manual";
 
 /**
  * One entry of the document-level `assignmentMode` array: a set of case sub-types
- * (`sTypeId`) that share a mode, for one stage.
+ * (`sTypeId`) that share a mode, for one target.
  *
- * A sub-type with no entry for a stage means "not set" - there is no org-wide
- * default to inherit any more (decision U2: this array replaced
- * `assignmentRules.mode`), so the UI must be able to express absence.
+ * `type` is the target the admin CHOSE, not one of two columns that are both edited:
+ * a sub-type may appear under only one `type` (decision T1). A sub-type with no entry
+ * at all means "not set" - there is no org-wide default to inherit any more (decision
+ * U2: this array replaced `assignmentRules.mode`), so the UI must express absence.
  */
 export interface AssignmentModeEntry {
   type: AssignmentModeTarget;
   mode: AssignmentModeToken;
   /** `CaseTypeSubType.sTypeId` values. */
   caseSubTypes: string[];
+}
+
+/**
+ * What a caller wants to know about one sub-type: the target it was put under and
+ * that target's status. Reading the pair is what keeps "which mode" and "which
+ * status" from being answered by two independent lookups that could disagree.
+ */
+export interface AssignmentModeChoice {
+  target: AssignmentModeTarget;
+  mode: AssignmentModeToken;
 }
 
 /** Display/validation order for the tokens and targets (also the whitelists). */
