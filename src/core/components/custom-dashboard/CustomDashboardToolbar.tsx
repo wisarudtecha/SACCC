@@ -8,18 +8,25 @@ import { LayoutSwitcher } from "@/core/components/custom-dashboard/toolbar/Layou
 import { LayoutActionsMenu } from "@/core/components/custom-dashboard/toolbar/LayoutActionsMenu";
 import { ReadOnlyBadge } from "@/core/components/custom-dashboard/toolbar/LayoutBadges";
 import { DEFAULT_LAYOUT_ID } from "@/core/components/custom-dashboard/constants";
-import type { DashboardLayout, DashboardLayoutSummary } from "@/core/types/dashboardLayout";
+import type { DashboardLayoutSummary } from "@/core/types/dashboardLayout";
 
 interface CustomDashboardToolbarProps {
   /** List rows — metadata only, no widgets. */
   layouts: readonly DashboardLayoutSummary[];
-  currentLayout: DashboardLayout;
+  /** Only the id, name, isDefault and isShared are read here, so a list row is enough. */
+  currentLayout: DashboardLayoutSummary;
   isEditing: boolean;
   isDirty: boolean;
   isSaving: boolean;
   hasRemoteUpdate: boolean;
   /** False for a shared layout owned by someone else — editing is replaced by Duplicate. */
   canManage: boolean;
+  /**
+   * The selected layout's widgets could not be loaded. Only the switcher and the connection
+   * state make sense then: every other action needs the full record, and hiding the switcher
+   * would leave the user with no way out of a layout that cannot render.
+   */
+  isUnavailable?: boolean;
   onSelectLayout: (layoutId: string) => void;
   onCreateLayout: () => void;
   onRenameLayout: () => void;
@@ -63,6 +70,7 @@ export const CustomDashboardToolbar: React.FC<CustomDashboardToolbarProps> = ({
   isSaving,
   hasRemoteUpdate,
   canManage,
+  isUnavailable = false,
   onSelectLayout,
   onCreateLayout,
   onRenameLayout,
@@ -116,50 +124,54 @@ export const CustomDashboardToolbar: React.FC<CustomDashboardToolbarProps> = ({
       <div className="flex flex-wrap items-center gap-2">
         <ConnectionIndicator />
 
-        {isEditing && canManage && (
-          <Button variant="outline" onClick={onAddWidget} startIcon={<Plus className="h-4 w-4" />}>
-            {t("dashboard.custom.add_widget")}
-          </Button>
-        )}
+        {!isUnavailable && (
+          <>
+            {isEditing && canManage && (
+              <Button variant="outline" onClick={onAddWidget} startIcon={<Plus className="h-4 w-4" />}>
+                {t("dashboard.custom.add_widget")}
+              </Button>
+            )}
 
-        {isEditing && canManage && isDirty && (
-          <Button variant="outline" onClick={onDiscard} disabled={isSaving}>
-            {t("dashboard.custom.discard")}
-          </Button>
-        )}
+            {isEditing && canManage && isDirty && (
+              <Button variant="outline" onClick={onDiscard} disabled={isSaving}>
+                {t("dashboard.custom.discard")}
+              </Button>
+            )}
 
-        {isEditing && canManage && (
-          <Button onClick={onSave} disabled={!isDirty || isSaving}>
-            {isSaving ? t("dashboard.custom.saving") : t("dashboard.custom.save")}
-          </Button>
-        )}
+            {isEditing && canManage && (
+              <Button onClick={onSave} disabled={!isDirty || isSaving}>
+                {isSaving ? t("dashboard.custom.saving") : t("dashboard.custom.save")}
+              </Button>
+            )}
 
-        {canManage ? (
-          <Button variant={isEditing ? "success" : "outline"} onClick={onToggleEditing}>
-            {isEditing ? t("dashboard.custom.done") : t("dashboard.custom.customize")}
-          </Button>
-        ) : (
-          // Someone else's shared layout: the only way to make it yours is to copy it.
-          <Button
-            variant="outline"
-            onClick={onDuplicateLayout}
-            startIcon={<Copy className="h-4 w-4" />}
-          >
-            {t("dashboard.custom.duplicate")}
-          </Button>
-        )}
+            {canManage ? (
+              <Button variant={isEditing ? "success" : "outline"} onClick={onToggleEditing}>
+                {isEditing ? t("dashboard.custom.done") : t("dashboard.custom.customize")}
+              </Button>
+            ) : (
+              // Someone else's shared layout: the only way to make it yours is to copy it.
+              <Button
+                variant="outline"
+                onClick={onDuplicateLayout}
+                startIcon={<Copy className="h-4 w-4" />}
+              >
+                {t("dashboard.custom.duplicate")}
+              </Button>
+            )}
 
-        <LayoutActionsMenu
-          layout={currentLayout}
-          canManage={canManage}
-          isPersisted={isPersisted}
-          disabled={isSaving}
-          onRename={onRenameLayout}
-          onDuplicate={onDuplicateLayout}
-          onDelete={onDeleteLayout}
-          onSetDefault={onSetDefaultLayout}
-          onToggleShared={onToggleShared}
-        />
+            <LayoutActionsMenu
+              layout={currentLayout}
+              canManage={canManage}
+              isPersisted={isPersisted}
+              disabled={isSaving}
+              onRename={onRenameLayout}
+              onDuplicate={onDuplicateLayout}
+              onDelete={onDeleteLayout}
+              onSetDefault={onSetDefaultLayout}
+              onToggleShared={onToggleShared}
+            />
+          </>
+        )}
       </div>
     </div>
   );

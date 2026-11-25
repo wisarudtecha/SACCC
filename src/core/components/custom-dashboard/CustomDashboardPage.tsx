@@ -187,13 +187,41 @@ const CustomDashboardContent: React.FC = () => {
    * A selected layout whose widgets could not be loaded. Deliberately no grid and no fallback
    * layout: showing the built-in one here would invite the user to "fix" it and save, silently
    * replacing the real layout's widgets.
+   *
+   * The toolbar stays, in its reduced "unavailable" mode, so the layout switcher is still a way
+   * out — otherwise a layout whose GET fails (deleted elsewhere, 403/500, corrupt payload) would
+   * trap the user on a page whose only affordance is Retry, with `?layout=` reproducing it on
+   * every reload. The summary (not the draft, which cannot be seeded here) is enough for it.
    */
   if (detail.isError) {
     return (
-      <DashboardUnavailableNotice
-        onRetry={() => void detail.refetchDetail(activeSummary.id)}
-        isRetrying={detail.isFetching}
-      />
+      <>
+        <CustomDashboardToolbar
+          layouts={layouts}
+          currentLayout={activeSummary}
+          isEditing={false}
+          isDirty={false}
+          isSaving={actions.isBusy}
+          hasRemoteUpdate={false}
+          canManage={canManage}
+          isUnavailable
+          onSelectLayout={handleSelectLayout}
+          onCreateLayout={() => guardDirty(() => setNameModalMode("create"))}
+          onRenameLayout={() => setNameModalMode("rename")}
+          onDuplicateLayout={() => guardDirty(() => setNameModalMode("duplicate"))}
+          onDeleteLayout={() => setPendingConfirm({ kind: "delete" })}
+          onSetDefaultLayout={() => void actions.setDefaultLayout(activeSummary.id)}
+          onToggleShared={() => void actions.toggleShared(activeSummary.id)}
+          onToggleEditing={() => setIsEditing(true)}
+          onAddWidget={() => setIsLibraryOpen(true)}
+          onSave={() => void actions.saveDraft()}
+          onDiscard={reset}
+        />
+        <DashboardUnavailableNotice
+          onRetry={() => void detail.refetchDetail(activeSummary.id)}
+          isRetrying={detail.isFetching}
+        />
+      </>
     );
   }
 
