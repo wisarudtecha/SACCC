@@ -1,4 +1,10 @@
 {
+  "0.108.0": {
+    "date": "2026-11-25",
+    "segment": "MINOR",
+    "notes": "fix(cms): closing a case no longer fails silently\n- A case with assigned officers could not be closed at all: the system asked each officer's own workflow for its next step, found none once that step had already ended, and sent nothing. Closing now moves those officers along the case's own close step while keeping them attached to the case, and the message names any officer who was closed that way.\n- The Close button is disabled, with a short hint, until a result is chosen, and the message no longer reports missing case data when the only thing missing is the result.\n- The case is refreshed after a close attempt in every case, so the screen always shows what the server actually applied.\nfeat(cms): one assignment target per case sub-type\n- Assignment settings now ask for one target per case sub-type - the responsible officer or the case assignment - and only then its Not set / Auto / Manual status. A sub-type can no longer be staged twice under two different answers.\n- The officer assignment window and the case detail now show one line explaining how that sub-type is set to be routed, and stay silent when the organization never configured it.\n- The prompt to choose an assignment mode now appears when an administrator tries to save, on the rows that still have no target, instead of on every row the moment the page opens. Saving is not blocked.\nfix(core): a custom dashboard stays usable when one layout cannot be loaded\n- A dashboard layout whose details cannot be loaded no longer replaces the whole page: the toolbar stays in a reduced state so another layout can be chosen, and the New layout action is hidden there because it would open nothing.\n- Creating a layout now keeps you on it instead of jumping back to the previous one.\n- The Dispatch group and its widget labels no longer show internal key names, and a test keeps every custom dashboard label translated in all three languages.",
+    "author": "Wisarud Techa"
+  },
   "0.107.0": {
     "date": "2026-11-24",
     "segment": "MINOR",
