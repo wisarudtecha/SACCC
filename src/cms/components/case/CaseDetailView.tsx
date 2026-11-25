@@ -40,6 +40,8 @@ import { SearchableSelect } from "../SearchInput/SearchSelectInput"
 import { usePermissions, useToast } from "@/core/hooks"
 import { ToastContainer } from "@/core/components/crud/ToastContainer"
 import AssignOfficerModal from "../assignOfficer/singleAssignOfficer"
+import { AssignmentModeNotice } from "../assignOfficer/AssignmentModeNotice"
+import { useOrgAssignmentMode } from "@/cms/components/admin/system-configuration/settings/useOrgAssignmentMode"
 import { readDeleteOutcome } from "@/core/utils/apiResponseStatus"
 import { readEnvelopeStatus } from "@/core/utils/apiResponseStatus"
 import { buildCloseCaseDispatches } from "./closeCaseDispatch"
@@ -295,6 +297,12 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const initialCaseData: CaseEntity | undefined = caseData || (paramCaseId ? { caseId: paramCaseId } as CaseEntity : undefined);
     const [caseState, setCaseState] = useState<CaseDetails | undefined>(undefined);
+    // The org's assignment-mode choice for THIS case's sub-type (Plan 2, decisions
+    // A3/A4). A projection of the settings document the case screens already read, so
+    // it costs no extra request; an unknown sub-type id stays silent instead of
+    // claiming the org never configured anything.
+    const { resolve: resolveAssignmentMode } = useOrgAssignmentMode();
+    const assignmentChoiceForCase = resolveAssignmentMode(caseState?.caseType?.sTypeId ?? "");
     const [showAssignModal, setShowAssignModal] = useState(false);
     const [showCreateSupCase, setShowCreateSupCase] = useState(false);
     const [editFormData, setEditFormData] = useState<boolean>(false);
@@ -1495,6 +1503,10 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                                     canRemove={canDeleteAttachments}
                                     onRemove={handleRequestRemoveFile}
                                     type={"case"}
+                                />
+                                <AssignmentModeNotice
+                                    choice={assignmentChoiceForCase}
+                                    appliedBySystem={sopData?.data?.assignmentType === "auto"}
                                 />
                                 <AssignedOfficers
                                     SopUnit={unitWorkOrder}

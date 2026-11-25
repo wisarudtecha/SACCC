@@ -542,3 +542,44 @@ mapSettings    : general.mapProvider=longdo · staff.tracking manual/60 · layer
 
 - ยังไม่ได้ทดสอบ positive path (Save จริง) ผ่าน UI ใหม่บนเบราว์เซอร์ — จะทำพร้อม smoke test รอบถัดไป
 - ข้อมูลจริงของ BMA เคยมี sub-type เดียวกันทั้งสองโหมด (§12.2) — decode แก้ให้แล้ว แต่ต้องยืนยันด้วยการอ่านเอกสารจริงหลัง Save หนึ่งครั้ง
+
+---
+
+## 15. การนำไปใช้ — annotation บนหน้าจอมอบหมายงาน (2026-11-25)
+
+**ที่มา:** แผนงานที่ 2 (`docs/ORG-SETTINGS-Assignment-Target-Plan-2-Application.md`) — FE อ่านค่าที่ตั้งไว้
+แล้ว **บอกผู้ใช้** ว่า org ตั้งอะไรไว้สำหรับประเภทย่อยของเคสนั้น **โดยไม่บล็อก** การมอบหมายเอง
+
+### 15.1 Decisions
+
+| # | คำถาม | คำตอบ |
+| --- | --- | --- |
+| **A1** | แหล่งข้อมูล | `useOrgAssignmentMode` = projection ของ `useOrgConfigProperties` (ไม่เพิ่ม request/tag) + `enabled` เพื่อไม่ให้ modal ที่ mount ปิดไปเรียกก่อน |
+| **A2** | โหมด auto แล้วผู้ใช้กดมอบหมายเอง | **annotate เท่านั้น** ยังไม่ซ่อน/ไม่บล็อก จนกว่า BDR-11 จะยืนยัน engine |
+| **A3** | id ที่ใช้ resolve | `CaseSop.caseSTypeId` · id ว่าง/ไม่รู้จัก ⇒ **ไม่แสดงอะไร** (ไม่ใช่ "ยังไม่ตั้งค่า") |
+| **A4** | ค่าที่เคสรายงาน vs ค่าที่ org ตั้ง | ค่าที่เคสรายงาน (`assignmentType`) ชนะ — ใช้ตัดสิน `applied_by_system` |
+| **A5** | รูปแบบ | 1 บรรทัดต่อ surface + คำเตือนเฉพาะกรณี `assignment + auto` |
+
+### 15.2 สิ่งที่เปลี่ยนในโค้ด
+
+| ไฟล์ | สิ่งที่ทำ |
+| --- | --- |
+| `settings/useOrgAssignmentMode.ts` (**ใหม่**) | อ่าน `assignmentMode[]` + `resolve(subTypeId)` (คืน `{ target, mode }` หรือ `null`) |
+| `assignOfficer/AssignmentModeNotice.tsx` (**ใหม่**) | คอมโพเนนต์บริสุทธิ์ `role="status"` — เงียบเมื่อไม่มีค่า, เตือนเมื่อ `assignment + auto`, แสดง `applied_by_system` |
+| `assignOfficer/singleAssignOfficer.tsx` | resolve ด้วย `caseData.caseSTypeId` + แสดง notice เหนือตารางเจ้าหน้าที่ (`enabled: open`) |
+| `case/CaseDetailView.tsx` | แสดง notice เหนือรายชื่อเจ้าหน้าที่ ด้วย `caseState.caseType.sTypeId` |
+| `cms/types/dispatch.ts` | `CaseSop.assignmentType` / `assignmentMode` (optional, display-only) |
+| `public/i18n/{en,th,cn}.json` | +`case.assign_officer_modal.assignment_mode.*` (7 คีย์ × 3 ภาษา) |
+| `docs/backend-dependency-requests.md` | +**BDR-11** (engine ต้องอ่าน array ตามกติกาใหม่ + เติม field ที่เคส) |
+
+### 15.3 หลักฐาน (ตรวจกับ BMA จริง 2026-11-25)
+
+- login GraphQL (`Auth.AuthLogin`) สำเร็จ · `Case.GetListCase` คืนเคสจริง (`caseSTypeId` = `5972c770-…-aaf7` ซึ่งเป็น id ที่อยู่ใน fixture แบบ pic+auto)
+- `Dispatch.SOPCase` คืน `data` ที่ **มี** `assignmentType` และ `assignmentMode` (ทั้งคู่เป็นค่าว่าง) ⇒ ยืนยันชื่อ field ก่อนเขียน type ไม่ได้เดา
+- unit tests: `useOrgAssignmentMode` 5 · `AssignmentModeNotice` 7 · `singleAssignOfficer` 10 (เดิม 8) ผ่านทั้งหมด
+
+### 15.4 ยังค้าง
+
+- ยังไม่ได้เปิดดู notice บนเบราว์เซอร์กับเคสจริง (ต้องมี session — จะทำพร้อม smoke test)
+- hard-block / การซ่อนปุ่มเมื่อ `assignment + auto` **ตั้งใจไม่ทำ** จนกว่า BDR-11 จะตอบว่า engine ทำงานจริง
+- notice ยังไม่ถูกใส่ใน dispatch map / staff panel (`CaseStaffMapField`, `StaffAssignSection`) — ต้อง thread ค่าผ่าน `StaffSectionContext` หลายชั้น จึงแยกเป็นงานต่อยอด

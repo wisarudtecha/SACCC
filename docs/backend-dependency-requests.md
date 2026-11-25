@@ -507,6 +507,59 @@ Every new backend endpoint above that is exposed via REST **must** also be regis
 
 ---
 
+## BDR-11 — Assignment-mode engine: honour the single-target contract
+
+**Why:** the org settings document already carries `assignmentMode[]`, and since 2026-11-25 it
+means "each case sub-type picks ONE assignment mode — PIC or CASE ASSIGNMENT — then its
+Auto/Manual status" (`docs/ORG-SETTINGS-Assignment-Target-Plan-1-Settings.md`). Nothing server-side
+consumes it yet, so the client can only annotate what the org staged: it cannot act on it, and it
+cannot tell whether an action actually happened.
+
+### What is Needed
+
+1. **Read `assignmentMode[]` with the exclusivity rule.** The wire shape still allows a sub-type
+   under both `type` values, so:
+   - a sub-type present under **both** `pic` and `assignment` is legacy data — prefer `pic`
+     (the same rule the client's decoder applies now);
+   - a sub-type with **no entry** means "not set": do nothing automatically. There is no
+     org-wide default to inherit (`assignmentRules.mode` was removed in the 2026-11-19 contract).
+2. **Map the target + status to an action.**
+   - `type: "pic"`, `mode: "auto"` → the system picks the responsible person;
+     `mode: "manual"` → a dispatcher picks.
+   - `type: "assignment"`, `mode: "auto"` → the system assigns the case, using the routing
+     criteria (`routingModes`) and `allocationMethod` from the same document;
+     `mode: "manual"` → a dispatcher assigns.
+3. **Report the decision on the case record.** `CaseSop.assignmentType` (`"auto" | "manual"`) and
+   `CaseSop.assignmentMode` (`"pic" | "assignment"`) exist in the payload but come back **empty**
+   on every case we checked (BMA, 2026-11-25 — see evidence below). They must be filled in for the
+   applied decision: without them the UI cannot distinguish "the system assigned this" from
+   "nobody has assigned it yet", and the picker keeps warning a dispatcher that their click
+   overrides an automatic routing that never ran.
+4. **Define the override rule.** When a dispatcher assigns by hand on a sub-type staged `auto`,
+   does the manual assignment replace the system's pick, add to it, or get rejected? The client's
+   copy currently says it overrides
+   (`case.assign_officer_modal.assignment_mode.assignment_auto_override`); the server's actual
+   behaviour has to agree with that sentence, or the copy must change.
+
+### Evidence That Current Backend Does Not Cover It
+
+Probed with a real BMA admin session on 2026-11-25:
+
+```text
+login (GraphQL Auth.AuthLogin)          → ok
+Case.GetListCase(start 0, length 3)     → 3 cases, all caseSTypeId 5972c770-…-aaf7
+Dispatch.SOPCase(id "D261117-00002")    → data carries assignmentType = "" , assignmentMode = ""
+```
+
+So the two fields exist in the record but are never populated, and no code path we can observe
+assigns a case automatically from `assignmentMode[]`.
+
+**Action for Backend Team:** confirm the target/status mapping (1–2), populate `assignmentType` /
+`assignmentMode` on the case record (3), and answer the override question (4) — the FE copy depends
+on that answer.
+
+---
+
 ## Summary Table
 
 | ID | Feature | Priority | Blocking FE Tasks |
@@ -521,3 +574,4 @@ Every new backend endpoint above that is exposed via REST **must** also be regis
 | BDR-08 | Batch Workload Allocation | Medium | FE-08 |
 | BDR-09 | Email Integration API | Medium | FE-10 (functional) |
 | BDR-10 | Notifications WebSocket authentication | High | WebSocket token carrier (FE done 2026-11-17) |
+| BDR-11 | Assignment-mode engine (one target per sub-type) | High | Plan 2 annotation only until the engine exists |

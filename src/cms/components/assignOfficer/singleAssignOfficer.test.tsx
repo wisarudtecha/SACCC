@@ -111,6 +111,28 @@ vi.mock("@/core/store/api/userApi", () => ({
 
 const KNOWN_USER = { username: "officer.one", firstName: "Somchai", lastName: "Jaidee", photo: "" };
 
+// Plan 2 (2026-11-25): the modal reports the org's assignment-mode choice for the case's
+// sub-type. Mutable per test, and it records the `enabled` it was called with - the
+// modal is mounted (closed) on every case page, so fetching before it opens is a real
+// cost a test can catch.
+const assignmentModeState = vi.hoisted(() => ({
+  choice: null as { target: string; mode: string } | null,
+  lastEnabled: undefined as boolean | undefined,
+}));
+
+vi.mock("@/cms/components/admin/system-configuration/settings/useOrgAssignmentMode", () => ({
+  useOrgAssignmentMode: (options?: { enabled?: boolean }) => {
+    assignmentModeState.lastEnabled = options?.enabled;
+    return {
+      entries: [],
+      resolve: () => assignmentModeState.choice,
+      loadState: "ready",
+      isLoading: false,
+      isMock: false,
+    };
+  },
+}));
+
 import AssignOfficerModal from "./singleAssignOfficer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -129,7 +151,7 @@ function renderModal(): ReactNode {
       onOpenChange={() => {}}
       caseId="case-1"
       onAssign={() => {}}
-      caseData={{ caseLat: "13.75", caseLon: "100.52" } as never}
+      caseData={{ caseLat: "13.75", caseLon: "100.52", caseSTypeId: "st-alarm" } as never}
       sopUnitLists={[]}
     />
   );
@@ -152,6 +174,8 @@ beforeEach(() => {
   settingsState.enableRecommendRanking = true;
   settingsState.etaTtlInPicker = true;
   usersState.rows = [KNOWN_USER];
+  assignmentModeState.choice = null;
+  assignmentModeState.lastEnabled = undefined;
   localStorage.clear();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -235,5 +259,38 @@ describe("AssignOfficerModal — one identity per officer", () => {
     await mount();
 
     expect(pageText()).toContain("Officer One (unit-1)");
+  });
+});
+
+describe("AssignOfficerModal — the org's assignment mode (Plan 2)", () => {
+  const NOTICE = "case.assign_officer_modal.assignment_mode.";
+
+  it("asks for the org assignment mode only while the modal is open", async () => {
+    await mount();
+
+    expect(assignmentModeState.lastEnabled).toBe(true);
+  });
+
+  it("explains an automatic case-assignment sub-type without blocking the picker", async () => {
+    assignmentModeState.choice = { target: "assignment", mode: "auto" };
+    await mount();
+
+    expect(pageText()).toContain(`${NOTICE}assignment_auto`);
+    expect(pageText()).toContain(`${NOTICE}assignment_auto_override`);
+    // Decision A2: the engine is not live, so the manual path must stay usable - the
+    // notice annotates, it does not gate. The dialog renders in a PORTAL on
+    // document.body (see the `pageText` note above), so this cannot query `container`.
+    const checkboxes = Array.from(
+      document.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')
+    );
+    expect(checkboxes.length).toBeGreaterThan(0);
+    expect(checkboxes.some((checkbox) => !checkbox.disabled)).toBe(true);
+  });
+
+  it("says nothing for a sub-type the org never configured", async () => {
+    assignmentModeState.choice = null;
+    await mount();
+
+    expect(pageText()).not.toContain(NOTICE);
   });
 });

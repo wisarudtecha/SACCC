@@ -4536,6 +4536,15 @@
       "apply_filter": "应用筛选"
     },
     "assign_officer_modal": {
+      "assignment_mode": {
+        "pic_auto": "该子类型由系统自动选择负责人（PIC）。",
+        "pic_manual": "该子类型需要您自行指定负责人（PIC）。",
+        "assignment_auto": "该子类型已设置为自动分配案件。",
+        "assignment_auto_override": "手动分配将覆盖系统的选择。",
+        "assignment_manual": "该子类型需要手动分配案件。",
+        "applied_by_system": "该案件由系统分配。",
+        "configured_mode": "组织配置的分配模式"
+      },
       "title": "将警员分配到案件",
       "search_placeholder": "按姓名、部门或服务搜索警员...",
       "recommend_button": "按技能推荐",

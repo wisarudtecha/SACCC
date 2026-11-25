@@ -40,6 +40,8 @@ import {
 import { EntitlementGate } from "@/core/components/entitlements/EntitlementGate"
 import { useEntitlements } from "@/core/hooks/useEntitlements"
 import { useOrgMapSettings } from "@/cms/components/admin/system-configuration/settings/useOrgMapSettings"
+import { useOrgAssignmentMode } from "@/cms/components/admin/system-configuration/settings/useOrgAssignmentMode"
+import { AssignmentModeNotice } from "./AssignmentModeNotice"
 import type { UnitWorkload } from "@/cms/types/unitWorkload"
 import type { RouteState } from "@/cms/components/case/createCase/map/staff/routeTypes"
 
@@ -505,7 +507,12 @@ export default function AssignOfficerModal({
   // unconditional fetch here would ask for the org's map settings before anyone opened
   // the picker - including for tenants with no GIS at all. While skipped, the hook still
   // returns schema defaults, which is what the column list below reads.
-  const { loaded: mapSettings } = useOrgMapSettings({ enabled: open });
+  const { loaded: mapSettings } = useOrgMapSettings({ enabled: open })
+  // The org's assignment-mode choice for THIS case's sub-type (Plan 2, decision A1).
+  // Same `enabled` reasoning as above: the modal is mounted closed on every case page,
+  // so it must not ask for the document before the picker is actually opened.
+  const { resolve: resolveAssignmentMode } = useOrgAssignmentMode({ enabled: open })
+  const assignmentChoiceForCase = resolveAssignmentMode(caseData?.caseSTypeId ?? "");
   const officerColumns = resolveOfficerColumns({
     hasGis: hasFeature("entitlement.gis"),
     showWorkload: mapSettings.assignment.showWorkload,
@@ -753,6 +760,15 @@ export default function AssignOfficerModal({
             hidden either way (the entitlement decides, the flag only decides whether we
             say so). */}
         <EntitlementGate feature="entitlement.gis">{null}</EntitlementGate>
+
+        {/* What the org staged for this case's sub-type. A statement of intent, not a
+            gate: manual assignment is still the only working path until the routing
+            engine exists (decision A2), so this only informs. Silent when the org never
+            configured the sub-type, or when the case carries no sub-type id (A3). */}
+        <AssignmentModeNotice
+          choice={assignmentChoiceForCase}
+          appliedBySystem={caseData?.assignmentType === "auto"}
+        />
 
         {/* Officers Table */}
         <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden flex flex-col flex-1 min-h-0">

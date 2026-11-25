@@ -173,6 +173,16 @@ export interface CaseSop {
     scheduleDate:string;
     sop_metadata:SOPStage[];
     customerId?: number;
+    /**
+     * How the case was routed, as REPORTED BY THE SOP (verified against a live staging
+     * payload on 2026-11-25 - both keys are present, empty until the case is routed).
+     * Display-only: `DISPLAY_ONLY_CASE_FIELDS` keeps them out of every case write, so
+     * they must never be copied into an update body. `assignmentMode` says which step
+     * was applied (`pic` / `assignment`), `assignmentType` how it ran (`auto` /
+     * `manual`).
+     */
+    assignmentType?: string;
+    assignmentMode?: string;
 }
 
 export interface SOPFile {

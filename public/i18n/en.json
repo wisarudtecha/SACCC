@@ -4696,6 +4696,15 @@
       "apply_filter": "Apply Filters"
     },
     "assign_officer_modal": {
+      "assignment_mode": {
+        "pic_auto": "This sub-type lets the system pick the officer in charge (PIC) automatically.",
+        "pic_manual": "This sub-type expects you to choose the officer in charge (PIC) yourself.",
+        "assignment_auto": "This sub-type is set to automatic case assignment.",
+        "assignment_auto_override": "Assigning manually overrides what the system chose.",
+        "assignment_manual": "This sub-type expects manual case assignment.",
+        "applied_by_system": "This case was assigned by the system.",
+        "configured_mode": "Configured assignment mode"
+      },
       "title": "Assign Officers to Case",
       "search_placeholder": "Search officers by name, department, or service...",
       "recommend_button": "Recommend By Skills",
