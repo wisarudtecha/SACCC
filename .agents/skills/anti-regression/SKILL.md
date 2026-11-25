@@ -2642,3 +2642,83 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
       caseDetail: form.description,
   } as CreateCase;
   ```
+
+### A precondition the data can never satisfy makes the whole flow unreachable
+- **Date:** 2026-11-25
+- **Mistake:** Case `D261102-00003` could not be closed, in any way, from the case-detail screen.
+  Pressing "อนุมัติปิดงาน" → "ยืนยัน" produced a "กรุณาใส่ข้อมูลให้ครบ" toast and **not one network
+  request**: `Close case is missing its dispatch data { caseId, closeAction: "S007", resId:
+  undefined }`. Choosing a close result cleared that first guard and changed nothing else - the next
+  layer silently produced an EMPTY dispatch list, so still no request, and the toast then said
+  "ปิดงานไม่สำเร็จ: testesb66". Neither message named the actual precondition that could not be met.
+- **Root Cause:** Two independent unreachable preconditions, one masking the other.
+  (1) `caseState.resultId` was seeded from `sopData.data.resId`, and that field is `null` until a
+  result is recorded - so the close-result selector started empty and the handler's `resId` guard
+  fired. The guard was reachable in principle; the message simply attributed it to "every field".
+  (2) The real dead end: `buildCloseCaseDispatches` required each unit's own `SOPUnit.nextStage.action
+  === "S007"`, but the server's unit SOP reports `nextStage: null` for **every unit standing on the
+  same node as its case** - measured on 3 units across 3 cases: units at S016 always got `null`,
+  while `SOPCase` reported the DONE → CLOSE (`S007`) edge from that very same node id and wfId. So
+  for a case with any assigned unit the per-unit builder could only ever return zero dispatches, and
+  the unit-less case-level close was gated to `units.length === 0`. There was no reachable path at
+  all. Nobody had compared the guard's precondition against what the API actually returns; the FE
+  requirement had been written from the workflow graph, not from a unit-level payload.
+- **Correct Behavior:** Keep one pure builder, and give it a narrowly-scoped fallback: when a unit's
+  own SOP is genuinely exhausted (`nextStage` absent/null) **and** the unit stands on the very node
+  the case stands on (`unit.currentStage.nodeId === case.currentStage.nodeId`), advance that unit
+  along the CASE's close edge - still sending `unitId`/`unitUser`, so the server does not read it as
+  "close the case and drop its units". Report those units in `viaCaseEdge` and name them in the
+  toast; the backend gap stays visible instead of being papered over. Units on a *different* node,
+  or with a next stage pointing at another action, are still skipped and reported - those are real
+  mismatches. And the UI must stop promising what it cannot deliver: disable the Close button while
+  no result is selected and show the missing piece next to the selector, rather than enabling it and
+  answering with a generic validation toast.
+- **Prevention Rule:** Every guard is a claim about the data, so check each one against a real
+  response before shipping the flow - a condition no payload can satisfy turns the feature into a
+  silent no-op, and the code still looks correct. Concretely: (a) when a branch is keyed on a value
+  the backend supplies per entity (a per-unit/per-row next stage), sample that value for the states
+  the branch cares about, not just for the happy case; (b) a handler that refuses to act must say
+  WHICH input was missing, because a generic "please fill in all fields" sends the user to the wrong
+  part of the screen; (c) a control that will be refused must be disabled, not clickable-then-sorry;
+  (d) if a fallback is needed, fall back inside the same pure builder and keep the payload's
+  server-mandated identity fields - a second hand-written payload is the bug already recorded under
+  "one user action, one pure builder".
+- **Example:**
+  ```ts
+  // WRONG - no payload can satisfy this, so a case with any unit can never close
+  const { nodeId, action } = readNextStage(unitSop);   // unitSop.nextStage === null always at S016
+  if (!nodeId || action !== closeAction) { skipped.push(unit); continue; }  // dispatches stays []
+  return { dispatches };                               // caller sends nothing, reports "failed"
+
+  // CORRECT - borrow the CASE's close edge for a unit that is provably stuck on the same node
+  const caseEdge = caseCloseEdgeFor(unitSop, case.currentStage.nodeId, case.nextStage.nodeId);
+  if (caseEdge) {
+    viaCaseEdge.push(unit);                            // reported, never silent
+    dispatches.push({ ...unitScopedFields, nodeId: caseEdge, status: closeAction });
+  }
+
+  // WRONG - the button invites a click the handler will refuse
+  <Button disabled={!isCloseStage} onClick={openCloseModal}>Close</Button>
+
+  // CORRECT - gate on the actual precondition, and say what is missing
+  <Button disabled={!isCloseStage || !selectedResId} onClick={openCloseModal}>Close</Button>
+  {isCloseStage && !selectedResId && <p>{t("case.display.close_case_result_hint")}</p>}
+  ```
+
+## Stage only the hunks you authored when the file was already dirty
+
+- **Mistake (2026-11-25, Custom Dashboard fix pass):** the working tree carried 14 files with
+  unrelated in-progress edits, three of them i18n catalogs. A task that legitimately owns those
+  catalogs ran `git add public/i18n/{en,th,cn}.json` and committed the whole files, so the
+  close-case WIP's strings (`close_case_result_hint`, `missing_close_case_result`,
+  `close_case_via_case_stage`) landed inside a Custom Dashboard commit — a commit that has nothing
+  to do with that feature, and one whose sibling code files were left uncommitted.
+- **Rule:** before staging, run `git status` and treat "file is already modified" as a hard signal.
+  A file that is dirty for reasons your task does not own must be staged by hunk (`git add -p`, or
+  filter `git diff -U3 -- <file>` down to your hunks and `git apply --cached` it), never by path. If
+  hunk staging is not possible in the current shell, stop and say so rather than sweeping foreign
+  work into your commit.
+- **Check:** after every `git add`, read `git diff --cached`. If a line you did not author appears,
+  unstage and split before committing. After committing, confirm with `git show --stat HEAD` that
+  the file list matches the task and that no unrelated keyword appears in the diff.
+
