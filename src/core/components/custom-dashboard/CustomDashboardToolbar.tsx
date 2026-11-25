@@ -95,6 +95,9 @@ export const CustomDashboardToolbar: React.FC<CustomDashboardToolbarProps> = ({
           onSelectLayout={onSelectLayout}
           onCreateLayout={onCreateLayout}
           disabled={isSaving}
+          // The name modal belongs to the page's normal state; offering New layout in the
+          // unavailable state would be a click that opens nothing.
+          canCreate={!isUnavailable}
         />
 
         {!canManage && <ReadOnlyBadge />}

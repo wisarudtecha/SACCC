@@ -34,6 +34,15 @@ const noop = () => undefined;
 let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
+/** Opens the layout switcher — its items are not in the DOM while the dropdown is closed. */
+const openSwitcher = (element: HTMLDivElement) => {
+  const toggle = element.querySelector<HTMLButtonElement>('button[title="dashboard.custom.layouts"]');
+  expect(toggle).not.toBeNull();
+  act(() => {
+    toggle!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+};
+
 const renderToolbar = (
   overrides: Partial<React.ComponentProps<typeof CustomDashboardToolbar>> = {}
 ): HTMLDivElement => {
@@ -95,5 +104,21 @@ describe("CustomDashboardToolbar — unavailable mode", () => {
     expect(element.textContent).toContain("dashboard.custom.save");
     expect(element.textContent).toContain("dashboard.custom.done");
     expect(element.querySelector('button[title="dashboard.custom.layout_actions"]')).not.toBeNull();
+  });
+
+  it("does not offer New layout while unavailable", () => {
+    // Its name modal is not mounted in the unavailable branch, so offering the item would be
+    // a click that does nothing.
+    const element = renderToolbar({ isUnavailable: true });
+    openSwitcher(element);
+
+    expect(element.textContent).not.toContain("dashboard.custom.new_layout");
+  });
+
+  it("offers New layout when available", () => {
+    const element = renderToolbar();
+    openSwitcher(element);
+
+    expect(element.textContent).toContain("dashboard.custom.new_layout");
   });
 });

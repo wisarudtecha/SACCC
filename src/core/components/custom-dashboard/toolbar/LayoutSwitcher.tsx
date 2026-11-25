@@ -15,6 +15,11 @@ interface LayoutSwitcherProps {
   onSelectLayout: (layoutId: string) => void;
   onCreateLayout: () => void;
   disabled?: boolean;
+  /**
+   * False when the caller does not mount the name modal (the dashboard's unavailable state),
+   * so the item cannot be a click that does nothing.
+   */
+  canCreate?: boolean;
 }
 
 export const LayoutSwitcher: React.FC<LayoutSwitcherProps> = ({
@@ -23,6 +28,7 @@ export const LayoutSwitcher: React.FC<LayoutSwitcherProps> = ({
   onSelectLayout,
   onCreateLayout,
   disabled = false,
+  canCreate = true,
 }) => {
   const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
@@ -83,22 +89,26 @@ export const LayoutSwitcher: React.FC<LayoutSwitcherProps> = ({
           ))}
         </div>
 
-        <div className="my-1 border-t border-gray-200 dark:border-gray-700" />
+        {canCreate && (
+          <>
+            <div className="my-1 border-t border-gray-200 dark:border-gray-700" />
 
-        <DropdownItem
-          tag="button"
-          onItemClick={() => {
-            setIsOpen(false);
-            onCreateLayout();
-          }}
-          baseClassName="block w-full rounded-lg px-3 py-2 text-left text-sm"
-          className="text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-gray-700"
-        >
-          <span className="flex items-center gap-2">
-            <Plus className="h-4 w-4" />
-            {t("dashboard.custom.new_layout")}
-          </span>
-        </DropdownItem>
+            <DropdownItem
+              tag="button"
+              onItemClick={() => {
+                setIsOpen(false);
+                onCreateLayout();
+              }}
+              baseClassName="block w-full rounded-lg px-3 py-2 text-left text-sm"
+              className="text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-gray-700"
+            >
+              <span className="flex items-center gap-2">
+                <Plus className="h-4 w-4" />
+                {t("dashboard.custom.new_layout")}
+              </span>
+            </DropdownItem>
+          </>
+        )}
       </Dropdown>
     </div>
   );
