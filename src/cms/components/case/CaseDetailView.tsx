@@ -331,6 +331,23 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
     const closeCaseOption = useMemo(() =>
         JSON.parse(localStorage.getItem("caseResultsList") ?? "[]") as caseResults[], []
     );
+    /**
+     * The result type the user picked, resolved to the id the server wants.
+     *
+     * `caseState.resultId` holds a result's DISPLAY NAME, not its id: the select's
+     * options are the localized names and the value is seeded from the SOP by
+     * matching ids on the way in. Every close/cancel request therefore has to turn
+     * that name back into a `resId`, and this memo is the ONE place that happens -
+     * the Close button and both handlers read it, so they cannot disagree about
+     * whether a result has been chosen.
+     */
+    const selectedResId = useMemo(() => {
+        const selectedName = caseState?.resultId;
+        if (!selectedName) {
+            return undefined;
+        }
+        return closeCaseOption.find(item => item[language === "th" ? "th" : "en"] === selectedName)?.resId;
+    }, [caseState?.resultId, closeCaseOption, language]);
     const { toasts, addToast, removeToast } = useToast();
     const [disableButton, setDisableButton] = useState<boolean>(false);
     const [disableCloseCancelForm, setDisableCloseCancelForm] = useState<boolean>(false);
@@ -655,20 +672,29 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
      * buildCloseCaseDispatches (see the CloseCaseDispatch comment).
      *
      * A unit that is not at the close stage is REPORTED, never advanced with a
-     * case-level status. A case with no units keeps the legacy single request -
-     * there is no unit to attribute and no unit list to clear.
+     * case-level status. The one exception is a unit whose own SOP has ended on
+     * the node the case is still standing on: the server gives such a unit no
+     * next stage, so the builder advances it along the CASE's close edge (still
+     * unit-scoped) and lists it in `viaCaseEdge`, which is reported in the toast.
+     * A case with no units keeps the legacy case-level request.
      */
     const handleOnChickCloseButton = useCallback(async () => {
-        const closeCaseData = closeCaseOption.find(items => caseState?.resultId === items[language === "th" ? "th" : "en"])
         const closeAction = sopData?.data?.nextStage?.data?.data?.config?.action as string | undefined
         const caseId = caseState?.workOrderNummber
-        const resId = closeCaseData?.resId
 
-        if (!caseId || !closeAction || resId === undefined) {
+        if (!caseId || !closeAction) {
             // Nothing is sent, so this must be visible: a silent return here left
             // the dispatcher staring at an unchanged case.
-            console.error("Close case is missing its dispatch data", { caseId, closeAction, resId })
+            console.error("Close case is missing its dispatch data", { caseId, closeAction })
             addToast("error", t("case.display.toast.missing_close_case_data"));
+            return
+        }
+        // The server rejects a close without a result id, and the previous guard
+        // reported that as "fill in every field" - which sent the dispatcher
+        // looking at the address form instead of at the result selector.
+        if (!selectedResId) {
+            console.error("Close case has no result selected", { caseId, closeAction, resultId: caseState?.resultId })
+            addToast("error", t("case.display.toast.missing_close_case_result"));
             return
         }
 
@@ -679,14 +705,13 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
         try {
             // No units assigned: the legacy case-level close, unchanged.
             if (units.length === 0) {
-                const payload = await postDispatch({ caseId, status: closeAction, resId, resDetail: caseState?.resultDetail }).unwrap()
+                const payload = await postDispatch({ caseId, status: closeAction, resId: selectedResId, resDetail: caseState?.resultDetail }).unwrap()
                 if (payload.msg?.toLocaleLowerCase() !== "success") {
                     throw new Error(payload.msg)
                 }
-                dispatchUpdateLocate({ caseId, status: closeAction, resId, resDetail: caseState?.resultDetail })
+                dispatchUpdateLocate({ caseId, status: closeAction, resId: selectedResId, resDetail: caseState?.resultDetail })
                 setCaseState(prev => (prev ? { ...prev, status: closeAction } : prev))
                 addToast("success", t("case.display.toast.close_case_success"));
-                await refetch()
                 return
             }
 
@@ -710,18 +735,21 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                 }
             }
 
-            const { dispatches, skipped } = buildCloseCaseDispatches({
+            const { dispatches, skipped, viaCaseEdge } = buildCloseCaseDispatches({
                 caseId,
-                resId,
+                resId: selectedResId,
                 resDetail: caseState?.resultDetail,
                 closeAction,
                 units,
-                sopByUnitId
+                sopByUnitId,
+                caseCurrentNodeId: sopData?.data?.currentStage?.nodeId,
+                caseCloseNodeId: sopData?.data?.nextStage?.nodeId
             })
 
             // Sequential, like every other multi-officer dispatch: the backend
             // applies SOP stages one at a time.
             const failedUnitNames: string[] = []
+            const failedUnitIds = new Set<string>()
             for (const dispatch of dispatches) {
                 try {
                     const payload = await postDispatch(dispatch).unwrap()
@@ -730,38 +758,54 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                     }
                 } catch (error) {
                     console.error(`Failed to close the case for unit ${dispatch.unitId}`, error)
+                    failedUnitIds.add(dispatch.unitId)
                     failedUnitNames.push(nameByUnitId.get(dispatch.unitId) ?? dispatch.unitId)
                 }
             }
 
             const closedCount = dispatches.length - failedUnitNames.length
             if (closedCount > 0) {
-                dispatchUpdateLocate({ caseId, status: closeAction, resId, resDetail: caseState?.resultDetail })
+                dispatchUpdateLocate({ caseId, status: closeAction, resId: selectedResId, resDetail: caseState?.resultDetail })
                 setCaseState(prev => (prev ? { ...prev, status: closeAction } : prev))
             }
-            await refetch()
 
             const notClosed = [...failedUnitNames, ...skipped.map(item => item.unitName)]
-            if (notClosed.length === 0) {
-                addToast("success", t("case.display.toast.close_case_success"));
-            } else if (closedCount > 0) {
+            const closedOnCaseEdge = viaCaseEdge
+                .filter(item => !failedUnitIds.has(item.unitId))
+                .map(item => item.unitName)
+
+            if (closedCount === 0) {
+                addToast("error", notClosed.length > 0
+                    ? `${t("case.display.toast.close_case_fail")}: ${notClosed.join(", ")}`
+                    : t("case.display.toast.close_case_fail"));
+            } else if (notClosed.length > 0) {
                 addToast("error", `${t("case.display.toast.close_case_fail")}: ${notClosed.join(", ")}`);
+            } else if (closedOnCaseEdge.length > 0) {
+                // Visible on purpose: these units were advanced along the CASE's
+                // close edge because the server exposed no next stage on their own
+                // SOP. Silently treating that as an ordinary close would hide the
+                // backend gap that caused it.
+                addToast("success", `${t("case.display.toast.close_case_success")} - ${t("case.display.toast.close_case_via_case_stage")}: ${closedOnCaseEdge.join(", ")}`);
             } else {
-                addToast("error", t("case.display.toast.close_case_fail"));
+                addToast("success", t("case.display.toast.close_case_success"));
             }
         } catch (error) {
             addToast("error", t("case.display.toast.close_case_fail") + ` ${error}`);
         } finally {
+            // Unconditional, whatever this client made of the answers above: the
+            // server may have applied events this browser could not read back.
+            await refetch();
             setDisableButton(false);
         }
 
-    }, [postDispatch, caseState, sopData, unitWorkOrder, getSopUnit, closeCaseOption, language, refetch, addToast, t])
+    }, [postDispatch, caseState, sopData, unitWorkOrder, getSopUnit, selectedResId, refetch, addToast, t])
 
     const handleConfirmCancelCase = useCallback(async () => {
-        const cancelCaseData = closeCaseOption.find(items => caseState?.resultId === items[language === "th" ? "th" : "en"])
+        // Same derivation as the close handler: one lookup of "which result is
+        // selected", not a second copy that can drift from it.
         const canceljson = {
             caseId: caseState?.workOrderNummber,
-            resId: cancelCaseData?.resId,
+            resId: selectedResId,
             resDetail: caseState?.resultDetail
         } as CancelCase;
         try {
@@ -770,7 +814,7 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                 canceljson.resId === undefined ||
                 Object.keys(canceljson).length === 0) {
                 console.log(canceljson)
-                throw t("case.display.toast.missing_close_case_data");
+                throw t("case.display.toast.missing_close_case_result");
             }
             const payload = await postCancelCase(canceljson).unwrap();
             if (payload.msg?.toLocaleLowerCase() !== "success") {
@@ -785,7 +829,7 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
         }
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [postCancelCase, caseData, caseState])
+    }, [postCancelCase, caseData, caseState, selectedResId])
 
 
     useEffect(() => {
@@ -1577,6 +1621,11 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                                                             />
                                                         </div>}
                                                     </div>
+                                                    {isCloseStage && !selectedResId &&
+                                                        <p className="mb-2 text-sm text-error-500 dark:text-error-400">
+                                                            {t("case.display.close_case_result_hint")}
+                                                        </p>
+                                                    }
 
                                                     <div className="mb-3">
                                                         {/* <h3 className="text-gray-900 dark:text-gray-400 mx-3">Result Details</h3> */}
@@ -1611,7 +1660,10 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                                                     </div>}
                                                     {permissions.hasPermission("case.close") &&
                                                         <div className="ml-2">
-                                                            <Button size="sm" variant="primary" onClick={() => setShowCloseCaseModal(true)} disabled={!isCloseStage || disableButton}>{t("case.display.close_case")}</Button>
+                                                            {/* Disabled until a result is chosen: the
+                                                                server needs one, and a click that ends in
+                                                                "missing data" looks like a broken button. */}
+                                                            <Button size="sm" variant="primary" onClick={() => setShowCloseCaseModal(true)} disabled={!isCloseStage || disableButton || !selectedResId}>{t("case.display.close_case")}</Button>
                                                         </div>
                                                     }
                                                 </div>
