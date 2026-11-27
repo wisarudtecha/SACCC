@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cc-bff.one-sky.ai/contracts/entitlement.v1.schema.json",
+  "title": "Tenant entitlements document (config property \"org.entitlement.properties\", schema version 1)",
+  "description": "Written by the Provisioning system, read and enforced by cloud-contact-center. Enforcement-critical fields are schemaVersion and features only; everything else is display state. Unknown fields are tolerated by the frontend, so additions are backward compatible; removals, renames and type changes require a schemaVersion bump.",
+  "type": "object",
+  "required": ["schemaVersion", "plan", "skus", "features", "limits"],
+  "additionalProperties": true,
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "Integer document version. The frontend supports version 1 and treats any other value as unsupported (fail-closed: paid capabilities stay locked)."
+    },
+    "plan": {
+      "type": "string",
+      "enum": ["essential", "professional", "enterprise"],
+      "description": "Commercial package tier. Display only; the frontend never derives features from it."
+    },
+    "skus": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "Purchased SKU codes. Display only; the frontend never derives features from it.",
+      "items": {
+        "type": "string",
+        "enum": [
+          "CC-CORE",
+          "CC-AGENT",
+          "CC-KB",
+          "CC-CHAT",
+          "CC-BOT",
+          "CC-GIS",
+          "CC-CAD",
+          "CC-CHANNEL",
+          "CC-SERVICE"
+        ]
+      }
+    },
+    "features": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "AUTHORITATIVE entitlement grants. This is the only field the frontend uses to decide whether a paid capability is available. Spellings must match exactly; an unknown key is ignored while absent keys simply deny the capability.",
+      "items": {
+        "type": "string",
+        "enum": [
+          "entitlement.core",
+          "entitlement.agent.desktop",
+          "entitlement.kb",
+          "entitlement.kb.semantic_search",
+          "entitlement.chat",
+          "entitlement.bot",
+          "entitlement.gis",
+          "entitlement.cad",
+          "entitlement.channel.social",
+          "entitlement.audit",
+          "entitlement.rbac.advanced"
+        ]
+      }
+    },
+    "limits": {
+      "type": "object",
+      "description": "Purchased ceilings. Display only; a malformed value never locks a capability. maxAgents is also the seat cap shown in Subscription & Entitlements.",
+      "required": ["maxAgents"],
+      "additionalProperties": false,
+      "properties": {
+        "maxAgents": { "type": "integer", "minimum": 1 },
+        "maxStorageGB": { "type": "integer", "minimum": 0 },
+        "maxCasesPerMonth": { "type": "integer", "minimum": 0 },
+        "maxAPICallsPerDay": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "renewedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 UTC instant. Display only."
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 UTC instant. Display only in schema version 1: the frontend does NOT lock features on expiry."
+    },
+    "providerConfig": {
+      "type": "object",
+      "description": "Reserved for per-tenant provider settings owned by the platform console. Ignored by this release."
+    }
+  },
+  "$comment": "Deliberately NOT part of this contract: orgId (it is a column on the config-properties row, derived from the caller's token - never trust a document value), seats (redundant with limits.maxAgents; seats.used is volatile and must come from a live count, not from stored configuration), updatedAt/updatedBy (row columns)."
+}
