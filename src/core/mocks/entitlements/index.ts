@@ -7,13 +7,21 @@ import skyccFixture from "./skycc.json";
 import defaultFixture from "./default.json";
 
 /**
- * Per-tenant entitlement fixtures, keyed by the login-time organization
- * string (`user.organization` — e.g. "BMA", "SKY-AI"). Each fixture carries
- * the exact `TenantEntitlements` shape of the future
- * GET /tenants/{orgId}/entitlements envelope `data` payload.
+ * MOCK MODE ONLY (`VITE_MOCK_API="true"`).
  *
- * When the real endpoint lands, the loader in entitlementSlice.ts switches
- * source (and re-keys to `user.orgId`) in one place — nothing below changes.
+ * Production entitlements are NOT read from these files: they come from the tenant's
+ * config property `org.entitlement.properties`, written by the separate Provisioning
+ * system and decoded by `src/core/config/entitlements/entitlementDocument.ts`.
+ * `entitlementSlice` calls `resolveFixture` only inside its mock-mode branch.
+ *
+ * Per-tenant fixtures, keyed by the login-time organization string
+ * (`user.organization` — e.g. "BMA", "SKY-AI"), each in the `TenantEntitlements`
+ * shape the app enforces. Keep them as demo data; do not treat a fixture as a
+ * statement about what a real tenant owns.
+ *
+ * `isTenantEntitlements` below guards THESE files. The wire document has its own,
+ * stricter guard (`isEntitlementDocument` + `decodeEntitlementDocument`), which does
+ * not require `orgId` and tolerates a partial document.
  */
 export const ENTITLEMENT_FIXTURES: Record<string, TenantEntitlements> = {
   BMA: bmaFixture as TenantEntitlements,
@@ -25,7 +33,13 @@ export const ENTITLEMENT_FIXTURES: Record<string, TenantEntitlements> = {
 
 const FALLBACK = defaultFixture as TenantEntitlements;
 
-/** Display names for the login tenant selector. */
+/**
+ * Display names for the login tenant selector's autocomplete.
+ *
+ * NOT a licence list: typing one of these into the Organization field only decides
+ * which backend tenant you authenticate against. What that tenant bought is read from
+ * its `org.entitlement.properties` row.
+ */
 export const FIXTURE_TENANT_NAMES: string[] = Object.keys(ENTITLEMENT_FIXTURES);
 
 /**

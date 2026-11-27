@@ -22,11 +22,22 @@ interface EntitlementGateProps {
 }
 
 /**
- * Secondary validation gate — "did this tenant buy this feature", layered on
- * top of RBAC. Deliberately performs NO system-admin bypass (unlike
+ * Secondary validation gate — "did this tenant buy this feature", layered on top
+ * of RBAC. Deliberately performs NO system-admin bypass (unlike
  * PermissionGate): entitlements are tenant-scoped, so a tenant's system
  * admin only sees what the tenant purchased. Do not add an admin exemption
  * here without a product decision.
+ *
+ * FAIL-CLOSED ON PURPOSE (`hasFeature`, not `isLocked`). Since entitlements are
+ * read from the backend, "the read failed" is a state this gate can actually reach
+ * — and `isLocked` answers `false` while unresolved, which would turn a backend
+ * outage or an expired token into a licence for every paid feature. So:
+ *   loading                → neutral placeholder (no lock flash, no grant)
+ *   resolved AND granted   → children
+ *   anything else          → locked (not purchased, unreadable document, failed read)
+ * The last case renders the same lock UI as "not purchased"; the Subscription &
+ * Entitlements page is where the reason (not provisioned / invalid / read failure)
+ * is spelled out.
  *
  * `VITE_SHOW_ENTITLEMENT_UPSELL="false"` turns every lock state this component
  * renders into "nothing at all" (see the branch below); it is the deployment-wide
@@ -42,14 +53,14 @@ export function EntitlementGate({
   mode = "lock",
   fullPage = false,
 }: EntitlementGateProps) {
-  const { isLoading, isLocked } = useEntitlements();
+  const { isLoading, hasFeature } = useEntitlements();
 
   // Neutral while loading — never flash lock UI before entitlements resolve.
   if (isLoading) {
     return <>{loadingFallback ?? null}</>;
   }
 
-  if (!isLocked(feature)) {
+  if (hasFeature(feature)) {
     return <>{children}</>;
   }
 

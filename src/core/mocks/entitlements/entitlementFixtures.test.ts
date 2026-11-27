@@ -1,3 +1,6 @@
+// Mock-mode fixture data (VITE_MOCK_API). These assertions describe the DEMO tenants
+// only — a real tenant's entitlements live in its `org.entitlement.properties` row and
+// are covered by entitlementDocument.test.ts / entitlementResponse.test.ts.
 import { describe, it, expect } from "vitest";
 import {
   ENTITLEMENT_FIXTURES,

@@ -44,7 +44,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 }) => {
   const { state, login, logout } = useAuth();
   const { language, t } = useTranslation();
-  const { isLoading: entitlementsLoading, isLocked: isFeatureLocked } = useEntitlements();
+  const { isLoading: entitlementsLoading, hasFeature } = useEntitlements();
 
   const authMode = useAuthMode();
   const isSystemAdmin = useIsSystemAdmin();
@@ -378,13 +378,17 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
   // RBAC checks above. Deliberately NO isSystemAdmin exemption here —
   // entitlements are tenant-scoped; a tenant's system admin only sees what
   // the tenant purchased. The RBAC bypass above is unchanged.
+  //
+  // `hasFeature` (fail-closed), NOT `isLocked`: entitlements now come from the
+  // backend, so "the read failed" is reachable, and `isLocked` answers false while
+  // unresolved — which would let a tenant into a paid route during an outage.
   if (requiredFeature) {
     // Hold at a neutral loading state so unentitled tenants never see the
     // protected content flash before entitlements resolve.
     if (entitlementsLoading) {
       return null;
     }
-    if (isFeatureLocked(requiredFeature)) {
+    if (!hasFeature(requiredFeature)) {
       return Fallback ? (
         <Fallback />
       ) : ENTITLEMENT_UPSELL_ENABLED ? (

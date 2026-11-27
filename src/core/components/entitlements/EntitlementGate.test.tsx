@@ -13,9 +13,11 @@
 // test exercises the REAL flag module (env -> flag -> gate) instead of mocking the
 // flag itself; a mocked flag would pass even if the wiring were wrong.
 //
-// `useEntitlements` is mocked so the test can drive `isLoading` / `isLocked`
-// directly. The locked components are real, so a crash inside the upsell UI still
-// fails here.
+// `useEntitlements` is mocked so the test can drive `isLoading` / `hasFeature`
+// directly. The gate reads `hasFeature` (fail-closed), so "not purchased" and "the
+// read failed" look identical here BY DESIGN — what makes a failed read deny is the
+// hook, which is pinned in `useEntitlements.test.tsx`. The locked components are
+// real, so a crash inside the upsell UI still fails here.
 //
 // @vitest-environment jsdom
 import { act } from "react";
@@ -23,12 +25,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const entState = vi.hoisted(() => ({ loading: false, locked: true }));
+const entState = vi.hoisted(() => ({ loading: false, entitled: false }));
 
 vi.mock("@/core/hooks/useEntitlements", () => ({
   useEntitlements: () => ({
     isLoading: entState.loading,
-    isLocked: () => entState.locked,
+    hasFeature: () => entState.entitled,
   }),
 }));
 
@@ -93,7 +95,7 @@ afterEach(async () => {
   vi.unstubAllEnvs();
   vi.resetModules();
   entState.loading = false;
-  entState.locked = true;
+  entState.entitled = false;
 });
 
 describe("EntitlementGate — VITE_SHOW_ENTITLEMENT_UPSELL", () => {
@@ -130,7 +132,7 @@ describe("EntitlementGate — VITE_SHOW_ENTITLEMENT_UPSELL", () => {
 
   it("still renders an entitled feature when the flag is off", async () => {
     // The switch hides NOTICES, not features the tenant actually bought.
-    entState.locked = false;
+    entState.entitled = true;
     await mountGate("false");
 
     expect(text()).toContain(PROTECTED);
