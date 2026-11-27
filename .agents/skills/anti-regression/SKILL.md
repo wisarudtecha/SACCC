@@ -2722,3 +2722,18 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   unstage and split before committing. After committing, confirm with `git show --stat HEAD` that
   the file list matches the task and that no unrelated keyword appears in the diff.
 
+## `createAsyncThunk(...).rejected(error, arg)` does not set `meta.arg`
+
+- **Mistake (2026-11-27, ENTITLEMENT PR-A):** a reducer test asserted that a rejected entitlement
+  load records the attempted org (`state.loadedForOrg === action.meta.arg`) and dispatched
+  `loadEntitlements.rejected(new Error("boom"), "org-attempted")`. It failed with `undefined`:
+  the `.rejected` action creator serializes the error but does not attach the thunk argument.
+- **Rule:** a thunk's `rejected` action creator is `rejected(error, meta?)`-shaped for hand-built
+  actions only — it does not know the thunk's argument. To test a rejected branch that reads
+  `meta.arg` (retry guards, "which org failed" stamps), dispatch the action literally:
+  `{ type: loadX.rejected.type, error: { name: "Error", message }, meta: { arg, requestStatus: "rejected" } }`.
+  Do not "fix" the reducer to read something else just to satisfy the creator's shape.
+- **Check:** if a rejected-state assertion reads `action.meta.*`, build the action by hand; if the
+  test passes with the creator, the reducer does not actually depend on that meta.
+
+
