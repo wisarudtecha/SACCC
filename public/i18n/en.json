@@ -390,7 +390,17 @@
       "required_tier": "Required Package",
       "entitled": "Included",
       "locked": "Locked",
-      "readonly_note": "Subscription details are managed by the platform provider. Contact your account manager to change your package."
+      "readonly_note": "Subscription details are managed by the platform provider. Contact your account manager to change your package.",
+      "provenance_source_api": "Provisioned by the platform",
+      "provenance_source_fixture": "Sample data (mock mode) — not a real subscription",
+      "provenance_source_fallback": "No package provisioned yet",
+      "provenance_state_not_provisioned": "No package has been provisioned for this organisation yet. The basic package applies.",
+      "provenance_state_invalid": "The package configuration could not be read (document version {{version}}). Paid features are locked.",
+      "provenance_state_invalid_unknown_version": "The package configuration could not be read. Paid features are locked.",
+      "provenance_state_error": "Could not load the package configuration. Paid features are locked until it can be read.",
+      "provenance_updated_at": "Updated",
+      "provenance_refresh": "Refresh",
+      "provenance_details": "Details"
     },
     "sku": {
       "cc_core": {

@@ -390,7 +390,17 @@
       "required_tier": "所需套餐",
       "entitled": "已包含",
       "locked": "已锁定",
-      "readonly_note": "订阅详情由平台服务商管理。如需更改套餐，请联系您的客户经理。"
+      "readonly_note": "订阅详情由平台服务商管理。如需更改套餐，请联系您的客户经理。",
+      "provenance_source_api": "由平台配置",
+      "provenance_source_fixture": "示例数据（模拟模式）— 非真实订阅",
+      "provenance_source_fallback": "尚未配置套餐",
+      "provenance_state_not_provisioned": "该组织尚未配置套餐，当前使用基础套餐。",
+      "provenance_state_invalid": "无法读取套餐配置（文档版本 {{version}}），付费功能已锁定。",
+      "provenance_state_invalid_unknown_version": "无法读取套餐配置，付费功能已锁定。",
+      "provenance_state_error": "无法加载套餐配置，付费功能将被锁定直至读取成功。",
+      "provenance_updated_at": "更新时间",
+      "provenance_refresh": "刷新",
+      "provenance_details": "详情"
     },
     "sku": {
       "cc_core": {
