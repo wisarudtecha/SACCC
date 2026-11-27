@@ -6,6 +6,19 @@
 
 ### REST API Endpoint: GET /api/v1/config_properties
 
+curl --location 'http://localhost:3000/graphql' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer {{bearer_token_graphql}}' \
+--data '{
+  "query": "query GetConfigPropertyLists($input: ConfigPropertyListInput) { ConfigProperty { GetConfigPropertyLists(input: $input) { status msg desc data } } }",
+  "variables": {
+    "input": {
+      "start": 0,
+      "length": 100
+    }
+  }
+}'
+
 ---
 
 ### GetConfigPropertyByKey
@@ -29,6 +42,18 @@ curl --location 'http://localhost:3000/graphql' \
 ### GetConfigPropertyById
 
 ### REST API Endpoint: GET /api/v1/config_properties/{id}
+
+curl --location 'http://localhost:3000/graphql' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer {{bearer_token_graphql}}' \
+--data '{
+  "query": "query GetConfigPropertyById($input: GetIdInput) { ConfigProperty { GetConfigPropertyById(input: $input) { status msg desc data } } }",
+  "variables": {
+    "input": {
+      "id": "5"
+    }
+  }
+}'
 
 ---
 
@@ -146,6 +171,81 @@ curl --location 'http://localhost:3000/graphql' \
 ### SetConfigPropertyByKey
 
 ### REST API Endpoint: POST /api/v1/config_properties/key/{propKey}
+
+curl --location 'http://localhost:3000/graphql' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer {{bearer_token_graphql}}' \
+--data '{
+  "query": "mutation SetConfigPropertyByKey($input: ConfigPropertySetInput!) { ConfigProperty { SetConfigPropertyByKey(input: $input) { status msg desc data } } }",
+  "variables": {
+    "input": {
+      "propKey": "org.property.settings",
+      "propVal": {
+        "mapSettings": {
+          "general": {
+            "mapProvider": "arcgis",
+            "defaultBasemapId": "satellite",
+            "allowMapStyleChange": true
+          },
+          "layers": {
+            "showPlace": true,
+            "showBoundaries": true,
+            "showSearch": true,
+            "showAddressCoordinates": true,
+            "allowPlaceIncidentPin": true
+          },
+          "incident": {
+            "radiusMeters": 1200,
+            "showRadius": true,
+            "autoLockServiceCenterOnMatch": true
+          },
+          "staff": {
+            "showStaff": true,
+            "showTrail": true,
+            "routing": {
+              "mode": "auto",
+              "autoIntervalSeconds": 60
+            },
+            "etaTtl": {
+              "mode": "auto",
+              "autoIntervalSeconds": 30,
+              "applyToAssignmentPicker": true
+            },
+            "tracking": {
+              "mode": "auto",
+              "autoIntervalSeconds": 15
+            }
+          },
+          "assignment": {
+            "showWorkload": true,
+            "showAssignedCases": true,
+            "enableRecommendRanking": true
+          }
+        },
+        "assignmentRules": {
+          "mode": "automatic",
+          "routingModes": {
+            "skillBased": true,
+            "locationBased": true,
+            "department": false,
+            "availability": true,
+            "caseType": true,
+            "caseTypeSubTypes": [],
+            "combineWithAnd": false
+          },
+          "allocationMethod": "load_balance",
+          "advancedOptions": {
+            "serviceSubType": "general",
+            "autoRequireAllSkills": false,
+            "autoRespectShiftSchedule": true,
+            "manualSuggestByWorkload": true,
+            "manualAllowOverride": true
+          }
+        }
+      }
+    }
+  }
+}'
 
 ---
 
