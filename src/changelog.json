@@ -1,4 +1,10 @@
 {
+  "0.109.0": {
+    "date": "2026-11-27",
+    "segment": "MINOR",
+    "notes": "feat(core): each organization's package comes from its own subscription record\n- What a signed-in organization is allowed to use is now read from that organization's own subscription, set up by the platform team, instead of demonstration data bundled with the application. Two organizations can no longer share one answer by accident.\n- When the subscription cannot be read, paid features stay locked instead of being granted, so an outage or an expired session no longer hands out capabilities the organization did not buy.\n- An organization that has no subscription set up yet keeps working on the basic package.\nfeat(cms): the Subscription & Entitlements page says where the numbers come from\n- The page names its source - set up by the platform, sample data during a demonstration, or no package set up yet - and explains why features are locked when the subscription could not be read.\n- A Refresh action re-reads the subscription without signing out. A change made by the platform team appears after a refresh or the next sign-in.\n- Seat usage shows the purchased number of agents and a dash instead of a made-up 0% until usage can be counted.",
+    "author": "Wisarud Techa"
+  },
   "0.108.0": {
     "date": "2026-11-25",
     "segment": "MINOR",
