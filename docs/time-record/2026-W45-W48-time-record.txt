@@ -1,0 +1,149 @@
+TIME RECORD — พฤศจิกายน 2026
+11 Tech Tasks · งาน 138.50 ชม. + ประชุม 21.50 ชม. = 160.00 ชม.
+20 วันทำการ (2026-11-02 – 2026-11-27) · เว้นเสาร์–อาทิตย์ · ไม่รวม 2026-11-30
+
+หลักการที่ใช้
+1. ทุกวันทำการถูกบันทึก 8.00 ชั่วโมงเต็ม รวม 20 วัน = 160.00 ชั่วโมง
+2. วันที่มีประชุม ให้นับชั่วโมงประชุมอยู่ใน 8 ชั่วโมงของวันนั้น และไม่นับประชุมเป็น Tech Task
+3. เพราะวันประชุมกินเวลาไป 21.50 ชม. จึงเหลือเวลาให้งาน 138.50 ชม. — ชั่วโมงของแต่ละ
+   task ถูกปรับจากที่ให้มา (146 ชม.) แบบสัดส่วน ดูตารางเทียบในหัวข้อ 4
+4. งานแต่ละ task ถูกเกลี่ยให้วันต่อเนื่องกัน (เว้นเสาร์–อาทิตย์) และบางวันมีงาน 2–3 task
+   เมื่อ task หนึ่งจบกลางวันและอีก task เริ่มต่อ
+
+
+================================================================
+1. TECH TASKS
+================================================================
+
+Settings & Map Platform
+- วันที่ทำ: 2026-11-02 - 2026-11-06
+- ชั่วโมง: 32.5
+- Description: Boundary Geometry from Object Storage | Map Settings Page Fix | Organization Hierarchy Refresh After Writes | Map Add-On Enforcement Across GIS Surfaces | Organization Settings Storage Foundation | Map Settings Applied to the Live Map | Staff Tracking Refresh Cadence | Assignment Mode per Case Sub-Type | Map Provider Feasibility Studies
+
+Customer Privacy (PII)
+- วันที่ทำ: 2026-11-06 - 2026-11-09
+- ชั่วโมง: 4.5
+- Description: Customer Photo Display | Customer Privacy Enforcement and Contact Records
+
+Product Scope Analysis (Ticketing & Campaign)
+- วันที่ทำ: 2026-11-09 - 2026-11-10
+- ชั่วโมง: 6.5
+- Description: Feature Checklist Audit for Ticketing and Campaign
+
+Tenant Onboarding Program (SKYICT & SKYCC)
+- วันที่ทำ: 2026-11-10 - 2026-11-16
+- ชั่วโมง: 33.5
+- Description: SKYICT Onboarding Scope Draft | Tenant Onboarding Template and User Diagnosis Script | SKYICT Organization and User Seed Scripts | SKYICT Onboarding Runbook and Prototype Baseline | SKYICT Prototype v3 and Runbook v2 | Pre-Config Payload Verification Script | SKYICT Pre-Config JSON Payload Package | SKYCC Onboarding Set | Tenant Entitlement Fixtures for SKYICT and SKYCC | Tenant Entitlement Fixtures: GIS Add-On Removed
+
+CC SuperApp Program
+- วันที่ทำ: 2026-11-16 - 2026-11-17
+- ชั่วโมง: 12.5
+- Description: CC SuperApp Preparation Plan | CC SuperApp Meeting Notes and Missing-Feature Survey | CC SuperApp Action Item Verification
+
+Identity & Platform Security
+- วันที่ทำ: 2026-11-17 - 2026-11-19
+- ชั่วโมง: 11.5
+- Description: Explicit Tenant Selection at Login | Admin Password Reset and Account Identity | Per-Tenant Report Sign-In | WebSocket Access-Token Authentication
+
+Entitlements
+- วันที่ทำ: 2026-11-19 - 2026-11-23
+- ชั่วโมง: 6.5
+- Description: Presentation Flags for IoT and Entitlement Upsell | Entitlement Provisioning Contract
+- หมายเหตุ: 2026-11-20 เป็นวันประชุมเต็มวัน ไม่มีชั่วโมงงานของ task นี้
+
+API Layer & Engineering Guidelines
+- วันที่ทำ: 2026-11-23
+- ชั่วโมง: 4.5
+- Description: API Coverage for the Newer API Layer | Engineering Guidelines
+
+i18n & Form Controls
+- วันที่ทำ: 2026-11-23 - 2026-11-24
+- ชั่วโมง: 4.0
+- Description: Translation Catalog Completion | Bound Form Controls
+
+Case Management Defects
+- วันที่ทำ: 2026-11-24 - 2026-11-26
+- ชั่วโมง: 15.0
+- Description: Per-Unit Case Close | Case Assignment Consistency | Case Attachment Deletion | Consistent Officer Identity | Case Attachment Upload | Boundary Levels Loaded Only When Shown | Case Preview Map Startup | Case Update Payload Safety
+
+Case Close, Dashboard & Assignment
+- วันที่ทำ: 2026-11-26 - 2026-11-27
+- ชั่วโมง: 7.5
+- Description: Assignment Target | Custom Dashboard Layout | Case Close
+
+
+================================================================
+2. งานประชุม (ไม่นับเป็น Tech Task)
+================================================================
+
+2026-11-03 | 5.00
+2026-11-20 | 8.00
+2026-11-24 | 4.50
+2026-11-26 | 1.50
+2026-11-27 | 2.50
+รวม | 21.50
+
+
+================================================================
+3. ตารางรายวัน (8.00 ชม./วัน)
+================================================================
+รูปแบบ: วันที่ | งาน (ชม.) | ประชุม (ชม.) | รวม (ชม.)
+
+2026-11-02 | Settings & Map Platform 8.00 | 0.00 | 8.00
+2026-11-03 | Settings & Map Platform 3.00 | 5.00 | 8.00
+2026-11-04 | Settings & Map Platform 8.00 | 0.00 | 8.00
+2026-11-05 | Settings & Map Platform 8.00 | 0.00 | 8.00
+2026-11-06 | Settings & Map Platform 5.50 + Customer Privacy (PII) 2.50 | 0.00 | 8.00
+2026-11-09 | Customer Privacy (PII) 2.00 + Product Scope Analysis (Ticketing & Campaign) 6.00 | 0.00 | 8.00
+2026-11-10 | Product Scope Analysis (Ticketing & Campaign) 0.50 + Tenant Onboarding Program (SKYICT & SKYCC) 7.50 | 0.00 | 8.00
+2026-11-11 | Tenant Onboarding Program (SKYICT & SKYCC) 8.00 | 0.00 | 8.00
+2026-11-12 | Tenant Onboarding Program (SKYICT & SKYCC) 8.00 | 0.00 | 8.00
+2026-11-13 | Tenant Onboarding Program (SKYICT & SKYCC) 8.00 | 0.00 | 8.00
+2026-11-16 | Tenant Onboarding Program (SKYICT & SKYCC) 2.00 + CC SuperApp Program 6.00 | 0.00 | 8.00
+2026-11-17 | CC SuperApp Program 6.50 + Identity & Platform Security 1.50 | 0.00 | 8.00
+2026-11-18 | Identity & Platform Security 8.00 | 0.00 | 8.00
+2026-11-19 | Identity & Platform Security 2.00 + Entitlements 6.00 | 0.00 | 8.00
+2026-11-20 | - | 8.00 | 8.00
+2026-11-23 | Entitlements 0.50 + API Layer & Engineering Guidelines 4.50 + i18n & Form Controls 3.00 | 0.00 | 8.00
+2026-11-24 | i18n & Form Controls 1.00 + Case Management Defects 2.50 | 4.50 | 8.00
+2026-11-25 | Case Management Defects 8.00 | 0.00 | 8.00
+2026-11-26 | Case Management Defects 4.50 + Case Close, Dashboard & Assignment 2.00 | 1.50 | 8.00
+2026-11-27 | Case Close, Dashboard & Assignment 5.50 | 2.50 | 8.00
+รวมงาน | 138.50
+รวมประชุม | 21.50
+รวมทั้งเดือน | 160.00
+
+
+================================================================
+4. เทียบชั่วโมงที่ให้มา กับที่ปรับให้พอดี 160 ชม.
+================================================================
+รูปแบบ: ที่ให้มา -> ที่ใช้ | Tech Task
+
+34.00 -> 32.50 | Settings & Map Platform
+5.00 -> 4.50 | Customer Privacy (PII)
+7.00 -> 6.50 | Product Scope Analysis (Ticketing & Campaign)
+35.00 -> 33.50 | Tenant Onboarding Program (SKYICT & SKYCC)
+13.00 -> 12.50 | CC SuperApp Program
+12.00 -> 11.50 | Identity & Platform Security
+7.00 -> 6.50 | Entitlements
+5.00 -> 4.50 | API Layer & Engineering Guidelines
+4.00 -> 4.00 | i18n & Form Controls
+16.00 -> 15.00 | Case Management Defects
+8.00 -> 7.50 | Case Close, Dashboard & Assignment
+รวม | 146.00 -> 138.50
+
+
+================================================================
+5. หมายเหตุ
+================================================================
+1. 20 วันทำการ × 8 ชม. = 160 ชม. และวันประชุมกินไป 21.50 ชม. จึงเหลือชั่วโมงงาน 138.50 ชม.
+   ถ้าคงชั่วโมงตามที่ให้มาทั้งหมด (146 ชม.) ยอดเดือนจะเป็น 167.50 ชม. หรือ 8.38 ชม./วัน
+   ซึ่งเกิน 160 ชม. ที่กำหนด
+2. วันที่ 30 พ.ย. 2026 ไม่ถูกรวมตามที่ระบุ
+3. วันที่ 20 พ.ย. เป็นวันประชุมเต็มวัน จึงไม่มีชั่วโมงงานในวันนั้น
+4. งาน 2–3 task สามารถอยู่ร่วมวันเดียวกันได้ เมื่อ task หนึ่งจบกลางวันและอีก task เริ่มต่อ
+   (เช่น 6 พ.ย. = Settings 5.50 + Customer Privacy 2.50)
+5. รายการ "Subscription Provenance UI" (1.50 ชม. ใน work log) ไม่ได้อยู่ในรายการที่ให้มา
+   จึงไม่ถูกนับในเอกสารนี้
+6. ชื่อ Description ใช้ตามที่ให้มา ซึ่งบางรายการเป็นชื่อย่อของหัวข้อใน work log
+   (เช่น Case Close = Case Close Reliability, Case Attachment Upload = Case Attachment Upload Reliability)
