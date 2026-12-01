@@ -1450,11 +1450,14 @@
       "list": {
         "header": {
           "name": "门店名称",
+          "storeFormat": "门店类型",
+          "zone": "区域",
           "discount": "折扣",
           "products": "产品",
           "parts": "备件",
           "status": "状态"
-        }
+        },
+        "filters_pending_backend": "目前没有任何门店保存区域和门店类型，因此这两个筛选在后端支持之前不可用。"
       },
       "form": {
         "th": {
@@ -1470,7 +1473,97 @@
         "discount": {
           "label": "折扣（%）",
           "placeholder": "请输入折扣百分比"
-        }
+        },
+        "storeCode": {
+          "label": "门店代码"
+        },
+        "rmsCode": {
+          "label": "RMS 编码"
+        },
+        "storeFormat": {
+          "label": "门店类型"
+        },
+        "active": {
+          "label": "启用"
+        },
+        "district": {
+          "label": "区/县"
+        },
+        "zone": {
+          "label": "区域"
+        },
+        "address": {
+          "label": "地址"
+        },
+        "openingHours": {
+          "label": "营业时间"
+        },
+        "goLiveDate": {
+          "label": "开业日期"
+        },
+        "rdCode": {
+          "label": "RD（区域负责人）"
+        },
+        "agmZone": {
+          "label": "AGM 区域"
+        },
+        "agmCode": {
+          "label": "AGM 编号"
+        },
+        "gpmCode": {
+          "label": "GPM 编码"
+        },
+        "sfcCode": {
+          "label": "SFC 负责人"
+        },
+        "storeManagerName": {
+          "label": "店长姓名"
+        },
+        "storeManagerTel": {
+          "label": "店长电话"
+        },
+        "storeEmail": {
+          "label": "门店邮箱"
+        },
+        "storeTel": {
+          "label": "门店电话"
+        },
+        "tel2": {
+          "label": "备用电话"
+        },
+        "latitude": {
+          "label": "纬度"
+        },
+        "longitude": {
+          "label": "经度"
+        },
+        "remark": {
+          "label": "备注"
+        },
+        "openTime": {
+          "label": "开始营业时间"
+        },
+        "closeTime": {
+          "label": "结束营业时间"
+        },
+        "is24Hours": {
+          "label": "24 小时营业",
+          "hint": "24 小时营业的门店没有开始和结束营业时间，因此不会保存这两个时间。"
+        },
+        "section": {
+          "identity": "基本信息",
+          "location": "位置",
+          "operation": "经营",
+          "people": "负责人",
+          "contact": "联系方式"
+        },
+        "district_missing": "该区/县已不在区域管理中",
+        "district_autofilled_hint": "区域管理中没有该区/县的泰文名称，请自行填写泰文名称。",
+        "district_name_mismatch": "该名称与区域管理中记录的区/县名称不一致。",
+        "pending_backend_notice": "后端在本版本中尚不支持这些门店属性，因此仅作查看，不会被保存。",
+        "sfc_not_in_scope": "不在范围内",
+        "district_loading": "正在加载区/县列表…",
+        "district_load_failed": "无法加载区/县列表，暂时无法与区域管理核对该门店的区/县。保存时会保留原有区域信息。"
       },
       "stock": {
         "title": "_STORE_ 的库存",

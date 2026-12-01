@@ -1559,11 +1559,14 @@
       "list": {
         "header": {
           "name": "Store Name",
+          "storeFormat": "Store Format",
+          "zone": "Zone",
           "discount": "Discount",
           "products": "Products",
           "parts": "Spare Parts",
           "status": "Status"
-        }
+        },
+        "filters_pending_backend": "Zone and store format are not saved on any store yet, so these two filters are unavailable until the backend accepts them."
       },
       "form": {
         "th": {
@@ -1579,7 +1582,97 @@
         "discount": {
           "label": "Discount (%)",
           "placeholder": "Enter discount percentage"
-        }
+        },
+        "storeCode": {
+          "label": "Store Code"
+        },
+        "rmsCode": {
+          "label": "RMS Code"
+        },
+        "storeFormat": {
+          "label": "Store Format"
+        },
+        "active": {
+          "label": "Active"
+        },
+        "district": {
+          "label": "District"
+        },
+        "zone": {
+          "label": "Zone"
+        },
+        "address": {
+          "label": "Address"
+        },
+        "openingHours": {
+          "label": "Opening Hours"
+        },
+        "goLiveDate": {
+          "label": "Go-Live Date"
+        },
+        "rdCode": {
+          "label": "RD"
+        },
+        "agmZone": {
+          "label": "AGM Zone"
+        },
+        "agmCode": {
+          "label": "AGM No."
+        },
+        "gpmCode": {
+          "label": "GPM Code"
+        },
+        "sfcCode": {
+          "label": "SFC Assignment"
+        },
+        "storeManagerName": {
+          "label": "Store Manager Name"
+        },
+        "storeManagerTel": {
+          "label": "Store Manager Tel."
+        },
+        "storeEmail": {
+          "label": "Store Email"
+        },
+        "storeTel": {
+          "label": "Store Tel."
+        },
+        "tel2": {
+          "label": "Secondary Tel."
+        },
+        "latitude": {
+          "label": "Latitude"
+        },
+        "longitude": {
+          "label": "Longitude"
+        },
+        "remark": {
+          "label": "Remark"
+        },
+        "openTime": {
+          "label": "Opening Time"
+        },
+        "closeTime": {
+          "label": "Closing Time"
+        },
+        "is24Hours": {
+          "label": "Open 24 hours",
+          "hint": "A store open 24 hours has no opening or closing time, so both are left out of the saved record."
+        },
+        "section": {
+          "identity": "Identity",
+          "location": "Location",
+          "operation": "Operation",
+          "people": "People",
+          "contact": "Contact"
+        },
+        "district_missing": "This district is no longer in Area Management",
+        "district_autofilled_hint": "Area Management has no Thai name for this district, so enter the Thai name yourself.",
+        "district_name_mismatch": "This name differs from the name Area Management holds for this district.",
+        "pending_backend_notice": "These store attributes are not saved yet: the backend does not accept them in this release, so they are shown for review only.",
+        "sfc_not_in_scope": "Not in scope",
+        "district_loading": "Loading the district list…",
+        "district_load_failed": "The district list could not be loaded, so this store's district cannot be checked against Area Management. Its stored area is kept when you save."
       },
       "stock": {
         "title": "Stock at _STORE_",

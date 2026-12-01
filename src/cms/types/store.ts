@@ -1,7 +1,59 @@
 // src/cms/types/store.ts
 import type { BaseEntity } from "@/core/types";
 
-export interface Store extends BaseEntity {
+/**
+ * The four values `STORE_FORMATS` offers in `@/cms/mocks/storeLookups`. Written out
+ * rather than derived because that list is typed `LookupOption[]` (`value: string`),
+ * so deriving would collapse the union back to `string`.
+ */
+export type StoreFormat = "Hypermarket" | "Supermarket" | "Mini Supermarket" | "CPFM";
+
+/**
+ * The Lotus's store attributes the CRM Store screen knows beyond the four legacy
+ * fields. Every one is optional, for two separate reasons:
+ *
+ * 1. `useReadStoreQuery` is shared with six other screens that build or read a
+ *    `Store` (ProductView, ProductStock, InventoryView, InventoryStock, StockModal,
+ *    StockInBarcodeForm, __InventoryRequestView), so a required field fails `tsc -b`
+ *    at every one of them.
+ * 2. A record saved before this feature exists has none of them, and the BFF does
+ *    not serve them yet - see `STORE_WRITE_MODE` in `@/cms/utils/storeAttributeContract`.
+ *
+ * `countryId`/`provId`/`distId` are the raw Area ids, not the packed
+ * `${countryId}|${provId}|${distId}` key `StoreDistrictOption.value` carries - the
+ * form unpacks an option and writes the three ids here.
+ */
+export interface StoreAttributeFields {
+  countryId?: string;
+  provId?: string;
+  distId?: string;
+  zone?: string;
+  storeFormat?: StoreFormat;
+  storeCode?: string;
+  rmsCode?: string;
+  address?: string;
+  storeEmail?: string;
+  storeTel?: string;
+  tel2?: string;
+  storeManagerName?: string;
+  storeManagerTel?: string;
+  agmZone?: string;
+  agmCode?: string;
+  rdCode?: string;
+  gpmCode?: string;
+  sfcCode?: string;
+  goLiveDate?: string;
+  openTime?: string;
+  closeTime?: string;
+  is24Hours?: boolean;
+  /** `null`, never `0`/`NaN`, when the source row says "TBC" - see `parseCoordinate`. */
+  latitude?: number | null;
+  /** `null`, never `0`/`NaN`, when the source row says "TBC" - see `parseCoordinate`. */
+  longitude?: number | null;
+  remark?: string;
+}
+
+export interface Store extends BaseEntity, StoreAttributeFields {
   active: boolean;
   discount: number;
   en: string;
@@ -11,12 +63,21 @@ export interface Store extends BaseEntity {
   th: string;
 }
 
-export interface StoreCreateData {
+/**
+ * The body both write endpoints accept. Create and update send the identical shape -
+ * the GraphQL mapping types both as `StoreInput!` - so the two names below are kept
+ * only because call sites import them separately.
+ */
+export interface StoreWriteData extends StoreAttributeFields {
   active: boolean;
   discount: number;
   en: string;
   th: string;
 }
+
+export type StoreCreateData = StoreWriteData;
+
+export type StoreUpdateData = StoreWriteData;
 
 export interface StoreQueryParams {
   start: number;
@@ -27,11 +88,4 @@ export interface StoreQueryParams {
   active?: boolean;
   orderBy?: string;
   direction?: string;
-}
-
-export interface StoreUpdateData {
-  active: boolean;
-  discount: number;
-  en: string;
-  th: string;
 }

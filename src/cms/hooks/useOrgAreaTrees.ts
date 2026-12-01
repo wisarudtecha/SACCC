@@ -19,12 +19,18 @@ interface UseOrgAreaTreesResult {
   /** Country list records - the hierarchy's provenance fields (e.g. sourceTemplateId) come from here. */
   countries: Country[];
   isLoading: boolean;
+  /**
+   * At least one of the three list reads failed. Callers need this to tell "the org has no areas"
+   * from "the areas could not be read": both leave `trees` empty, and a caller that renders an empty
+   * hierarchy without saying why reports the fetch failure as a data fact.
+   */
+  isError: boolean;
 }
 
 export const useOrgAreaTrees = (): UseOrgAreaTreesResult => {
-  const { data: countriesResp, isLoading: isLoadingCountries } = useGetCountriesQuery({ start: 0, length: 1000 });
-  const { data: provincesResp, isLoading: isLoadingProvinces } = useGetProvincesQuery({ start: 0, length: 10000 });
-  const { data: districtsResp, isLoading: isLoadingDistricts } = useGetDistrictsQuery({ start: 0, length: 20000 });
+  const { data: countriesResp, isLoading: isLoadingCountries, isError: isErrorCountries } = useGetCountriesQuery({ start: 0, length: 1000 });
+  const { data: provincesResp, isLoading: isLoadingProvinces, isError: isErrorProvinces } = useGetProvincesQuery({ start: 0, length: 10000 });
+  const { data: districtsResp, isLoading: isLoadingDistricts, isError: isErrorDistricts } = useGetDistrictsQuery({ start: 0, length: 20000 });
 
   const countries = useMemo(() => countriesResp?.data || [], [countriesResp]);
 
@@ -36,6 +42,7 @@ export const useOrgAreaTrees = (): UseOrgAreaTreesResult => {
   return {
     trees,
     countries,
-    isLoading: isLoadingCountries || isLoadingProvinces || isLoadingDistricts
+    isLoading: isLoadingCountries || isLoadingProvinces || isLoadingDistricts,
+    isError: isErrorCountries || isErrorProvinces || isErrorDistricts
   };
 };

@@ -347,14 +347,21 @@ export const buildGraphQLQuery = (args: FetchArgs) => {
   // names (formApi's formId -> GetIdInput.id, orderItem's itemId -> GetOrderItemInput.requestId).
   // Applied first: everything below sees the server-facing names, and the REST body keeps the
   // names the REST BFF expects.
+  // v5.4 - config.preserveInputFields is the per-endpoint form of the v5.1 referCaseId exemption:
+  // on the Store write mutations "" means "clear this field" and null means "no coordinate", so
+  // stripping them turned a deliberate clear into a no-op. Only the endpoints that declare it are
+  // affected; everywhere else "" and null still mean "not supplied".
   const aliases = config.inputFieldAliases ?? {};
+  const preserved = new Set(config.preserveInputFields ?? []);
   const namedSource = Object.fromEntries(
     Object.entries(inputSource).map(([key, value]) => [aliases[key] ?? key, value])
   );
   let cleanedInput = normalizeObject(
     Object.fromEntries(
       Object.entries(namedSource).filter(
-        ([k, v]) => !omitTopLevel.has(k) && v !== undefined && v !== null && (v !== "" || k === "referCaseId")
+        ([k, v]) => !omitTopLevel.has(k)
+          && v !== undefined
+          && (preserved.has(k) || (v !== null && (v !== "" || k === "referCaseId")))
       )
     )
   , isMutation);

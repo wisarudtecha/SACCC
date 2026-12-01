@@ -4,6 +4,7 @@
 // src/cms/store/api/graphql/deviceIoTQueries.ts. Expected shapes come from
 // src/cms/mocks/deviceCURL.sh and src/cms/mocks/placeCURL.sh.
 import { describe, expect, test } from "vitest";
+import { toStoreWritePayloadWithMode, type StoreFormValues } from "@/cms/utils/storePayload";
 import { buildGraphQLQuery } from "./gqlMapper";
 
 describe("buildGraphQLQuery - Place", () => {
@@ -508,5 +509,108 @@ describe("buildGraphQLQuery - Attachment delete", () => {
     });
 
     expect(result!.variables.input).toEqual({ attId: "ATT-1", filename: "damage.jpg", path: "case" });
+  });
+});
+
+// The Store write contract does not survive the trip to the BFF through the payload builder alone:
+// `@/cms/utils/storePayload` deliberately emits `""` for a cleared field and `null` for an absent
+// coordinate, and this mapper's default strip (v5.0) deletes both. So a cleared remark, address or
+// storeEmail - and a null latitude/longitude - silently vanished, and the PATCH that was supposed
+// to clear a field sent nothing at all. It is invisible in the payload unit test (which asserts the
+// body the builder produced, not what left the browser), and the browser click-through that would
+// have caught it in Network is waived (ruling R18: it needs a login no implementer has). Hence this
+// test: it is the only place the two halves - builder output and mapper input - meet.
+//
+// What must hold, per config.preserveInputFields on CREATE_STORE_MUTATION / UPDATE_STORE_MUTATION:
+//   "" survives (a clear), null survives (no coordinate), an unfilled attribute stays absent (it is
+//   not a clear), and a 24-hour store carries no times. And nothing else changes: an endpoint that
+//   does not declare the exemption still drops "" and null exactly as before.
+describe("buildGraphQLQuery - Store attribute write contract", () => {
+  const CLEARED: StoreFormValues = {
+    en: "HYPERMARKET_SEACON",
+    th: "ไฮเปอร์มาร์เก็ต_ซีคอนสแควร์",
+    discount: 5,
+    active: true,
+    countryId: "REG-HS",
+    provId: "BKK",
+    distId: "SEACON",
+    storeFormat: "Hypermarket",
+    // A field the admin emptied on purpose, and a store with no coordinate captured yet.
+    remark: "",
+    address: "",
+    latitude: null,
+    longitude: null,
+    // `storeEmail` is deliberately NOT set: unfilled is not the same statement as cleared.
+  };
+
+  const storeInput = (method: "PUT" | "POST", form: StoreFormValues, url: string) => {
+    const body = toStoreWritePayloadWithMode(form, "live");
+    const result = buildGraphQLQuery({ url, method, body });
+
+    expect(result).not.toBeNull();
+    expect(result!.query).toContain(method === "POST" ? "CreateStore" : "UpdateStore");
+
+    return result!.variables.input as Record<string, unknown>;
+  };
+
+  test("PATCH/PUT: a cleared attribute survives as \"\" and a null coordinate as null", () => {
+    const body = toStoreWritePayloadWithMode(CLEARED, "live");
+    // The builder's own output first, so a failure below cannot be blamed on it.
+    expect(body).toHaveProperty("remark", "");
+    expect(body).toHaveProperty("latitude", null);
+
+    const input = storeInput("PUT", CLEARED, "/store/ST-0001");
+
+    // A clear is a value: dropping it made "clear this field" a no-op that still reported success.
+    expect(input).toHaveProperty("remark", "");
+    expect(input).toHaveProperty("address", "");
+    // An absent coordinate is null, not 0 and not a missing key.
+    expect(input).toHaveProperty("latitude", null);
+    expect(input).toHaveProperty("longitude", null);
+  });
+
+  test("an attribute nobody filled in stays out of the input", () => {
+    const input = storeInput("PUT", CLEARED, "/store/ST-0001");
+
+    // Empty is preserved, absent is absent - otherwise every save would blank fields it never showed.
+    expect(input).not.toHaveProperty("storeEmail");
+    expect(input).not.toHaveProperty("openTime");
+    expect(input).not.toHaveProperty("closeTime");
+  });
+
+  test("a 24-hour store sends no opening or closing time", () => {
+    const input = storeInput(
+      "PUT",
+      { ...CLEARED, is24Hours: true, openTime: "09:00", closeTime: "21:00" },
+      "/store/ST-0001",
+    );
+
+    expect(input).toHaveProperty("is24Hours", true);
+    expect(input).not.toHaveProperty("openTime");
+    expect(input).not.toHaveProperty("closeTime");
+    // The same body still carries its clears, so the exemption did not swallow them.
+    expect(input).toHaveProperty("remark", "");
+  });
+
+  test("POST gets the same treatment as PUT (create can clear nothing, but sends the same keys)", () => {
+    const input = storeInput("POST", CLEARED, "/store");
+
+    expect(input).toHaveProperty("remark", "");
+    expect(input).toHaveProperty("latitude", null);
+    expect(input).not.toHaveProperty("storeEmail");
+  });
+
+  test("an endpoint without the exemption still strips \"\" and null", () => {
+    // The scope proof: this is the behaviour every other mapping keeps.
+    const result = buildGraphQLQuery({
+      url: "/places",
+      method: "POST",
+      body: { en: "North Fire Station", th: "สถานีดับเพลิงเหนือ", category: "fire_station", latitude: null, remark: "" },
+    });
+
+    expect(result).not.toBeNull();
+    expect(result!.variables.input).not.toHaveProperty("remark");
+    expect(result!.variables.input).not.toHaveProperty("latitude");
+    expect(result!.variables.input).toHaveProperty("category", "fire_station");
   });
 });

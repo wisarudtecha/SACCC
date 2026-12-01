@@ -580,8 +580,22 @@ Expected: PASS
 - [ ] **Step 5: เพิ่มลง `StoreView`**
 
 - `columns`: เพิ่ม `storeFormat`, `zone`, `district` (ใช้ `storeDistrictLabel`; ถ้า `missing` ให้แสดง `-` พร้อม tooltip "ไม่พบใน Area")
-- `filters`: เพิ่ม filter แบบ `select` สำหรับ `zone`, `storeFormat`, `district` โดย **ดึงจาก `View`'s `onQueryChange` ไม่ได้** (เพราะจะกลายเป็น query param) → เก็บเป็น `useState<StoreListFilterState>` แยก และกรอง `allStores` ด้วย `filterStores` **ก่อน** slice หน้า
-- คง `active` ไว้ที่ server filter เดิม (ทำงานอยู่แล้ว) และห้ามใส่ `zone`/`storeFormat`/`district` ลง `StoreQueryParams`
+- `filters`: เพิ่ม filter แบบ `select` สำหรับ `zone`, `storeFormat`, `district` **ผ่าน `filters` ของ `View` ตามปกติ** — `View` เขียนค่าลง `query` ผ่าน `onQueryChange` เสมอ แยกไม่ได้
+- **เพราะฉะนั้นต้องตัด key ที่ API ไม่รู้จักออกตอนยิง request** (ถ้าไม่ทำ จะได้ `BAD_USER_INPUT` ทั้ง query):
+  ```ts
+  // query ที่ View ใช้ กับ params ที่ยิง API ต้องเป็นคนละชุด
+  const API_SAFE_KEYS = ["start", "length", "search", "active", "orderBy", "direction"] as const;
+  const apiQuery = useMemo(
+    () => Object.fromEntries(
+      Object.entries(query).filter(([key]) => (API_SAFE_KEYS as readonly string[]).includes(key))
+    ) as unknown as StoreQueryParams,
+    [query]
+  );
+  useReadStoreQuery({ ...apiQuery, start: 0, length: ALL_RECORDS_LENGTH });
+  ```
+  (`API_SAFE_KEYS` = intersection ของ `StoreQueryParams` กับ GraphQL `ListDataInput` — ห้ามขยายโดยไม่ introspect ก่อน)
+- กรอง `allStores` ด้วย `filterStores(allStores, { zone: query.zone, storeFormat: query.storeFormat, districtValue: query.districtValue })` **ก่อน** slice หน้า
+- คง `active` ไว้ที่ server filter เดิม (ทำงานอยู่แล้ว) และห้ามใส่ `zone`/`storeFormat`/`districtValue` ลง type `StoreQueryParams`
 
 - [ ] **Step 6: ตรวจ + commit**
 

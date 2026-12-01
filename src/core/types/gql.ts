@@ -45,4 +45,14 @@ export type GqlMapConfig = {
   // division of labour `omitInputFields` already follows. Applied before the empty-value strip
   // and before omitInputFields, so a rename and an omit can be combined on one endpoint.
   inputFieldAliases?: Record<string, string>;
+  // Keys whose EMPTY value is meaningful and must survive the empty-value strip: `""` for a
+  // field the caller deliberately cleared, `null` for a value that is genuinely absent (an
+  // unset coordinate). Without this, a PATCH that clears a field sends nothing and the server
+  // keeps the old value - the request looks successful and the change is silently lost.
+  //
+  // Per endpoint on purpose: on every other mapping `""` still means "not supplied", which is
+  // what keeps a record spread carrying empty optional fields (see the AttachmentInput case
+  // in gqlMapper.test.ts) from writing blanks over stored values. `undefined`/absent is still
+  // dropped here - "no key" and "an empty value" are different statements.
+  preserveInputFields?: string[];
 };

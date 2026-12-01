@@ -1,4 +1,6 @@
 // src/cms/store/api/graphql/storeQueries.ts
+import { STORE_ATTRIBUTE_KEYS } from "@/cms/utils/storeAttributeContract";
+
 const GET_LIST_STORE_QUERY = {
   operationName: "GetListStore",
   root: "Store",
@@ -16,12 +18,19 @@ const GET_STORE_BY_ID_QUERY = {
   fields: `status msg data desc`,
 };
 
+// Store writes are the one place where "" and null are VALUES, not absences: the form's payload
+// builder documents `""` as a deliberate clear (an emptied remark/address/storeEmail) and `null`
+// as an absent coordinate (see @/cms/utils/storePayload). The mapper's default empty-value strip
+// would drop both, so a cleared field would send nothing and the store would keep its old value -
+// a save that reports success and changes nothing. Scoped to the two write mutations: list and
+// read mappings keep the strip, and so does every other entity.
 const CREATE_STORE_MUTATION = {
   operationName: "CreateStore",
   root: "Store",
   inputType: "StoreInput!",
   fields: `status msg data desc`,
   mutation: true,
+  preserveInputFields: [...STORE_ATTRIBUTE_KEYS],
 };
 
 const UPDATE_STORE_MUTATION = {
@@ -30,6 +39,8 @@ const UPDATE_STORE_MUTATION = {
   inputType: "StoreInput!",
   fields: `status msg data desc`,
   mutation: true,
+  // Same exemption as create, and the case it exists for: an edit is where a field is cleared.
+  preserveInputFields: [...STORE_ATTRIBUTE_KEYS],
 };
 
 const DELETE_STORE_MUTATION = {
