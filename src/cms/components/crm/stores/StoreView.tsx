@@ -1,11 +1,11 @@
 // src/cms/components/crm/stores/StoreView.tsx
 "use client"
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 import { ToastContainer } from "@/core/components/crud/ToastContainer";
 import { usePermissions } from "@/core/hooks/usePermissions";
-import { useToast } from "@/core/hooks/useToast";
+import { useToast, type UseToastResult } from "@/core/hooks/useToast";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import { useReadInventoryStockQuery } from "@/cms/store/api/inventoryStockApi";
 import { useReadProductStockQuery } from "@/cms/store/api/productStockApi";
@@ -15,18 +15,28 @@ import {
   useUpdateStoreMutation,
   useDeleteStoreMutation
 } from "@/cms/store/api/storeApi";
+import {
+  useCreateCountryMutation,
+  useCreateProvinceMutation,
+  useCreateDistrictMutation
+} from "@/cms/store/api/area";
+import { invalidateOrgBoundaryData } from "@/cms/components/case/createCase/map/boundaries/boundarySource";
 import { formatNumberWithComma } from "@/cms/utils/productHelper";
+import { isApiSuccess, resolveApiError, resolveApiMessage } from "@/cms/utils/apiResponse";
 import { useStoreDistrictOptions } from "@/cms/hooks/useStoreDistrictOptions";
 import { useStoreLookups } from "@/cms/hooks/useStoreLookups";
 import type { Column, ViewFilterConfig } from "@/cms/types/product";
 import type { Store, StoreQueryParams } from "@/cms/types/store";
-import { filterStores, type StoreListFilterState } from "@/cms/utils/storeListFilters";
-import { STORE_WRITE_MODE } from "@/cms/utils/storeAttributeContract";
 import type { StoreFormValues } from "@/cms/utils/storePayload";
 import { toStoreWritePayload } from "@/cms/utils/storePayload";
+import { storeDistrictValue } from "@/cms/utils/storeDistrictOptions";
+import { buildStoreCountryOptions, buildStoreProvinceOptions } from "@/cms/utils/storeAreaOptions";
+import { toStoreAreaCreateRequest, type StoreAreaDraft, type StoreAreaLevel } from "@/cms/utils/storeAreaCreate";
 import Badge from "@/core/components/ui/badge/Badge";
 import StoreFormModal from "@/cms/components/crm/stores/form/StoreFormModal";
+import StoreAreaCreateModal, { type StoreAreaCreateSeed } from "@/cms/components/crm/stores/form/StoreAreaCreateModal";
 import StoreStockModal, { StoreStockTab } from "@/cms/components/crm/stores/StoreStockModal";
+import StoreDetailExtension from "@/cms/components/crm/stores/StoreDetailExtension";
 import View from "@/cms/components/crm/View";
 
 // GetListStore's response type carries no record count (no totalRecords/totalFiltered), and
@@ -40,22 +50,13 @@ const ALL_RECORDS_LENGTH = 10000;
  *
  * `View`'s filter UI always writes its value into the query object (`onQueryChange`), and
  * that object is merged verbatim into the GraphQL `input`, so a key the schema does not know
- * fails the WHOLE list with `BAD_USER_INPUT`. `zone` and `storeFormat` are screen-local
- * filters with no `ListDataInput` field, which is why the screen keeps two objects: `query`
- * for View and `apiQuery` for the request.
+ * fails the WHOLE list with `BAD_USER_INPUT` - which is why the request is built from this
+ * allow-list rather than from the query object as-is.
  *
  * This list is the intersection of `StoreQueryParams` with `ListDataInput`. Do not extend it
  * without reading the schema - adding a key here sends it to the API.
  */
 const API_SAFE_KEYS = ["start", "length", "search", "active", "orderBy", "direction"] as const;
-
-/**
- * The screen's query: the API contract plus the filters that only exist in the browser.
- *
- * `zone`/`storeFormat` are deliberately NOT added to `StoreQueryParams` - that type is the
- * request contract, and these keys would fail every list query if they ever reached it.
- */
-type StoreViewQuery = StoreQueryParams & Pick<StoreListFilterState, "zone" | "storeFormat">;
 
 // ProductView and InventoryView already read the full stock set with exactly these arguments.
 // baseApi keys its cache on `${endpointName}-${JSON.stringify(queryArgs)}`, so matching them
@@ -71,9 +72,20 @@ interface StoreStockTotals {
 const EMPTY_TOTALS: StoreStockTotals = { productUnits: 0, partUnits: 0 };
 
 /**
+ * The detail modal's extension, as a module-level function so its identity never changes.
+ *
+ * The columns stay exactly as they were - the list must not grow (ruling: the new attributes are
+ * an extension of the form and the detail view, never of the table) - and everything the columns
+ * do not carry is rendered below them by `StoreDetailExtension`.
+ */
+const renderStoreDetailExtra = (store: Store) => <StoreDetailExtension store={store} />;
+
+/**
  * Everything the store form needs that is not a store row.
  */
 interface StoreFormContainerProps {
+  /** The screen owns the toast surface; the create dialog reports through it. */
+  addToast: UseToastResult["addToast"];
   cancelLabel: string;
   loading: boolean;
   store: Store | null;
@@ -91,10 +103,15 @@ interface StoreFormContainerProps {
  * when it closes - the same mount pattern the screen already uses for `StoreStockModal`. It also
  * means the modal unmounts on close, so its draft re-seeding cannot matter while it is off screen.
  *
+ * It also owns the inline Area create dialog, because that is a WRITE and `StoreFormModal` is
+ * deliberately query-free (decision D4). Keeping the mutation here is what lets the form stay a
+ * pure component that renders with no Provider at all.
+ *
  * `store` is passed straight through as the state value: the modal re-seeds its draft whenever that
  * prop's identity changes, so an object built here would re-seed on every render.
  */
 const StoreFormContainer = ({
+  addToast,
   cancelLabel,
   loading,
   store,
@@ -103,28 +120,183 @@ const StoreFormContainer = ({
   onCancel,
   onSubmit
 }: StoreFormContainerProps) => {
+  const { language, t } = useTranslation();
+  const permissions = usePermissions();
+
   const {
     options: districtOptions,
+    trees,
     isLoading: isLoadingDistricts,
     isError: isDistrictAreaError
   } = useStoreDistrictOptions();
   const lookups = useStoreLookups();
 
+  const [createCountry] = useCreateCountryMutation();
+  const [createProvince] = useCreateProvinceMutation();
+  const [createDistrict] = useCreateDistrictMutation();
+
+  /** `null` = the create dialog is closed. Its identity is what re-seeds the dialog. */
+  const [createSeed, setCreateSeed] = useState<StoreAreaCreateSeed | null>(null);
+  const [createLoading, setCreateLoading] = useState(false);
+  /** The server's own refusal, rendered inside the dialog. Never invented client-side. */
+  const [createError, setCreateError] = useState("");
+  /**
+   * A district the create dialog just added, waiting for the refetched option list to contain it.
+   * `StoreFormModal` applies it and reports back, so the pending value never outlives a selection.
+   */
+  const [pendingDistrict, setPendingDistrict] = useState<string | null>(null);
+
+  /** A counter, not a timestamp: two opens in the same millisecond must still re-seed the draft. */
+  const createRequestId = useRef(0);
+
+  // The same gate Area Management puts in front of the same three writes.
+  const canCreateArea = permissions.hasAnyPermission(["area.create", "area.update"]);
+
+  // Memoised against `trees` (a stable object owned by `useOrgAreaTrees`) so the dialog is never
+  // handed a fresh array by an unrelated re-render.
+  const countryOptions = useMemo(() => buildStoreCountryOptions(trees, language), [trees, language]);
+  const provinceOptions = useMemo(() => buildStoreProvinceOptions(trees, language), [trees, language]);
+
+  const openCreateDialog = useCallback(
+    (level: StoreAreaLevel, parents?: { countryId?: string; provId?: string }) => {
+      createRequestId.current += 1;
+      setCreateError("");
+      setCreateSeed({
+        level,
+        countryId: parents?.countryId ?? "",
+        provId: parents?.provId ?? "",
+        requestId: createRequestId.current
+      });
+    },
+    []
+  );
+
+  const handleCreateRequested = useCallback(() => openCreateDialog("district"), [openCreateDialog]);
+
+  const handleCreateCancel = useCallback(() => {
+    setCreateSeed(null);
+    setCreateError("");
+  }, []);
+
+  const handleDistrictApplied = useCallback(() => setPendingDistrict(null), []);
+
+  /**
+   * Creates the Area record the picker could not find.
+   *
+   * The permission is re-checked here rather than trusted from the render that hid the button:
+   * the affordance and the write are two different decisions, and only the second one is
+   * security-relevant (Area Management re-checks at exactly the same place).
+   *
+   * After a create the dialog either closes (a district - the store form selects it as soon as it
+   * exists) or reopens one level DOWN with the new record preselected, because the store still
+   * needs a district: creating a province and then having to find it by hand is the dead end this
+   * whole flow exists to remove.
+   */
+  const handleAreaCreate = useCallback(async (draft: StoreAreaDraft) => {
+    if (!permissions.hasAnyPermission(["area.create", "area.update"])) {
+      setCreateError(t("crud.common.permission_denied"));
+      return;
+    }
+
+    const request = toStoreAreaCreateRequest(draft);
+
+    setCreateLoading(true);
+    setCreateError("");
+
+    try {
+      const response = request.level === "country"
+        ? await createCountry(request.data).unwrap()
+        : request.level === "province"
+          ? await createProvince(request.data).unwrap()
+          : await createDistrict(request.data).unwrap();
+
+      // A business failure arrives as HTTP 200 with `status: "-1"`, which is truthy - the
+      // envelope's own verdict decides, never the presence of a payload.
+      if (!isApiSuccess(response)) {
+        throw new Error(resolveApiError(response, t("errors.unknownApi")));
+      }
+
+      addToast("success", resolveApiMessage(response, t(`crud.area.action.${request.level}.create.success`)));
+
+      // The case maps cache the org's boundary geometry for the session, so a record created here
+      // would exist while every map kept drawing the hierarchy from before it.
+      invalidateOrgBoundaryData();
+
+      setCreateSeed(null);
+
+      // An INACTIVE record is filtered out of every picker (`buildStoreDistrictOptions` and the
+      // country/province builders skip it), so walking down to it - or selecting it - would land
+      // the admin on an empty control with no explanation. The write still happened, so say so
+      // and stop: activating it is a decision made in Area Management, not a hidden default here.
+      if (!request.data.active) {
+        addToast("warning", t("crud.store.form.area_create.inactive_created"));
+        return;
+      }
+
+      if (request.level === "district") {
+        // Selected by `StoreFormModal` once the refetched list contains it - the option list is a
+        // query result, so the value cannot be selected at the instant it is created.
+        setPendingDistrict(
+          storeDistrictValue(request.data.countryId, request.data.provId, request.data.distId)
+        );
+        return;
+      }
+
+      if (request.level === "province") {
+        openCreateDialog("district", {
+          countryId: request.data.countryId,
+          provId: request.data.provId
+        });
+        return;
+      }
+
+      openCreateDialog("province", { countryId: request.data.countryId });
+    }
+    catch (error) {
+      setCreateError(resolveApiError(error, t(`crud.area.action.${request.level}.create.error`)));
+    }
+    finally {
+      setCreateLoading(false);
+    }
+  }, [permissions, addToast, createCountry, createProvince, createDistrict, openCreateDialog, t]);
+
   return (
-    <StoreFormModal
-      cancelLabel={cancelLabel}
-      districtOptions={districtOptions}
-      districtOptionsError={isDistrictAreaError}
-      districtOptionsLoading={isLoadingDistricts}
-      loading={loading}
-      lookups={lookups}
-      open
-      store={store}
-      submitLabel={submitLabel}
-      title={title}
-      onCancel={onCancel}
-      onSubmit={onSubmit}
-    />
+    <>
+      <StoreFormModal
+        canCreateDistrict={canCreateArea}
+        cancelLabel={cancelLabel}
+        areaTrees={trees}
+        districtOptions={districtOptions}
+        districtOptionsError={isDistrictAreaError}
+        districtOptionsLoading={isLoadingDistricts}
+        districtToApply={pendingDistrict}
+        loading={loading}
+        lookups={lookups}
+        open
+        store={store}
+        submitLabel={submitLabel}
+        title={title}
+        onCancel={onCancel}
+        onCreateDistrictRequested={canCreateArea ? handleCreateRequested : undefined}
+        onDistrictApplied={handleDistrictApplied}
+        onSubmit={onSubmit}
+      />
+
+      {/* A SIBLING of the form modal, never a child: `StoreFormModal` renders a real <form>, and a
+          nested form is invalid HTML whose submit would bubble into the store's own save. */}
+      {createSeed && (
+        <StoreAreaCreateModal
+          countryOptions={countryOptions}
+          errorMessage={createError}
+          loading={createLoading}
+          open
+          provinceOptions={provinceOptions}
+          seed={createSeed}
+          onCancel={handleCreateCancel}
+          onSubmit={handleAreaCreate}
+        />
+      )}
+    </>
   );
 };
 
@@ -133,10 +305,9 @@ const StoreView = () => {
   const { toasts, addToast, removeToast } = useToast();
   const permissions = usePermissions();
 
-  // Module constants - no request, which is why the list can offer these two filters for
-  // free. The district lookups are NOT read here: they reach the whole Area tree, and
-  // ruling R20 keeps them behind the form being open (`StoreFormContainer`).
-  const lookups = useStoreLookups();
+  // Nothing on the LIST reads the lookup lists any more: the store-format filter went with the
+  // column, and the form reads its own lists inside `StoreFormContainer` (which is also what keeps
+  // the Area tree - up to 20 000 rows - behind the form being open, ruling R20).
 
   // State management
   const [showForm, setShowForm] = useState(false);
@@ -144,14 +315,14 @@ const StoreView = () => {
   const [stockDetail, setStockDetail] = useState<{ store: Store; tab: StoreStockTab } | null>(null);
 
   // API hooks
-  const initialQuery: StoreViewQuery = {
+  const initialQuery: StoreQueryParams = {
     start: 0,
     length: 10,
     search: undefined,
     active: undefined
   };
 
-  const [query, setQuery] = useState<StoreViewQuery>(initialQuery);
+  const [query, setQuery] = useState<StoreQueryParams>(initialQuery);
 
   // Only the keys the API accepts, so a filter View wrote into `query` cannot reach the
   // GraphQL `input` and fail the list - see `API_SAFE_KEYS`.
@@ -162,8 +333,8 @@ const StoreView = () => {
     [query]
   );
 
-  // `active` stays a server filter: it is a real `ListDataInput` field and travels in
-  // `apiQuery`. Only the store format and the zone are filtered in the browser.
+  // `active` is a real `ListDataInput` field, so the server is the only filter this screen uses -
+  // exactly as it was before the store attributes landed. Nothing is filtered in the browser.
   const {
     data: storeData,
     isLoading: isLoadingStores,
@@ -186,17 +357,11 @@ const StoreView = () => {
   const productStock = useMemo(() => productStockData?.data || [], [productStockData]);
   const inventoryStock = useMemo(() => inventoryStockData?.data || [], [inventoryStockData]);
 
-  // Filter the whole set BEFORE paging it. Slicing first would leave page 2 showing rows the
-  // filter excludes, which is exactly the bug this order exists to avoid.
-  const filteredStores = useMemo(
-    () => filterStores(allStores, { zone: query.zone, storeFormat: query.storeFormat }),
-    [allStores, query.zone, query.storeFormat]
-  );
-
-  // The rows for the page View is currently showing
+  // The rows for the page View is currently showing. Paging stays in the browser because the
+  // list endpoint returns no record count.
   const stores = useMemo(
-    () => filteredStores.slice(query.start, query.start + query.length),
-    [filteredStores, query.start, query.length]
+    () => allStores.slice(query.start, query.start + query.length),
+    [allStores, query.start, query.length]
   );
 
   // Combined loading state
@@ -266,24 +431,6 @@ const StoreView = () => {
       )
     },
     {
-      key: "storeFormat",
-      label: t("crud.store.list.header.storeFormat"),
-      sortable: false,
-      width: "w-32",
-      align: "left",
-      colSpan: 1,
-      render: store => store.storeFormat || "-"
-    },
-    {
-      key: "zone",
-      label: t("crud.store.list.header.zone"),
-      sortable: false,
-      width: "w-32",
-      align: "left",
-      colSpan: 1,
-      render: store => store.zone || "-"
-    },
-    {
       key: "discount",
       label: t("crud.store.list.header.discount"),
       sortable: false,
@@ -326,18 +473,9 @@ const StoreView = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   ], [language, t, stockTotals, canViewStock]);
 
-  // `active` is the one filter the server applies (real `ListDataInput` field). The other two
-  // are matched in the browser by `filterStores`, from the same lookup lists the form uses, so
-  // the options here are exactly the values a store record can hold.
-  //
-  // But no record holds either of them yet: `storeFormat` and `zone` only start persisting when
-  // `STORE_WRITE_MODE` says "live", so today every option matches nothing - choosing one empties
-  // the table and reads as data loss. The form's equivalent inputs are disabled for exactly this
-  // reason (R12); these two are withheld behind the same constant, and the note below says why.
-  // `View` offers no disabled filter state, and hiding is what the ruling allows; the columns stay,
-  // because an always-"-" column reads as "not captured yet", which is true.
-  const attributesEnabled = STORE_WRITE_MODE === "live";
-
+  // Exactly the filter this screen has always had: `active`, which is a real `ListDataInput`
+  // field and therefore applied by the server. The store-format filter that came with the store
+  // attributes is gone with the column - the list looks the way it did before that feature.
   const filters: ViewFilterConfig[] = [
     {
       key: "active",
@@ -347,23 +485,7 @@ const StoreView = () => {
         { label: t("common.active"), value: true },
         { label: t("common.inactive"), value: false }
       ]
-    },
-    ...(attributesEnabled
-      ? [
-        {
-          key: "storeFormat",
-          label: t("crud.store.list.header.storeFormat"),
-          type: "select" as const,
-          options: lookups.storeFormats.map(option => ({ label: option.label, value: option.value }))
-        },
-        {
-          key: "zone",
-          label: t("crud.store.list.header.zone"),
-          type: "select" as const,
-          options: lookups.storeZones.map(option => ({ label: option.label, value: option.value }))
-        }
-      ]
-      : [])
+    }
   ];
 
   // Handle form submission (Create or Update)
@@ -439,39 +561,30 @@ const StoreView = () => {
 
   return (
     <>
-      {/* Why the two attribute filters are missing, from the same constant that withholds them -
-          an unexplained absence reads as a broken screen. */}
-      {!attributesEnabled && (
-        <p
-          role="note"
-          className="mb-4 rounded-lg border border-warning-300 bg-warning-50 px-4 py-3 text-sm text-warning-700 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-400"
-        >
-          {t("crud.store.list.filters_pending_backend")}
-        </p>
-      )}
-
       <View
         columns={columns}
         createLabel={t("crud.common.create").replace("_ENTITY_", t("crud.store.name"))}
         data={stores}
-        // Both counts describe the same set: the rows left after the browser-side filters,
-        // which is what View pages through. The raw count would let View draw a page the
-        // filter has emptied.
-        filtered={filteredStores.length}
+        detailExtra={renderStoreDetailExtra}
+        detailExtraTabLabel={t("crud.store.form.tab.additional")}
+        detailTabLabel={t("crud.store.form.tab.general")}
+        // No browser-side filtering on this screen, so both counts are the same set View pages
+        // through.
+        filtered={allStores.length}
         filters={filters}
         initialQuery={initialQuery as unknown as Record<string, unknown>}
         loading={loading}
         permissionModule="product"
         query={query as unknown as Record<string, unknown>}
         title={t("crud.store.name")}
-        total={filteredStores.length}
+        total={allStores.length}
         onAdd={() => {
           setEditingStore(null);
           setShowForm(true);
         }}
         onDelete={handleDelete}
         onEdit={handleEdit}
-        onQueryChange={newQuery => setQuery(newQuery as unknown as StoreViewQuery)}
+        onQueryChange={newQuery => setQuery(newQuery as unknown as StoreQueryParams)}
         onView={() => {
           // Viewing is handled by the DetailModal inside View
         }}
@@ -481,6 +594,7 @@ const StoreView = () => {
           running on every visit to the list - see `StoreFormContainer`. */}
       {showForm && (
         <StoreFormContainer
+          addToast={addToast}
           cancelLabel={t("crud.common.form.action.cancel")}
           loading={loading}
           store={editingStore}

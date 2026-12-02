@@ -27,21 +27,27 @@ export interface StoreAttributeFields {
   countryId?: string;
   provId?: string;
   distId?: string;
-  zone?: string;
   storeFormat?: StoreFormat;
   storeCode?: string;
   rmsCode?: string;
   address?: string;
+  /** Loop Email, TO half: the store's own mailbox. One address, not a list. */
   storeEmail?: string;
+  /**
+   * Loop Email, CC half. Every CC field follows the customer's own format: a `;`-separated
+   * list of addresses ("a@x.co.th; b@x.co.th"), kept as ONE string on purpose - see
+   * `@/cms/utils/storeEmailList`. Storing it as `string[]` would need array support in the
+   * write-payload whitelist and in the district/payload round trip for no gain, because the
+   * transport format is what the business reads and writes anyway.
+   */
+  agmEmails?: string;
+  gpmEmails?: string;
+  sfcEmails?: string;
+  operationHoEmails?: string;
   storeTel?: string;
   tel2?: string;
   storeManagerName?: string;
   storeManagerTel?: string;
-  agmZone?: string;
-  agmCode?: string;
-  rdCode?: string;
-  gpmCode?: string;
-  sfcCode?: string;
   goLiveDate?: string;
   openTime?: string;
   closeTime?: string;

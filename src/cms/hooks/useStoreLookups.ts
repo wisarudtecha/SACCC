@@ -18,14 +18,12 @@ import {
   RD_PERSONS,
   SFC_PERSONS,
   STORE_FORMATS,
-  STORE_ZONES,
   type LookupOption,
   type PersonLookupOption,
 } from "@/cms/mocks/storeLookups";
 
 export interface StoreLookups {
   storeFormats: LookupOption[];
-  storeZones: LookupOption[];
   agmZones: LookupOption[];
   rdPersons: PersonLookupOption[];
   agmPersons: PersonLookupOption[];
@@ -36,7 +34,6 @@ export interface StoreLookups {
 
 const STATIC_STORE_LOOKUPS: StoreLookups = {
   storeFormats: STORE_FORMATS,
-  storeZones: STORE_ZONES,
   agmZones: AGM_ZONES,
   rdPersons: RD_PERSONS,
   agmPersons: AGM_PERSONS,

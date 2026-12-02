@@ -4,11 +4,18 @@
  * the one list of the keys they travel as.
  *
  * Why a switch instead of just sending them: the BFF's `StoreInput` accepts only
- * `{active, discount, en, id, th}` (live GraphQL introspection, 2026-12-01), and every
+ * `{active, discount, en, id, th}` (live GraphQL introspection, 2026-12-01, re-checked
+ * 2026-12-02), and every
  * environment runs `VITE_USE_GRAPHQL="true"` - there is no REST fallback - so ONE
  * unknown key fails the whole save with `BAD_USER_INPUT`. The team's decision (D3) is
  * to ship the UI first and let the backend follow, so the form may collect the
  * attributes today while `toStoreWritePayload` keeps them off the wire.
+ *
+ * Decision 2026-12-02 (the three Area levels): `countryId`/`provId` stay in this list
+ * beside `distId`. The form presents the store list with the two parents as its filter,
+ * but a district code is NOT unique across provinces in this tenant, so the write body
+ * carries all three - without them two stores with the same district code would be
+ * indistinguishable to the backend.
  *
  * Flip `STORE_WRITE_MODE` to "live" only once `StoreInput` accepts these keys; nothing
  * else has to change, because the builder derives the outgoing key set from
@@ -26,21 +33,19 @@ const STORE_ATTRIBUTE_KEY_LIST = [
   "countryId",
   "provId",
   "distId",
-  "zone",
   "storeFormat",
   "storeCode",
   "rmsCode",
   "address",
   "storeEmail",
+  "agmEmails",
+  "gpmEmails",
+  "sfcEmails",
+  "operationHoEmails",
   "storeTel",
   "tel2",
   "storeManagerName",
   "storeManagerTel",
-  "agmZone",
-  "agmCode",
-  "rdCode",
-  "gpmCode",
-  "sfcCode",
   "goLiveDate",
   "openTime",
   "closeTime",

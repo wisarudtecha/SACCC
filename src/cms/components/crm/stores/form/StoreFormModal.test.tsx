@@ -7,14 +7,18 @@
 // The file covers BOTH branches of `STORE_WRITE_MODE`, because the two behave differently in ways
 // that are invisible when wrong (ruling R12):
 //
-//   pending-backend  every attribute input is disabled and the notice is shown, but the four keys
-//                    the backend accepts today stay savable - with `en` as the only field required
-//                    unconditionally, so today's create flow keeps working;
-//   live             nothing is disabled, and `storeFormat` + `distId` become required on top of
-//                    `en`, because from then on they actually persist - but ONLY on create
-//                    (ruling R22): no record saved before this feature carries either value, so
-//                    requiring them on edit would make all 2,492 existing stores unsavable on the
-//                    day the flag flips.
+//   pending-backend  every attribute input is EDITABLE (decision D2: collect now, persist when the
+//                    backend catches up) and the notice says what does not persist yet - while the
+//                    four keys the backend accepts today stay the only thing submitted, with `en`
+//                    as the only field required unconditionally, so today's create flow keeps
+//                    working;
+//   live             `storeFormat` + `distId` become required on top of `en`, because from then on
+//                    they actually persist - but ONLY on create (ruling R22): no record saved
+//                    before this feature carries either value, so requiring them on edit would make
+//                    all 2,492 existing stores unsavable on the day the flag flips.
+//
+// Independent of the mode, two fields are not freely editable: the Store Code is locked while
+// EDITING (filled in once, then fixed) and the Go-live date is read-only in both modes.
 //
 // Independent of the mode (ruling R15), `th` is required exactly when nothing supplies it: no
 // district selected, or a district whose own Thai name is empty. A district that does carry one
@@ -45,13 +49,12 @@ import {
   AGM_PERSONS,
   AGM_ZONES,
   GPM_PERSONS,
-  PERSON_NOT_IN_SCOPE,
   RD_PERSONS,
   SFC_PERSONS,
-  STORE_FORMATS,
-  STORE_ZONES
+  STORE_FORMATS
 } from "@/cms/mocks/storeLookups";
 import type { StoreLookups } from "@/cms/hooks/useStoreLookups";
+import type { AreaCountryTree } from "@/cms/types/area";
 import type { Store } from "@/cms/types/store";
 import { STORE_WRITE_MODE, type StoreWriteMode } from "@/cms/utils/storeAttributeContract";
 import type { StoreDistrictOption } from "@/cms/utils/storeDistrictOptions";
@@ -82,7 +85,6 @@ vi.mock("@/core/hooks/useTranslation", () => ({
 
 const LOOKUPS: StoreLookups = {
   storeFormats: STORE_FORMATS,
-  storeZones: STORE_ZONES,
   agmZones: AGM_ZONES,
   rdPersons: RD_PERSONS,
   agmPersons: AGM_PERSONS,
@@ -92,11 +94,10 @@ const LOOKUPS: StoreLookups = {
 };
 
 // Area stores the store's own name at the district level, so this is the value en/th must
-// end up equal to - the composite labelEn/labelTh is only what the dropdown displays.
+// end up equal to - and it is also what the dropdown shows now that each level has its own
+// control (no more `district-province-country` string).
 const SEACON: StoreDistrictOption = {
   value: "REG-HS|BKK|SEACON",
-  labelEn: "HYPERMARKET_SEACON-BANGKOK-Hyper SOUTH",
-  labelTh: "ไฮเปอร์มาร์เก็ต_ซีคอนสแควร์-กรุงเทพ-ใต้",
   countryId: "REG-HS",
   provId: "BKK",
   distId: "SEACON",
@@ -107,8 +108,6 @@ const SEACON: StoreDistrictOption = {
 // The real state of this tenant's data: the Thai name was destroyed at the source.
 const LADPRAO_WITHOUT_THAI: StoreDistrictOption = {
   value: "REG-HS|BKK|LADPRAO",
-  labelEn: "HYPERMARKET_LADPRAO-BANGKOK-Hyper SOUTH",
-  labelTh: "-กรุงเทพ-ใต้",
   countryId: "REG-HS",
   provId: "BKK",
   distId: "LADPRAO",
@@ -117,6 +116,25 @@ const LADPRAO_WITHOUT_THAI: StoreDistrictOption = {
 };
 
 const DISTRICTS: StoreDistrictOption[] = [SEACON, LADPRAO_WITHOUT_THAI];
+
+// The Area hierarchy the two parent pickers are built from. Deliberately WIDER than DISTRICTS:
+// the parents must offer a country whose store list is empty, which is the only way to reach the
+// "nothing matches this filter" state at all.
+const AREA_TREES: AreaCountryTree[] = [
+  {
+    id: 1, countryId: "REG-HS", en: "Hyper SOUTH", th: "ไฮเปอร์มาร์เก็ต ใต้", active: true,
+    provinces: [
+      { id: 2, provId: "BKK", en: "BANGKOK", th: "กรุงเทพมหานคร", active: true, districts: [] },
+      { id: 3, provId: "NBI", en: "NONTHABURI", th: "นนทบุรี", active: true, districts: [] }
+    ]
+  },
+  {
+    id: 4, countryId: "REG-NORTH", en: "Hyper NORTH", th: "ไฮเปอร์มาร์เก็ต เหนือ", active: true,
+    provinces: [
+      { id: 5, provId: "CNX", en: "CHIANG MAI", th: "เชียงใหม่", active: true, districts: [] }
+    ]
+  }
+];
 
 const BASE_STORE: Store = {
   id: 1,
@@ -156,6 +174,7 @@ async function mount(
     submitLabel: "SAVE",
     cancelLabel: "CANCEL",
     districtOptions: DISTRICTS,
+    areaTrees: AREA_TREES,
     lookups: LOOKUPS,
     onSubmit: values => {
       submitted.push(values);
@@ -265,12 +284,38 @@ async function typeInto(key: string, value: string): Promise<void> {
   });
 }
 
+/** Type into a textarea the same way, through its own value setter. */
+async function typeIntoTextarea(key: string, value: string): Promise<void> {
+  const control = textareaControl(key);
+  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+
+  await act(async () => {
+    setValue?.call(control, value);
+    control.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
 /** Toggle a controlled checkbox the way a click does. */
 async function toggleCheckbox(key: string): Promise<void> {
   await act(async () => {
     inputControl(key).click();
   });
 }
+
+/** Choose an option of a native select the way a real change does. */
+async function changeSelect(key: string, value: string): Promise<void> {
+  const select = selectControl(key);
+  const setValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+
+  await act(async () => {
+    setValue?.call(select, value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+}
+
+/** The visible text of a select's current choice. */
+const selectedText = (key: string): string =>
+  (selectControl(key).selectedOptions[0]?.textContent ?? "").trim();
 
 const missingMessages = (): number => container.querySelectorAll('[role="alert"]').length;
 
@@ -322,29 +367,35 @@ describe("StoreFormModal while STORE_WRITE_MODE is pending-backend", () => {
     expect(text).toContain("REG-OLD|OLD-PROV|OLD-DIST");
   });
 
-  it("disables every attribute and still saves the four legacy keys", async () => {
+  it("leaves every attribute editable and still saves only the four legacy keys", async () => {
+    // Decision D2: the new inputs are usable NOW and the backend catches up later, so nothing here
+    // is disabled - the notice states what does not persist, instead of a greyed-out form stating
+    // it by accident.
     expect(STORE_WRITE_MODE).toBe("pending-backend");
 
     await mount({ store: store() });
 
-    expect(container.textContent).toContain("crud.store.form.pending_backend_notice");
+    // No banner about the backend: the team removed it from the screen.
+    expect(container.querySelector('[role="status"]')).toBeNull();
 
-    // Every attribute, the two formerly required ones included: an edit that cannot be saved must
-    // not be invited, or the admin fills it in and watches it come back empty on reopen.
+    expect(textareaControl("address").disabled).toBe(false);
+    expect(selectControl("storeFormat").disabled).toBe(false);
+    expect(inputControl("is24Hours").disabled).toBe(false);
+    // The ONE attribute that is still locked while editing is the Store Code (see the access
+    // rules below); everything else is failable.
     expect(inputControl("storeCode").disabled).toBe(true);
-    expect(textareaControl("address").disabled).toBe(true);
-    expect(selectControl("storeFormat").disabled).toBe(true);
-    expect(inputControl("is24Hours").disabled).toBe(true);
+
+    // The district picker opens and its options are selectable.
     await openCustomSelect("district");
-    expect(optionWithText("district", SEACON.labelEn)).toBeNull();
+    expect(optionWithText("district", SEACON.districtEn)).not.toBeNull();
 
     // The four keys the backend accepts today stay usable.
     expect(inputControl("en").disabled).toBe(false);
     expect(inputControl("th").disabled).toBe(false);
     expect(inputControl("discount").disabled).toBe(false);
 
-    // Minor M9: the two attributes carry no asterisk either, because in this mode they are neither
-    // required nor editable - the marker would advertise a requirement the save does not apply.
+    // `storeFormat` and `district` carry no asterisk in this mode: they are editable, but the save
+    // does not require them until they persist, and the marker must not promise otherwise.
     expect(asterisked("en")).toBe(true);
     expect(asterisked("storeFormat")).toBe(false);
     expect(asterisked("district")).toBe(false);
@@ -415,26 +466,27 @@ describe("StoreFormModal while STORE_WRITE_MODE is pending-backend", () => {
 });
 
 describe("StoreFormModal once STORE_WRITE_MODE is live", () => {
-  it("enables every attribute and shows no notice", async () => {
+  it("enables every editable attribute and shows no banner in either mode", async () => {
     await mount({ store: store() }, "live");
 
     // The guard goes after the mount: `mount` is what puts the mocked mode into "live".
     expect(STORE_WRITE_MODE).toBe("live");
-    expect(container.textContent).not.toContain("crud.store.form.pending_backend_notice");
-    expect(inputControl("storeCode").disabled).toBe(false);
+    expect(container.querySelector('[role="status"]')).toBeNull();
     expect(textareaControl("address").disabled).toBe(false);
     expect(selectControl("storeFormat").disabled).toBe(false);
+    // Editing an existing record: the Store Code is fixed once assigned, in every mode.
+    expect(inputControl("storeCode").disabled).toBe(true);
 
     // The district picker works, which is what makes en/th derivable at all.
     await openCustomSelect("district");
-    expect(optionWithText("district", SEACON.labelEn)).not.toBeNull();
+    expect(optionWithText("district", SEACON.districtEn)).not.toBeNull();
   });
 
   it("fills en/th from the chosen district and locks them", async () => {
     await mount({ store: store() }, "live");
 
     await openCustomSelect("district");
-    await pickDistrict(SEACON.labelEn);
+    await pickDistrict(SEACON.districtEn);
 
     // The district's own name, not the composite "…-BANGKOK-Hyper SOUTH" label.
     expect(inputControl("en").value).toBe(SEACON.districtEn);
@@ -447,7 +499,7 @@ describe("StoreFormModal once STORE_WRITE_MODE is live", () => {
     await mount({ store: store({ th: "" }) }, "live");
 
     await openCustomSelect("district");
-    await pickDistrict(LADPRAO_WITHOUT_THAI.labelEn);
+    await pickDistrict(LADPRAO_WITHOUT_THAI.districtEn);
 
     const thaiName = inputControl("th");
 
@@ -568,7 +620,7 @@ describe("StoreFormModal once STORE_WRITE_MODE is live", () => {
     expect(missingMessages()).toBe(4);
 
     await openCustomSelect("district");
-    await pickDistrict(SEACON.labelEn);
+    await pickDistrict(SEACON.districtEn);
 
     // Both were resolved by the choice, so both messages are gone - not left red until reopen.
     expect(container.querySelector("#store-form-en-error")).toBeNull();
@@ -635,7 +687,7 @@ describe("StoreFormModal once STORE_WRITE_MODE is live", () => {
     await mount({ store: store({ th: "", storeFormat: "Hypermarket" }) }, "live");
 
     await openCustomSelect("district");
-    await pickDistrict(LADPRAO_WITHOUT_THAI.labelEn);
+    await pickDistrict(LADPRAO_WITHOUT_THAI.districtEn);
 
     // Area has nothing to hand over, so the field must stay editable rather than lock at "".
     expect(inputControl("th").readOnly).toBe(false);
@@ -667,7 +719,7 @@ describe("StoreFormModal while the district list is not available", () => {
     // The picker says what is actually happening instead, and offers nothing to pick yet.
     expect(text).toContain("crud.store.form.district_loading");
     await openCustomSelect("district");
-    expect(optionWithText("district", SEACON.labelEn)).toBeNull();
+    expect(optionWithText("district", SEACON.districtEn)).toBeNull();
     // Nor did the empty list let a district name self-fill under the admin's cursor.
     expect(inputControl("en").value).toBe("OLD NAME (EN)");
   });
@@ -778,23 +830,491 @@ describe("StoreFormModal's form element", () => {
   });
 });
 
-// The out-of-scope SFC sentinel is deliberately absent from SFC_PERSONS (it is a status, not a
-// person), so the form has to offer it itself. Asserted on the option list rather than through the
-// dropdown because in pending mode the SFC field is disabled, and at 206 entries the sentinel would
-// sit past the first page of the dropdown anyway.
-describe("Store form lookup options", () => {
-  it("appends the out-of-scope SFC state as an option of its own", () => {
-    expect(SFC_PERSONS.some(person => person.value === PERSON_NOT_IN_SCOPE)).toBe(false);
+// Decision D2 replaced the old blanket lock with per-field rules, so the three exceptions are
+// pinned here rather than inferred from a global flag:
+//   Store Code  editable while creating, locked while editing (filled in once, then fixed);
+//   Go-live     read-only in both modes;
+//   everything else  editable.
+describe("StoreFormModal access rules", () => {
+  it("lets a NEW store fill in its Store Code and keeps it after typing", async () => {
+    await mount({ store: null }, "live");
 
-    const options = buildStoreFormLookupOptions(LOOKUPS, "SFC not in scope");
+    expect(inputControl("storeCode").disabled).toBe(false);
 
-    expect(options.sfcPersons).toHaveLength(SFC_PERSONS.length + 1);
-    expect(options.sfcPersons[options.sfcPersons.length - 1]).toMatchObject({
-      value: PERSON_NOT_IN_SCOPE,
-      label: "SFC not in scope"
+    await typeInto("storeCode", "5001");
+
+    expect(inputControl("storeCode").value).toBe("5001");
+  });
+
+  it("locks the Store Code while editing, in every mode", async () => {
+    await mount({ store: store({ storeCode: "5001" }) }, "live");
+    expect(inputControl("storeCode").disabled).toBe(true);
+    expect(inputControl("storeCode").value).toBe("5001");
+
+    await act(async () => {
+      root.unmount();
     });
-    // Every real assignment is still selectable and no other list gained an entry.
-    expect(options.sfcPersons.slice(0, -1)).toEqual(SFC_PERSONS);
-    expect(options.gpmPersons).toHaveLength(GPM_PERSONS.length);
+    container.remove();
+
+    await mount({ store: store({ storeCode: "5001" }) }, "pending-backend");
+    expect(inputControl("storeCode").disabled).toBe(true);
+  });
+
+  it("renders the Go-live date read-only in both modes", async () => {
+    // The customer's rule: the go-live date is imported, never edited. Rendered as TEXT on
+    // purpose - a date input ignores `readOnly`, so it would stay changeable while looking fixed.
+    await mount({ store: store({ goLiveDate: "1994-10-28" }) }, "live");
+
+    const goLive = inputControl("goLiveDate");
+
+    expect(goLive.readOnly).toBe(true);
+    expect(goLive.disabled).toBe(false);
+    expect(goLive.type).toBe("text");
+    expect(goLive.value).toBe("1994-10-28");
+    expect(fieldBox("goLiveDate").textContent).toContain("crud.store.form.readonly_hint");
+
+    await act(async () => {
+      root.unmount();
+    });
+    container.remove();
+
+    await mount({ store: store({ goLiveDate: "1994-10-28" }) }, "pending-backend");
+
+    expect(inputControl("goLiveDate").readOnly).toBe(true);
+  });
+});
+
+// Decision D2 also settled WHERE the new fields live: a Loop Email section, straight after
+// Identity and before Location. The CC halves are `;`-separated lists in the customer's own
+// format - a textarea each, never a dropdown (there is no list of addresses to choose from).
+describe("StoreFormModal Loop Email", () => {
+  const sectionOrder = (): string[] => Array.from(container.querySelectorAll("h3"))
+    .map(heading => (heading.textContent ?? "").trim());
+
+  it("renders the Loop Email section after the legacy block and before Location", async () => {
+    await mount({ store: store() });
+
+    expect(sectionOrder()).toEqual([
+      "crud.store.form.section.identity",
+      "crud.store.form.section.storeCodes",
+      "crud.store.form.section.loopEmail",
+      "crud.store.form.section.location",
+      "crud.store.form.section.operation",
+      "crud.store.form.section.contact"
+    ]);
+  });
+
+  // The first section is the form as it was before this feature existed: Thai name, English name,
+  // discount, status, in that order and next to each other. Anything added later lives in its own
+  // section below, so the legacy block keeps reading exactly as it always did.
+  it("keeps the legacy fields together in their original order", async () => {
+    await mount({ store: store() });
+
+    const legacySection = required(
+      container.querySelector<HTMLElement>('section[aria-labelledby="store-form-section-identity"]'),
+      "identity section"
+    );
+
+    // Every field box in that section, in render order: the four legacy fields, in the order the
+    // old `crm/Form` config declared them (Thai first, then English, then the discount, then the
+    // status) - and nothing the feature added.
+    const keys = Array.from(legacySection.querySelectorAll('[id^="store-form-"][id$="-field"]'))
+      .map(box => box.id.replace("store-form-", "").replace("-field", ""));
+
+    expect(keys).toEqual(["th", "en", "discount", "active"]);
+  });
+
+  it("holds the TO address and the four CC lists", async () => {
+    await mount({ store: store() });
+
+    // TO is a single mailbox input.
+    expect(inputControl("storeEmail").type).toBe("email");
+
+    for (const key of ["agmEmails", "gpmEmails", "sfcEmails", "operationHoEmails"]) {
+      expect(textareaControl(key).tagName).toBe("TEXTAREA");
+      expect(textareaControl(key).placeholder).toBe("crud.store.form.email_list.placeholder");
+    }
+  });
+
+  it("seeds the CC lists from the record as typed", async () => {
+    await mount({
+      store: store({
+        agmEmails: "agm11@lotuss.com; agm12@lotuss.com",
+        sfcEmails: "sfc.bkk2@lotuss.com"
+      })
+    });
+
+    expect(textareaControl("agmEmails").value).toBe("agm11@lotuss.com; agm12@lotuss.com");
+    expect(textareaControl("sfcEmails").value).toBe("sfc.bkk2@lotuss.com");
+    expect(textareaControl("gpmEmails").value).toBe("");
+  });
+
+  it("normalises a typed list on submit: trimmed, de-duplicated, joined with '; '", async () => {
+    await mount({ store: store({ en: "SEACON (EN)", th: "ชื่อเดิม" }) });
+
+    await typeIntoTextarea("agmEmails", "  agm11@lotuss.com ;agm11@LOTUSS.com;  agm12@lotuss.com ; ");
+
+    await clickButton("SAVE");
+
+    expect(submitted).toHaveLength(1);
+    // One address repeated in another case is one recipient, kept in the spelling typed first.
+    expect(submitted[0].agmEmails).toBe("agm11@lotuss.com; agm12@lotuss.com");
+  });
+
+  it("refuses a CC list with an entry that is not an address", async () => {
+    await mount({ store: store({ en: "SEACON (EN)", th: "ชื่อเดิม" }) });
+
+    await typeIntoTextarea("sfcEmails", "sfc.bkk2@lotuss.com; not an address");
+
+    await clickButton("SAVE");
+
+    expect(submitted).toHaveLength(0);
+    expect(container.querySelector("#store-form-sfcEmails-error-invalid")).not.toBeNull();
+    expect(container.textContent).toContain("crud.store.form.email_invalid");
+  });
+
+  it("refuses a TO field that is not one address", async () => {
+    await mount({ store: store({ en: "SEACON (EN)", th: "ชื่อเดิม" }) });
+
+    // Two valid LIST entries, but the TO field is a single mailbox.
+    await typeInto("storeEmail", "store001@lotuss.com; store002@lotuss.com");
+
+    await clickButton("SAVE");
+
+    expect(submitted).toHaveLength(0);
+    expect(container.querySelector("#store-form-storeEmail-error-invalid")).not.toBeNull();
+  });
+
+  it("lets an empty CC list through - all five are optional", async () => {
+    await mount({ store: store({ en: "SEACON (EN)", th: "ชื่อเดิม" }) });
+
+    await typeIntoTextarea("agmEmails", "   ");
+
+    await clickButton("SAVE");
+
+    expect(submitted).toHaveLength(1);
+    expect(submitted[0].agmEmails).toBe("");
+  });
+});
+
+// The zone was removed from the store entirely, so the form must not offer it any more - and the
+// district picker is now labelled as a store list (the customer's wording for the same field).
+describe("StoreFormModal field set", () => {
+  it("renders no Zone field at all", async () => {
+    await mount({ store: store() });
+
+    expect(container.querySelector("#store-form-zone")).toBeNull();
+    expect(container.querySelector("#store-form-zone-field")).toBeNull();
+    expect(container.textContent).not.toContain("crud.store.form.zone.label");
+  });
+
+  it("labels the district field as the store list and keeps it searchable", async () => {
+    await mount({ store: store() });
+
+    expect(fieldBox("district").textContent).toContain("crud.store.form.district.label");
+
+    // The search box inside the custom select is what makes thousands of options usable.
+    await openCustomSelect("district");
+
+    expect(fieldBox("district").querySelector("input")).not.toBeNull();
+  });
+});
+
+// The form is split in two tabs: the legacy screen on the first, everything the store-attributes
+// feature added on the second. The split is what the team asked for - one scrolling column of six
+// sections buried the four fields the operator actually came for.
+describe("StoreFormModal tabs", () => {
+  const tabButton = (id: "general" | "additional"): HTMLButtonElement => required(
+    container.querySelector<HTMLButtonElement>(`#store-form-tab-${id}`),
+    `tab button ${id}`
+  );
+  const panel = (id: "general" | "additional"): HTMLElement => required(
+    container.querySelector<HTMLElement>(`#store-form-tab-${id}-panel`),
+    `tab panel ${id}`
+  );
+  const sectionIds = (element: HTMLElement): string[] => Array.from(element.querySelectorAll("section"))
+    .map(section => (section.getAttribute("aria-labelledby") ?? "").replace("store-form-section-", ""));
+
+  const switchTab = async (id: "general" | "additional"): Promise<void> => {
+    await act(async () => {
+      tabButton(id).click();
+    });
+  };
+
+  it("opens on the legacy tab and keeps the new sections on the second one", async () => {
+    await mount({ store: store() });
+
+    expect(tabButton("general").getAttribute("aria-selected")).toBe("true");
+    expect(tabButton("additional").getAttribute("aria-selected")).toBe("false");
+
+    expect(panel("general").hidden).toBe(false);
+    expect(panel("additional").hidden).toBe(true);
+
+    // The legacy tab holds exactly the form as it was; every added section is on the other one.
+    expect(sectionIds(panel("general"))).toEqual(["identity"]);
+    expect(sectionIds(panel("additional")))
+      .toEqual(["storeCodes", "loopEmail", "location", "operation", "contact"]);
+  });
+
+  it("switches tabs without losing what was typed", async () => {
+    await mount({ store: store({ en: "" }) });
+
+    await typeInto("en", "TYPED NAME");
+    await switchTab("additional");
+
+    expect(panel("additional").hidden).toBe(false);
+    expect(panel("general").hidden).toBe(true);
+
+    await switchTab("general");
+
+    // Nothing unmounts on a tab switch, so the draft is exactly where the admin left it.
+    expect(inputControl("en").value).toBe("TYPED NAME");
+    expect(tabButton("general").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("draws a separator between sections, but not above the first", async () => {
+    await mount({ store: store() });
+
+    const sections = Array.from(panel("additional").querySelectorAll("section"));
+
+    expect(sections.length).toBeGreaterThan(1);
+    expect(sections[0].className).not.toContain("border-t");
+
+    for (const section of sections.slice(1)) {
+      expect(section.className).toContain("border-t");
+    }
+  });
+
+  it("moves to the tab that holds the error a save could not show", async () => {
+    // Live mode + create: the store format and the district become required, and both live on the
+    // second tab. A save that leaves the admin on tab 1 would look like a button doing nothing.
+    await mount({ store: null, districtOptions: DISTRICTS }, "live");
+
+    expect(tabButton("general").getAttribute("aria-selected")).toBe("true");
+
+    await typeInto("en", "NEW STORE");
+    await typeInto("th", "ร้านใหม่");
+
+    await clickButton("SAVE");
+
+    expect(submitted).toHaveLength(0);
+    expect(tabButton("additional").getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelector("#store-form-storeFormat-error")).not.toBeNull();
+  });
+});
+
+// The lookup builder is what the form reads its option lists from. It no longer appends the
+// out-of-scope SFC sentinel, because the SFC person picker is gone from the screen.
+describe("Store form lookup options", () => {
+  it("exposes only the store formats list", () => {
+    const options = buildStoreFormLookupOptions(LOOKUPS);
+
+    expect(Object.keys(options)).toEqual(["storeFormats"]);
+    expect(options.storeFormats).toBe(STORE_FORMATS);
+  });
+});
+
+// The form can CREATE the Area record its picker cannot find, without leaving the store it is
+// entering. The dialog and the mutation live in `StoreAreaCreateModal` / `StoreFormContainer`
+// (this modal stays query-free - decision D4); what the form itself owns is the affordance and the
+// selection that has to follow a create.
+describe("StoreFormModal Area create affordance", () => {
+  const ACTION_LABEL = "crud.store.form.area_create.action";
+
+  let current: StoreFormModalProps;
+
+  const start = async (overrides: Partial<StoreFormModalProps> = {}): Promise<void> => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+    current = {
+      open: true,
+      store: null,
+      loading: false,
+      title: "TITLE",
+      submitLabel: "SAVE",
+      cancelLabel: "CANCEL",
+      districtOptions: DISTRICTS,
+      areaTrees: AREA_TREES,
+      lookups: LOOKUPS,
+      onSubmit: values => {
+        submitted.push(values);
+      },
+      onCancel: () => {},
+      ...overrides
+    };
+
+    await act(async () => {
+      root.render(<StoreFormModal {...current} />);
+    });
+  };
+
+  const update = async (overrides: Partial<StoreFormModalProps>): Promise<void> => {
+    current = { ...current, ...overrides };
+
+    await act(async () => {
+      root.render(<StoreFormModal {...current} />);
+    });
+  };
+
+  it("offers no create action to a viewer who may not create Area records", async () => {
+    await start({ canCreateDistrict: false, onCreateDistrictRequested: () => {} });
+
+    expect(container.textContent).not.toContain(ACTION_LABEL);
+  });
+
+  it("offers the create action to a viewer who may", async () => {
+    const requested = vi.fn();
+
+    await start({ canCreateDistrict: true, onCreateDistrictRequested: requested });
+
+    await act(async () => {
+      button(ACTION_LABEL).click();
+    });
+
+    expect(requested).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides it while the district list is still loading", async () => {
+    // Until the list arrives "this district is not in Area Management" is not a fact, so there is
+    // nothing to create yet - and the picker itself is disabled.
+    await start({ canCreateDistrict: true, onCreateDistrictRequested: () => {}, districtOptionsLoading: true });
+
+    expect(container.textContent).not.toContain(ACTION_LABEL);
+  });
+
+  it("still offers it after the Area fetch failed", async () => {
+    // The one state where no district can be selected at all: refusing to create too would leave
+    // the admin with no way forward inside this form.
+    await start({ canCreateDistrict: true, onCreateDistrictRequested: () => {}, districtOptionsError: true });
+
+    expect(container.textContent).toContain(ACTION_LABEL);
+  });
+
+  it("selects the district a create just added, once the option list contains it", async () => {
+    const applied = vi.fn();
+
+    // The option list is a query result: at the moment the record is created there is no option to
+    // find, so the value has to wait for the refetch rather than be applied at creation time.
+    await start({
+      store: store({ en: "", th: "" }),
+      districtOptions: [],
+      districtToApply: SEACON.value,
+      onDistrictApplied: applied
+    });
+
+    expect(applied).not.toHaveBeenCalled();
+    expect(inputControl("en").value).toBe("");
+
+    await update({ districtOptions: DISTRICTS });
+
+    expect(applied).toHaveBeenCalledTimes(1);
+    // Decision D1: the store's names come from the district's OWN name, not the composite label.
+    expect(inputControl("en").value).toBe("HYPERMARKET_SEACON");
+    expect(inputControl("th").value).toBe("ไฮเปอร์มาร์เก็ต_ซีคอนสแควร์");
+  });
+
+  it("keeps waiting when the pending district is still absent from the list", async () => {
+    const applied = vi.fn();
+
+    await start({
+      store: store({ en: "", th: "" }),
+      districtOptions: [],
+      districtToApply: "REG-HS|BKK|NOT-CREATED-YET",
+      onDistrictApplied: applied
+    });
+
+    await update({ districtOptions: DISTRICTS });
+
+    // A key the picker cannot label must not be written into the draft: the field would go blank
+    // and the record would be saved pointing at nothing.
+    expect(applied).not.toHaveBeenCalled();
+    expect(inputControl("en").value).toBe("");
+  });
+});
+
+describe("Store list parents (country / province)", () => {
+  it("choosing a store list fills both of its parents", async () => {
+    await mount({ store: store() });
+
+    await openCustomSelect("district");
+    await pickDistrict(SEACON.districtEn);
+
+    // Requirement #4: the child carries its parents, so the two ids can never disagree.
+    expect(selectControl("areaCountry").value).toBe("REG-HS");
+    expect(selectControl("areaProvince").value).toBe("REG-HS|BKK");
+  });
+
+  it("filters the store list by country and says so when nothing matches", async () => {
+    await mount({ store: store() });
+
+    await changeSelect("areaCountry", "REG-NORTH");
+    await openCustomSelect("district");
+
+    expect(optionWithText("district", SEACON.districtEn)).toBeNull();
+    // A filter that matched nothing is a different fact from a district that left Area, so it
+    // gets its own message instead of the "no longer in Area Management" accusation.
+    expect(container.textContent).toContain("crud.store.form.district_filter_empty");
+    expect(container.textContent).not.toContain("crud.store.form.district_missing");
+  });
+
+  it("filters the store list by province alone, without choosing a country first", async () => {
+    await mount({ store: store() });
+
+    await changeSelect("areaProvince", "REG-HS|BKK");
+
+    // A province carries its own country (a provId is only unique inside one).
+    expect(selectControl("areaCountry").value).toBe("REG-HS");
+    await openCustomSelect("district");
+    expect(optionWithText("district", SEACON.districtEn)).not.toBeNull();
+  });
+
+  it("changing the country clears the province and store list it held", async () => {
+    await mount({ store: store({ countryId: "REG-HS", provId: "BKK", distId: "SEACON" }) });
+
+    await changeSelect("areaCountry", "REG-NORTH");
+
+    expect(selectControl("areaCountry").value).toBe("REG-NORTH");
+    // BKK belonged to the country that just went away, so the province falls back to "all".
+    expect(selectedText("areaProvince")).toBe("common.all");
+    expect(container.textContent).not.toContain("crud.store.form.district_missing");
+  });
+
+  it("repairs parents that disagree with Area, using the district code", async () => {
+    // A province reassigned in Area Management since the store was saved: the stored key no longer
+    // matches any option, but the district CODE still identifies exactly one.
+    await mount({ store: store({ countryId: "REG-OLD", provId: "OLD", distId: "SEACON" }) });
+
+    expect(selectControl("areaCountry").value).toBe("REG-HS");
+    expect(selectControl("areaProvince").value).toBe("REG-HS|BKK");
+  });
+
+  it("does not repair an ambiguous district code", async () => {
+    // Two provinces hold a district with the same code. Picking either would point the store at the
+    // other province's store, so the record keeps its own ids and is announced as missing.
+    const ambiguous: StoreDistrictOption = {
+      value: "REG-NORTH|CNX|SEACON",
+      countryId: "REG-NORTH",
+      provId: "CNX",
+      distId: "SEACON",
+      districtEn: "HYPERMARKET_SEACON_NORTH",
+      districtTh: ""
+    };
+
+    await mount({
+      store: store({ countryId: "REG-OLD", provId: "OLD", distId: "SEACON" }),
+      districtOptions: [...DISTRICTS, ambiguous]
+    });
+
+    // No repair: the record still points at exactly the ids it stored, and the admin is told the
+    // district is not in Area instead of being silently moved to another province's store.
+    expect(container.textContent).toContain("crud.store.form.district_missing");
+
+    await submitForm();
+
+    expect(submitted).toHaveLength(1);
+    expect(submitted[0].countryId).toBe("REG-OLD");
+    expect(submitted[0].provId).toBe("OLD");
+    expect(submitted[0].distId).toBe("SEACON");
   });
 });

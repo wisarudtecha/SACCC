@@ -748,6 +748,7 @@
     "locked": "已锁定",
     "active": "启用",
     "inactive": "禁用",
+    "select": "选择",
     "at": "时间",
     "createAt": "创建时间",
     "by": "创建者",
@@ -1450,14 +1451,11 @@
       "list": {
         "header": {
           "name": "门店名称",
-          "storeFormat": "门店类型",
-          "zone": "区域",
           "discount": "折扣",
           "products": "产品",
           "parts": "备件",
           "status": "状态"
-        },
-        "filters_pending_backend": "目前没有任何门店保存区域和门店类型，因此这两个筛选在后端支持之前不可用。"
+        }
       },
       "form": {
         "th": {
@@ -1478,19 +1476,16 @@
           "label": "门店代码"
         },
         "rmsCode": {
-          "label": "RMS 编码"
+          "label": "RMS/GMIS"
         },
         "storeFormat": {
           "label": "门店类型"
         },
         "active": {
-          "label": "启用"
+          "label": "状态"
         },
         "district": {
-          "label": "区/县"
-        },
-        "zone": {
-          "label": "区域"
+          "label": "Store List"
         },
         "address": {
           "label": "地址"
@@ -1501,21 +1496,6 @@
         "goLiveDate": {
           "label": "开业日期"
         },
-        "rdCode": {
-          "label": "RD（区域负责人）"
-        },
-        "agmZone": {
-          "label": "AGM 区域"
-        },
-        "agmCode": {
-          "label": "AGM 编号"
-        },
-        "gpmCode": {
-          "label": "GPM 编码"
-        },
-        "sfcCode": {
-          "label": "SFC 负责人"
-        },
         "storeManagerName": {
           "label": "店长姓名"
         },
@@ -1523,7 +1503,19 @@
           "label": "店长电话"
         },
         "storeEmail": {
-          "label": "门店邮箱"
+          "label": "门店邮箱（TO）"
+        },
+        "agmEmails": {
+          "label": "AGM 邮箱（CC）"
+        },
+        "gpmEmails": {
+          "label": "GPM 邮箱（CC）"
+        },
+        "sfcEmails": {
+          "label": "SFC 邮箱（CC）"
+        },
+        "operationHoEmails": {
+          "label": "Operation HO 邮箱（CC）"
         },
         "storeTel": {
           "label": "门店电话"
@@ -1550,20 +1542,41 @@
           "label": "24 小时营业",
           "hint": "24 小时营业的门店没有开始和结束营业时间，因此不会保存这两个时间。"
         },
+        "tab": {
+          "general": "常规信息",
+          "additional": "附加信息"
+        },
         "section": {
           "identity": "基本信息",
+          "storeCodes": "门店编码与类型",
+          "loopEmail": "Loop Email",
           "location": "位置",
           "operation": "经营",
-          "people": "负责人",
           "contact": "联系方式"
         },
         "district_missing": "该区/县已不在区域管理中",
         "district_autofilled_hint": "区域管理中没有该区/县的泰文名称，请自行填写泰文名称。",
         "district_name_mismatch": "该名称与区域管理中记录的区/县名称不一致。",
-        "pending_backend_notice": "后端在本版本中尚不支持这些门店属性，因此仅作查看，不会被保存。",
-        "sfc_not_in_scope": "不在范围内",
         "district_loading": "正在加载区/县列表…",
-        "district_load_failed": "无法加载区/县列表，暂时无法与区域管理核对该门店的区/县。保存时会保留原有区域信息。"
+        "district_filter_empty": "没有与上方所选国家/省份匹配的门店列表。",
+        "district_load_failed": "无法加载区/县列表，暂时无法与区域管理核对该门店的区/县。保存时会保留原有区域信息。",
+        "email_list": {
+          "placeholder": "name@example.com; other@example.com"
+        },
+        "email_invalid": "邮箱格式不正确",
+        "readonly_hint": "该字段不可编辑",
+        "area_create": {
+          "action": "＋ 添加列表中不存在的区/县",
+          "title": "新增区域记录",
+          "hint": "该记录将创建于区域管理中，暂不包含边界，可稍后在区域管理页面绘制。",
+          "inactive_created": "记录已创建，但该记录被设为停用，暂时无法选择 — 请在区域管理页面启用。",
+          "code_too_long": "编码最多 _MAX_ 个字符，区域管理无法保存更长的编码。",
+          "level": {
+            "country": "国家",
+            "province": "省",
+            "district": "区/县"
+          }
+        }
       },
       "stock": {
         "title": "_STORE_ 的库存",
@@ -5278,11 +5291,11 @@
         "searchPlaceholder": "搜索分类…",
         "sortBy": "排序",
         "addRoot": "新增分类",
-         "add": "保存",
+        "add": "保存",
         "newCategory": "新分类",
         "newCategoryPlaceholder": "分类名称…",
         "renamed": "分类已重命名",
-         "rename": "重命名分类",
+        "rename": "重命名分类",
         "deleted": "分类已删除",
         "added": "分类已新增",
         "errorGeneric": "发生错误",

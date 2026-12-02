@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   AGM_PERSONS, AGM_ZONES, GPM_PERSONS, PERSON_NOT_IN_SCOPE, RD_PERSONS, SFC_PERSONS,
-  STORE_FORMATS, STORE_ZONES, type LookupOption, type PersonLookupOption
+  STORE_FORMATS, type LookupOption, type PersonLookupOption
 } from "./storeLookups";
 
 // ตัวเลข RAW วัดจาก docs/loop Email Update (Mar 25).csv แล้ว (2,492 แถว, 31 คอลัมน์)
-const RAW_DISTINCT = { format: 4, zone: 12, agmZone: 51, rd: 4, agm: 51, gpm: 69, sfc: 208 };
+const RAW_DISTINCT = { format: 4, agmZone: 51, rd: 4, agm: 51, gpm: 69, sfc: 208 };
 
 /** Person fields are optional here because the flat lookup lists do not carry them. */
 type AnyOption = LookupOption & Partial<Pick<PersonLookupOption, "name" | "code">>;
@@ -17,7 +17,6 @@ const PERSON_LISTS: Record<string, PersonLookupOption[]> = {
 describe("storeLookups", () => {
   it("มีจำนวนรายการเท่ากับค่าที่วัดจาก CSV (หลัง normalize ที่ประกาศไว้)", () => {
     expect(STORE_FORMATS).toHaveLength(RAW_DISTINCT.format);
-    expect(STORE_ZONES).toHaveLength(RAW_DISTINCT.zone);
     expect(AGM_ZONES).toHaveLength(RAW_DISTINCT.agmZone);
     expect(RD_PERSONS).toHaveLength(RAW_DISTINCT.rd);
     expect(AGM_PERSONS).toHaveLength(RAW_DISTINCT.agm);
@@ -66,7 +65,7 @@ describe("storeLookups", () => {
 
   it("ไม่มีค่า Thai ปลอม หลุดมาจาก CSV (ซึ่ง Thai ถูกทำลายเป็น '?')", () => {
     const all: AnyOption[] = [
-      ...STORE_FORMATS, ...STORE_ZONES, ...AGM_ZONES, ...RD_PERSONS,
+      ...STORE_FORMATS, ...AGM_ZONES, ...RD_PERSONS,
       ...AGM_PERSONS, ...GPM_PERSONS, ...SFC_PERSONS
     ];
     // ตรวจทุก string field ที่มีอยู่ ไม่ใช่แค่ label: Thai ที่ถูกทำลายอยู่ใน

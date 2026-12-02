@@ -63,7 +63,7 @@
  * - Values are the CSV's own strings, trimmed and whitespace-collapsed. They
  *   are what a stored store record has to match, so they are not re-cased or
  *   prettified.
- * - `STORE_FORMATS`, `STORE_ZONES`, `AGM_ZONES`: `value === label`.
+ * - `STORE_FORMATS`, `AGM_ZONES`: `value === label`.
  * - `RD_PERSONS`: the CSV has no RD code, so `value`/`label`/`name` and
  *   `code` are the person's name.
  * - `AGM_PERSONS`: `value`/`code` are the AGM code ("Hyper AGM-11"),
@@ -106,21 +106,6 @@ export const STORE_FORMATS: LookupOption[] = [
   { value: "Mini Supermarket", label: "Mini Supermarket" },
   { value: "Supermarket", label: "Supermarket" },
   { value: "CPFM", label: "CPFM" },
-];
-
-export const STORE_ZONES: LookupOption[] = [
-  { value: "Hyper_BKK/Vicinities", label: "Hyper_BKK/Vicinities" },
-  { value: "Hyper_Northeast", label: "Hyper_Northeast" },
-  { value: "Hyper_East", label: "Hyper_East" },
-  { value: "Hyper_Central", label: "Hyper_Central" },
-  { value: "Hyper_North", label: "Hyper_North" },
-  { value: "Hyper_West", label: "Hyper_West" },
-  { value: "Hyper_South", label: "Hyper_South" },
-  { value: "Region: BKK & Vicinities", label: "Region: BKK & Vicinities" },
-  { value: "Region: North", label: "Region: North" },
-  { value: "Region: Central", label: "Region: Central" },
-  { value: "Region: Northeast", label: "Region: Northeast" },
-  { value: "Region: South", label: "Region: South" },
 ];
 
 export const AGM_ZONES: LookupOption[] = [

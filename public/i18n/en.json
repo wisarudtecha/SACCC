@@ -1559,14 +1559,11 @@
       "list": {
         "header": {
           "name": "Store Name",
-          "storeFormat": "Store Format",
-          "zone": "Zone",
           "discount": "Discount",
           "products": "Products",
           "parts": "Spare Parts",
           "status": "Status"
-        },
-        "filters_pending_backend": "Zone and store format are not saved on any store yet, so these two filters are unavailable until the backend accepts them."
+        }
       },
       "form": {
         "th": {
@@ -1587,19 +1584,16 @@
           "label": "Store Code"
         },
         "rmsCode": {
-          "label": "RMS Code"
+          "label": "RMS/GMIS"
         },
         "storeFormat": {
           "label": "Store Format"
         },
         "active": {
-          "label": "Active"
+          "label": "Status"
         },
         "district": {
-          "label": "District"
-        },
-        "zone": {
-          "label": "Zone"
+          "label": "Store List"
         },
         "address": {
           "label": "Address"
@@ -1610,21 +1604,6 @@
         "goLiveDate": {
           "label": "Go-Live Date"
         },
-        "rdCode": {
-          "label": "RD"
-        },
-        "agmZone": {
-          "label": "AGM Zone"
-        },
-        "agmCode": {
-          "label": "AGM No."
-        },
-        "gpmCode": {
-          "label": "GPM Code"
-        },
-        "sfcCode": {
-          "label": "SFC Assignment"
-        },
         "storeManagerName": {
           "label": "Store Manager Name"
         },
@@ -1632,7 +1611,19 @@
           "label": "Store Manager Tel."
         },
         "storeEmail": {
-          "label": "Store Email"
+          "label": "Store Email (TO)"
+        },
+        "agmEmails": {
+          "label": "AGM Email (CC)"
+        },
+        "gpmEmails": {
+          "label": "GPM Email (CC)"
+        },
+        "sfcEmails": {
+          "label": "SFC Email (CC)"
+        },
+        "operationHoEmails": {
+          "label": "Operation HO Email (CC)"
         },
         "storeTel": {
           "label": "Store Tel."
@@ -1659,20 +1650,41 @@
           "label": "Open 24 hours",
           "hint": "A store open 24 hours has no opening or closing time, so both are left out of the saved record."
         },
+        "tab": {
+          "general": "General",
+          "additional": "Additional Info"
+        },
         "section": {
           "identity": "Identity",
+          "storeCodes": "Store Codes & Format",
+          "loopEmail": "Loop Email",
           "location": "Location",
           "operation": "Operation",
-          "people": "People",
           "contact": "Contact"
         },
         "district_missing": "This district is no longer in Area Management",
         "district_autofilled_hint": "Area Management has no Thai name for this district, so enter the Thai name yourself.",
         "district_name_mismatch": "This name differs from the name Area Management holds for this district.",
-        "pending_backend_notice": "These store attributes are not saved yet: the backend does not accept them in this release, so they are shown for review only.",
-        "sfc_not_in_scope": "Not in scope",
         "district_loading": "Loading the district list…",
-        "district_load_failed": "The district list could not be loaded, so this store's district cannot be checked against Area Management. Its stored area is kept when you save."
+        "district_filter_empty": "No store list matches the country/province selected above.",
+        "district_load_failed": "The district list could not be loaded, so this store's district cannot be checked against Area Management. Its stored area is kept when you save.",
+        "email_list": {
+          "placeholder": "name@example.com; other@example.com"
+        },
+        "email_invalid": "Not a valid email address",
+        "readonly_hint": "This field cannot be edited",
+        "area_create": {
+          "action": "＋ Add a district that is not in the list",
+          "title": "Add an Area record",
+          "hint": "The record is created in Area Management and has no boundary yet - draw it there afterwards.",
+          "inactive_created": "The record was created, but it is set to inactive, so it cannot be selected yet. Activate it in Area Management.",
+          "code_too_long": "The code may be at most _MAX_ characters - Area Management cannot store a longer one.",
+          "level": {
+            "country": "Country",
+            "province": "Province",
+            "district": "District"
+          }
+        }
       },
       "stock": {
         "title": "Stock at _STORE_",
@@ -5851,7 +5863,7 @@
         "newCategory": "New Category",
         "newCategoryPlaceholder": "Category name…",
         "renamed": "Category renamed",
-         "rename":"Category rename",
+        "rename": "Category rename",
         "deleted": "Category deleted",
         "added": "Category added",
         "errorGeneric": "Something went wrong",
@@ -6254,7 +6266,7 @@
       "noresult": "No results found",
       "noresult-des": "There are no articles in this category."
     },
-       "service-mapping-article": {
+    "service-mapping-article": {
       "article-title": "Article",
       "article-placeholder": "Select article",
       "article-cancel": "Cancel",

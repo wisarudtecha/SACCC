@@ -14,7 +14,7 @@
  * runs them through `toStoreWritePayload` (see `@/cms/utils/storePayload`), which is what keeps
  * `STORE_WRITE_MODE` in one place.
  */
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import CustomizableSelect from "@/core/components/form/CustomizableSelect";
 import Input from "@/core/components/form/input/InputField";
@@ -24,20 +24,39 @@ import Switch from "@/core/components/form/switch/Switch";
 import Button from "@/core/components/ui/button/Button";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import type { StoreLookups } from "@/cms/hooks/useStoreLookups";
+import type { AreaCountryTree } from "@/cms/types/area";
 import type { Store } from "@/cms/types/store";
 import { STORE_WRITE_MODE } from "@/cms/utils/storeAttributeContract";
-import { findStoreDistrictOption, type StoreDistrictOption } from "@/cms/utils/storeDistrictOptions";
+import { buildStoreCountryOptions, buildStoreProvinceOptions } from "@/cms/utils/storeAreaOptions";
+import {
+  districtParents,
+  filterStoreDistrictOptions,
+  findStoreDistrictOption,
+  findUniqueDistrictOption,
+  storeDistrictValue,
+  type StoreDistrictOption
+} from "@/cms/utils/storeDistrictOptions";
+import { hasInvalidEmail, isValidEmail } from "@/cms/utils/storeEmailList";
 import type { StoreFormValues } from "@/cms/utils/storePayload";
 import StoreDistrictSelect from "./StoreDistrictSelect";
 import StoreOpeningHoursField, { type StoreOpeningHoursPatch } from "./StoreOpeningHoursField";
 import {
   buildStoreFormLookupOptions,
+  findStoreFormTabForField,
   fromStoreFormDraft,
-  STORE_FORM_SECTIONS,
+  resolveStoreFieldAccess,
+  selectStoreCountry,
+  selectStoreDistrict,
+  selectStoreProvince,
+  STORE_FORM_FIELDS,
+  STORE_FORM_TABS,
   toStoreFormDraft,
   validateStoreFormDraft,
+  type StoreFieldAccess,
+  type StoreFormDraft,
   type StoreFormFieldDescriptor,
   type StoreFormFieldKey,
+  type StoreFormTabId,
   type StoreFormTextKey
 } from "./storeFormFields";
 
@@ -53,6 +72,12 @@ export interface StoreFormModalProps {
   /** Area districts, `buildStoreDistrictOptions` output. Thousands of entries is normal. */
   districtOptions: StoreDistrictOption[];
   /**
+   * The Area hierarchy itself, from `useOrgAreaTrees`. The two parent pickers are built from it -
+   * they are the same three lists the district options came from, so a second fetch would only
+   * duplicate them.
+   */
+  areaTrees: AreaCountryTree[];
+  /**
    * The Area tree is still being fetched. An empty `districtOptions` then means "not yet", not
    * "this store's district is gone"; the picker shows it and the rules that read an option wait.
    */
@@ -60,6 +85,20 @@ export interface StoreFormModalProps {
   /** The Area fetch failed. Same consequence as loading, and the picker says so instead. */
   districtOptionsError?: boolean;
   lookups: StoreLookups;
+  /**
+   * The viewer may create the Area record the picker cannot find (`area.create` / `area.update`).
+   * Passed straight through to the district picker, which owns the affordance.
+   */
+  canCreateDistrict?: boolean;
+  /** Opens the inline Area create dialog. Absent means the affordance is not offered at all. */
+  onCreateDistrictRequested?: () => void;
+  /**
+   * A district the create dialog just added, as its packed `${countryId}|${provId}|${distId}` key.
+   * Applied as soon as the option list contains it - see the effect in the body.
+   */
+  districtToApply?: string | null;
+  /** Called once `districtToApply` has been selected, so the caller can stop offering it. */
+  onDistrictApplied?: () => void;
   /** Form values; turning them into a request body belongs to the caller. */
   onSubmit: (values: StoreFormValues) => void | Promise<void>;
   onCancel: () => void;
@@ -68,21 +107,52 @@ export interface StoreFormModalProps {
 const FIELD_ID_PREFIX = "store-form-";
 const TITLE_ID = "store-form-title";
 
+/**
+ * The value the two parent selects use for "no filter".
+ *
+ * `Select` renders its own disabled `<option value="">` as the placeholder, so `""` cannot also
+ * mean "the admin picked All" - the two would be the same entry. One sentinel, mapped back to `""`
+ * on the way into the draft, keeps the "not filtered" state reachable after a parent was chosen.
+ */
+const ALL_PARENTS = "__all__";
+
 const fieldId = (key: string): string => `${FIELD_ID_PREFIX}${key}`;
 const fieldBoxId = (key: string): string => `${FIELD_ID_PREFIX}${key}-field`;
 /** One id per field's error message, so a message can be tied to the field that owns it. */
 const fieldErrorId = (key: string): string => `${FIELD_ID_PREFIX}${key}-error`;
 const sectionTitleId = (sectionId: string): string => `${FIELD_ID_PREFIX}section-${sectionId}`;
 
-/**
- * The four keys `StoreInput` accepts today (`{active, discount, en, th}`). They are the only ones
- * that can actually be saved, so they are the only controls that stay editable while the
- * attributes are locked - otherwise the modal's arrival would break today's create/edit flow.
- */
-const LEGACY_FIELD_KEYS: StoreFormFieldKey[] = ["en", "th", "discount", "active"];
+/** The district code inside a packed `${countryId}|${provId}|${distId}` key. */
+const districtCodeOf = (value: string): string => value.split("|")[2] ?? "";
+/** One id pair per tab, so a tab and its panel can point at each other. */
+const tabId = (id: StoreFormTabId): string => `${FIELD_ID_PREFIX}tab-${id}`;
+const tabPanelId = (id: StoreFormTabId): string => `${FIELD_ID_PREFIX}tab-${id}-panel`;
 
-/** Control types whose control renders the field's id, so `<Label htmlFor>` can bind to it. */
-const CONTROLS_WITH_ID = new Set<string>(["text", "number", "email", "tel", "date", "textarea"]);
+/**
+ * The four keys `StoreInput` accepts today (`{active, discount, en, th}`) are still the only ones
+ * that can actually be saved, but they no longer decide what can be TYPED - that is each field's
+ * own descriptor now (decision D2, see `resolveStoreFieldAccess`).
+ */
+
+/**
+ * Control types whose control renders the field's id, so `<Label htmlFor>` can bind to it.
+ * `text-emails` is rendered as a raw `<textarea>`, which does carry the id.
+ */
+const CONTROLS_WITH_ID = new Set<string>(["text", "number", "email", "tel", "date", "textarea", "text-emails"]);
+
+/**
+ * One descriptor per key, built once.
+ *
+ * The renderer walks the descriptors, but two helpers ask about a single key (`isDisabled`,
+ * `isReadOnly`) and one of them runs inside the text-control path where the descriptor was already
+ * narrowed away. A module-level map keeps that lookup off the per-render path and, more
+ * importantly, keeps the access rule reading from the SAME descriptors that decide the fields -
+ * a second hand-written list of "which fields are locked" is how the asterisk and the validation
+ * drifted apart before.
+ */
+const FIELD_BY_KEY = new Map<StoreFormFieldKey, StoreFormFieldDescriptor>(
+  STORE_FORM_FIELDS.map(field => [field.key, field])
+);
 
 /** Coordinates carry up to 7 decimals in the source roster; the default step of 1 rejects them. */
 const COORDINATE_STEP = 0.0000001;
@@ -92,6 +162,33 @@ const withoutMissing = (
   ...keys: StoreFormFieldKey[]
 ): StoreFormFieldKey[] => (missing.length === 0 ? missing : missing.filter(key => !keys.includes(key)));
 
+/** The Loop Email fields that hold a `;`-separated list, so each entry has to be an address. */
+const EMAIL_LIST_FIELD_KEYS: StoreFormTextKey[] = [
+  "agmEmails",
+  "gpmEmails",
+  "sfcEmails",
+  "operationHoEmails"
+];
+
+/**
+ * The fields whose text is present but is not sendable: one bad entry is enough, and an empty
+ * field is not an error (all five are optional).
+ *
+ * The TO field is checked as a single address rather than as a list: "a@x.co.th; b@y.co.th" is two
+ * valid LIST entries but only one mailbox may be the destination, so the list parser alone would
+ * wave it through.
+ */
+const readInvalidEmailFields = (draft: StoreFormDraft): StoreFormFieldKey[] => {
+  const invalid: StoreFormFieldKey[] = EMAIL_LIST_FIELD_KEYS.filter(key => hasInvalidEmail(draft.text[key]));
+
+  const to = draft.text.storeEmail.trim();
+  if (to !== "" && !isValidEmail(to)) {
+    invalid.push("storeEmail");
+  }
+
+  return invalid;
+};
+
 export const StoreFormModal = ({
   open,
   store,
@@ -100,22 +197,23 @@ export const StoreFormModal = ({
   submitLabel,
   cancelLabel,
   districtOptions,
+  areaTrees,
   districtOptionsLoading = false,
   districtOptionsError = false,
   lookups,
+  canCreateDistrict = false,
+  onCreateDistrictRequested,
+  districtToApply = null,
+  onDistrictApplied,
   onSubmit,
   onCancel
 }: StoreFormModalProps) => {
-  const { t } = useTranslation();
+  const { language, t } = useTranslation();
 
-  // The SFC "not in scope" option is appended by the builder, so its label has to be resolved
-  // here. A string (not `t` itself) keeps the memo honest: `t` is a new function every render, and
-  // handing `CustomizableSelect` a fresh `options` array every render is a render loop.
-  const sfcNotInScopeLabel = t("crud.store.form.sfc_not_in_scope");
-  const lookupOptions = useMemo(
-    () => buildStoreFormLookupOptions(lookups, sfcNotInScopeLabel),
-    [lookups, sfcNotInScopeLabel]
-  );
+  // The option object is rebuilt only when `lookups` changes (a module-level, stable object), so
+  // `CustomizableSelect` - which writes state from an effect keyed on its `options` prop - is never
+  // handed a fresh array by an unrelated re-render.
+  const lookupOptions = useMemo(() => buildStoreFormLookupOptions(lookups), [lookups]);
 
   /** What the draft was built from. A change here means "re-seed the form". */
   const seed = useMemo(() => ({ open, values: toStoreFormDraft(store) }), [open, store]);
@@ -124,14 +222,22 @@ export const StoreFormModal = ({
     seed,
     draft: seed.values,
     missing: [] as StoreFormFieldKey[],
+    /** Fields whose text is present but not a valid address - a different message from `missing`. */
+    invalid: [] as StoreFormFieldKey[],
+    /** The visible tab. Reset with the draft, so opening another record starts at the top. */
+    tab: "general" as StoreFormTabId,
     thEdited: false
   }));
 
   if (form.seed !== seed) {
     // Adjusted during render rather than in an effect: an effect would paint the previously edited
     // record for one frame every time the modal opens for a different store.
-    setForm({ seed, draft: seed.values, missing: [], thEdited: false });
+    setForm({ seed, draft: seed.values, missing: [], invalid: [], tab: "general", thEdited: false });
   }
+
+  const setTab = (tab: StoreFormTabId) => {
+    setForm(previous => (previous.tab === tab ? previous : { ...previous, tab }));
+  };
 
   const { draft } = form;
 
@@ -155,9 +261,85 @@ export const StoreFormModal = ({
    */
   const districtOptionsReady = !districtOptionsLoading && !districtOptionsError;
 
+  /**
+   * The packed key the district control works in, or "" when no district is chosen.
+   *
+   * Built from the draft's `area` rather than stored as its own field: the three levels have one
+   * copy, so a country changed in one place cannot leave a district key pointing at the old one.
+   * `storeDistrictValue("", "", "")` would be `"||"` - a non-empty key that reads as "a district
+   * is selected" - hence the explicit empty case.
+   */
+  const districtValue = draft.text.area.distId === ""
+    ? ""
+    : storeDistrictValue(draft.text.area.countryId, draft.text.area.provId, draft.text.area.distId);
+
   const districtOption = districtOptionsReady
-    ? findStoreDistrictOption(districtOptions, draft.text.districtValue)
+    ? findStoreDistrictOption(districtOptions, districtValue)
     : undefined;
+
+  const area = draft.text.area;
+
+  // The two parent lists, from the same hierarchy the district list came from. Memoised against
+  // `areaTrees` (a stable object owned by `useOrgAreaTrees`) and `language`, so the `Select`s are
+  // never handed a fresh array by an unrelated re-render.
+  const countryOptions = useMemo(() => buildStoreCountryOptions(areaTrees, language), [areaTrees, language]);
+  const provinceOptions = useMemo(() => buildStoreProvinceOptions(areaTrees, language), [areaTrees, language]);
+
+  // A province is only unique inside its country, so a chosen country narrows the province list -
+  // the same scoping the Area create dialog applies to the same two lists.
+  const provinceChoices = useMemo(
+    () => (area.countryId === ""
+      ? provinceOptions
+      : provinceOptions.filter(option => option.countryId === area.countryId)),
+    [provinceOptions, area.countryId]
+  );
+
+  /**
+   * The districts the store list offers right now: every district when no parent is chosen, or the
+   * ones inside the chosen country/province. Memoised because `CustomizableSelect` writes state
+   * from an effect keyed on its `options` prop - a fresh array every render is a render loop.
+   */
+  const selectableDistricts = useMemo(
+    () => filterStoreDistrictOptions(districtOptions, { countryId: area.countryId, provId: area.provId }),
+    [districtOptions, area.countryId, area.provId]
+  );
+
+  /**
+   * What the parent pickers should say, once the district list has arrived.
+   *
+   * Two cases, in that order: the stored key points at an option (the normal case), or the stored
+   * key does not - a province reassigned in Area Management since the store was saved - and the
+   * district CODE still identifies exactly one option. An ambiguous code is left alone, so the
+   * admin sees "no longer in Area" instead of a wrong store in another province.
+   */
+  const parentSource = districtOption ?? (
+    districtOptionsReady ? findUniqueDistrictOption(districtOptions, area.distId) : undefined
+  );
+
+  /**
+   * A stored record can name three ids whose district option disagrees about the parents. The
+   * option is the truth - it is what the picker can label and what the filter runs on - so the
+   * parents follow it once the list has arrived. `selectStoreDistrict` returns the SAME object when
+   * nothing changes, which is what keeps this from re-rendering in a loop.
+   */
+  useEffect(() => {
+    if (parentSource === undefined) {
+      return;
+    }
+
+    setForm(previous => {
+      const nextArea = selectStoreDistrict(
+        previous.draft.text.area,
+        parentSource.countryId,
+        parentSource.provId,
+        parentSource.distId
+      );
+
+      return nextArea === previous.draft.text.area
+        ? previous
+        : { ...previous, draft: { ...previous.draft, text: { ...previous.draft.text, area: nextArea } } };
+    });
+  }, [parentSource]);
 
   // Decision D1: `en`/`th` become the district's OWN name. The composite `labelEn`/`labelTh` is
   // only what the dropdown displays. An empty Area name is not authority over anything, so it
@@ -198,6 +380,9 @@ export const StoreFormModal = ({
       ...previous,
       draft: { ...previous.draft, text: { ...previous.draft.text, [key]: value } },
       missing: withoutMissing(previous.missing, key),
+      // Typing is the answer to a format complaint as much as to a "required" one: a red message
+      // under a field the admin is actively fixing must not survive their keystroke.
+      invalid: withoutMissing(previous.invalid, key),
       // R19: once the admin touches the Thai name - including clearing the seeded one - the
       // district's suggestion is theirs to override and must not be pushed back under the cursor.
       thEdited: key === "th" ? true : previous.thEdited
@@ -227,11 +412,50 @@ export const StoreFormModal = ({
     });
   };
 
+  /**
+   * The two parent controls, which are filters and readouts at once.
+   *
+   * Changing a parent drops every level below it - a province belongs to exactly one country and a
+   * district to one province, so the three ids can never describe a store that does not exist -
+   * while re-picking the same value is a no-op (`selectStore*` returns the same selection object,
+   * so nothing re-renders and no district is lost).
+   */
+  const handleCountryChange = (countryId: string) => {
+    setForm(previous => {
+      const nextArea = selectStoreCountry(previous.draft.text.area, countryId);
+
+      return nextArea === previous.draft.text.area
+        ? previous
+        : { ...previous, draft: { ...previous.draft, text: { ...previous.draft.text, area: nextArea } } };
+    });
+  };
+
+  const handleProvinceChange = (provId: string, countryId: string) => {
+    setForm(previous => {
+      const nextArea = selectStoreProvince(previous.draft.text.area, provId, countryId);
+
+      return nextArea === previous.draft.text.area
+        ? previous
+        : { ...previous, draft: { ...previous.draft, text: { ...previous.draft.text, area: nextArea } } };
+    });
+  };
+
   const handleDistrictChange = (value: string) => {
     const option = findStoreDistrictOption(districtOptions, value);
+    // A key the option list does not (yet) carry can still name its parents; a key that names
+    // neither - including the "" a cleared control hands over - leaves the parents as they are,
+    // because they are a filter the admin set and clearing the child does not unset it.
+    const parents = option === undefined ? districtParents(value) : null;
 
     setForm(previous => {
-      const text = { ...previous.draft.text, districtValue: value };
+      const current = previous.draft.text.area;
+      const area = option !== undefined
+        ? selectStoreDistrict(current, option.countryId, option.provId, option.distId)
+        : parents !== null
+          ? selectStoreDistrict(current, parents.countryId, parents.provId, districtCodeOf(value))
+          : { ...current, distId: "" };
+
+      const text = { ...previous.draft.text, area };
       // Every error this change actually resolves has to go with it: a red "required" under a
       // field that is now filled - or now locked - can never be cleared by the admin, because
       // `missing` is only rebuilt on the next submit.
@@ -255,6 +479,36 @@ export const StoreFormModal = ({
     });
   };
 
+  /**
+   * The district the inline create dialog just added, waiting to be selected.
+   *
+   * It cannot be applied at the moment it is created: the option list arrives from RTK Query,
+   * which refetches because every Area mutation invalidates the "Area" tag - so for a moment there
+   * is no option to find and `handleDistrictChange` would store a key the picker cannot label.
+   * This effect therefore applies it when the list catches up, and does nothing until then.
+   *
+   * The handler is read through a ref because it is rebuilt on every render, and a dependency that
+   * changes identity every render is a dependency that never matches. What decides WHETHER the
+   * effect runs is `districtToApply` and `districtOptions`, and both are dependencies - the value
+   * must not be read through the ref, or the transition into "the option is here now" would be
+   * invisible to React (see the anti-regression note on guards read through refs).
+   */
+  const districtChangeRef = useRef(handleDistrictChange);
+  districtChangeRef.current = handleDistrictChange;
+
+  useEffect(() => {
+    if (!districtToApply) {
+      return;
+    }
+
+    if (!findStoreDistrictOption(districtOptions, districtToApply)) {
+      return;
+    }
+
+    districtChangeRef.current(districtToApply);
+    onDistrictApplied?.();
+  }, [districtToApply, districtOptions, onDistrictApplied]);
+
   const handleSubmit = async () => {
     // Ruling R22: `isCreate` decides whether the two attribute keys are demanded - see
     // `validateStoreFormDraft`.
@@ -274,15 +528,34 @@ export const StoreFormModal = ({
       unresolved.push("th");
     }
 
-    if (unresolved.length > 0) {
-      setForm(previous => ({ ...previous, missing: unresolved }));
+    // An address the Loop Email CC fields cannot send to is a blocker of its own kind: the value is
+    // present (so "required" would be the wrong complaint) but not a mailbox. Reported separately,
+    // because the two messages send the admin to different fixes.
+    const invalidEmails = readInvalidEmailFields(draft);
+
+    if (unresolved.length > 0 || invalidEmails.length > 0) {
+      // Bring the admin to the first complaint. A message inside the tab they are not looking at
+      // is a message they cannot act on: Save would look like a button that does nothing.
+      const firstProblem = [...unresolved, ...invalidEmails][0];
+      const problemTab = firstProblem === undefined ? undefined : findStoreFormTabForField(firstProblem);
+
+      setForm(previous => ({
+        ...previous,
+        missing: unresolved,
+        invalid: invalidEmails,
+        tab: problemTab ?? previous.tab
+      }));
 
       return;
     }
 
     // A submission that passed validation leaves no error behind; otherwise a red message from an
     // earlier attempt survives until the modal is reopened.
-    setForm(previous => (previous.missing.length === 0 ? previous : { ...previous, missing: [] }));
+    setForm(previous => (
+      previous.missing.length === 0 && previous.invalid.length === 0
+        ? previous
+        : { ...previous, missing: [], invalid: [] }
+    ));
 
     try {
       // R19: submit what the field shows. A blank stored name that the district already knows is
@@ -291,7 +564,7 @@ export const StoreFormModal = ({
         ? draft
         : { ...draft, text: { ...draft.text, th: thaiNameShown } };
 
-      await onSubmit(fromStoreFormDraft(valuesDraft, districtOption, store ?? undefined));
+      await onSubmit(fromStoreFormDraft(valuesDraft));
     }
     catch {
       // The caller owns the failure - it knows the endpoint, the message and the toast surface
@@ -314,15 +587,24 @@ export const StoreFormModal = ({
     return null;
   }
 
-  // Read per render (not once at import) so the mode is one switch in one place, and so a test can
-  // render the form for either branch of `STORE_WRITE_MODE`.
-  const attributesLocked = STORE_WRITE_MODE !== "live";
+  // Decision D2: the attributes are collected now and sent once the backend accepts them. The
+  // screen says nothing about that - the warning that used to sit above the form was removed on
+  // the team's instruction, because a banner about the backend is not something the person filling
+  // in a store should have to read.
 
-  // Decision D4, read the other way round: while the attributes cannot be saved, EVERY attribute
-  // input is disabled rather than collected and dropped. A two-frame fill-then-lose would read as a
-  // broken product; disabled-plus-notice states the truth. Only the four legacy keys stay live.
-  const isDisabled = (key: StoreFormFieldKey): boolean =>
-    attributesLocked && !LEGACY_FIELD_KEYS.includes(key);
+  /**
+   * Per-field access, from the descriptor's own flags (see `resolveStoreFieldAccess`):
+   * Store Code is editable while creating and locked while editing, Go-live Date is read-only in
+   * both, and everything else is editable.
+   */
+  const accessOf = (key: StoreFormFieldKey): StoreFieldAccess => {
+    const descriptor = FIELD_BY_KEY.get(key);
+
+    return descriptor ? resolveStoreFieldAccess(descriptor, { isCreating }) : "editable";
+  };
+
+  const isDisabled = (key: StoreFormFieldKey): boolean => accessOf(key) === "disabled";
+  const isReadOnly = (key: StoreFormFieldKey): boolean => accessOf(key) === "readonly";
 
   const renderTextControl = (
     key: StoreFormTextKey,
@@ -347,26 +629,36 @@ export const StoreFormModal = ({
     const displayedValue = key === "th" ? thaiNameShown : draft.text[key];
     const displayedMatchesAreaName = areaName !== "" && displayedValue.trim() === areaName;
 
-    // One hint per field, most specific first: Area has no Thai name at all (so the admin must
-    // supply it), or Area has one and the field says something else (so the divergence is visible
-    // instead of being inferred from an unexpectedly editable field).
+    // One hint per field, most specific first: the field is fixed by definition (Go-live Date),
+    // Area has no Thai name at all (so the admin must supply it), or Area has one and the field
+    // says something else (so the divergence is visible instead of being inferred from an
+    // unexpectedly editable field).
     let hint: string | undefined;
 
-    if (key === "th" && districtOption !== undefined && derivedThaiName === "") {
+    if (isReadOnly(key)) {
+      hint = t("crud.store.form.readonly_hint");
+    }
+    else if (key === "th" && districtOption !== undefined && derivedThaiName === "") {
       hint = t("crud.store.form.district_autofilled_hint");
     }
     else if (isName && areaName !== "" && !displayedMatchesAreaName) {
       hint = t("crud.store.form.district_name_mismatch");
     }
 
+    // A date input does NOT honour `readOnly` (the spec says so and browsers follow it), so a
+    // fixed date would stay editable while looking locked. Rendering it as text is the only shape
+    // where read-only is real: the value stays readable, selectable and copyable, and cannot be
+    // changed. The stored value is the roster's own string, so nothing is reformatted either.
+    const effectiveType = isReadOnly(key) && type === "date" ? "text" : type;
+
     return (
       <Input
         id={fieldId(key)}
         name={key}
-        type={type}
+        type={effectiveType}
         value={displayedValue}
         disabled={isDisabled(key)}
-        readOnly={matchesAreaName}
+        readOnly={matchesAreaName || isReadOnly(key)}
         error={form.missing.includes(key)}
         hint={hint}
         step={isCoordinate ? COORDINATE_STEP : undefined}
@@ -377,15 +669,66 @@ export const StoreFormModal = ({
 
   const renderControl = (field: StoreFormFieldDescriptor) => {
     switch (field.type) {
+      case "area-country":
+        return (
+          <Select
+            value={area.countryId === "" ? ALL_PARENTS : area.countryId}
+            options={[
+              { value: ALL_PARENTS, label: t("common.all") },
+              ...countryOptions.map(option => ({ value: option.value, label: option.label }))
+            ]}
+            // `Select` always renders a disabled placeholder row. Leaving its text empty keeps
+            // "all" a single, selectable entry instead of two rows reading the same word.
+            placeholder=""
+            disabled={isDisabled(field.key)}
+            onChange={value => handleCountryChange(value === ALL_PARENTS ? "" : value)}
+          />
+        );
+
+      case "area-province": {
+        // A `provId` is only unique inside its country, and this tenant has provinces whose codes
+        // repeat across countries - so the option value carries both ids. Without that, choosing
+        // the second "BKK" would hand the form the first one's country.
+        const selectedProvince = area.provId === "" ? ALL_PARENTS : `${area.countryId}|${area.provId}`;
+
+        return (
+          <Select
+            value={selectedProvince}
+            options={[
+              { value: ALL_PARENTS, label: t("common.all") },
+              ...provinceChoices.map(option => ({
+                value: `${option.countryId}|${option.value}`,
+                label: option.label
+              }))
+            ]}
+            placeholder=""
+            disabled={isDisabled(field.key)}
+            onChange={value => {
+              if (value === ALL_PARENTS) {
+                handleProvinceChange("", area.countryId);
+                return;
+              }
+
+              const [countryId, provId] = value.split("|");
+              handleProvinceChange(provId ?? "", countryId ?? area.countryId);
+            }}
+          />
+        );
+      }
+
       case "district":
         return (
           <StoreDistrictSelect
             disabled={isDisabled(field.key)}
             hasError={districtOptionsError}
             isLoading={districtOptionsLoading}
-            options={districtOptions}
-            value={draft.text.districtValue}
+            canCreate={canCreateDistrict}
+            allDistrictOptions={districtOptions}
+            emptyHint={t("crud.store.form.district_filter_empty")}
+            options={selectableDistricts}
+            value={districtValue}
             onChange={handleDistrictChange}
+            onCreateRequested={onCreateDistrictRequested}
           />
         );
 
@@ -461,6 +804,33 @@ export const StoreFormModal = ({
         );
       }
 
+      case "text-emails": {
+        const key = field.key;
+
+        // The Loop Email CC half: several addresses in ONE control, separated by `;` - the
+        // customer's own format (see `@/cms/utils/storeEmailList`). A textarea, not a dropdown:
+        // these are typed addresses, and there is no list to choose them from (the roster's work
+        // mail columns are deliberately not published - see `@/cms/mocks/storeLookups`).
+        // `spellCheck` off so the browser does not squiggle every address.
+        return (
+          <textarea
+            id={fieldId(key)}
+            name={key}
+            rows={2}
+            spellCheck={false}
+            placeholder={t("crud.store.form.email_list.placeholder")}
+            value={draft.text[key]}
+            disabled={isDisabled(field.key)}
+            onChange={event => setText(key, event.target.value)}
+            className={`w-full rounded-lg border px-4 py-2.5 text-sm shadow-theme-xs focus:outline-hidden ${
+              isDisabled(field.key)
+                ? "cursor-not-allowed border-gray-300 bg-gray-100 text-gray-500 opacity-40 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400"
+                : "border-gray-300 bg-transparent text-gray-900 focus:border-brand-300 focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:focus:border-brand-800"
+            }`}
+          />
+        );
+      }
+
       case "text":
       case "number":
       case "email":
@@ -523,28 +893,81 @@ export const StoreFormModal = ({
           </button>
         </div>
 
-        {attributesLocked && (
-          <p
-            role="status"
-            className="mx-6 mt-4 rounded-lg border border-warning-300 bg-warning-50 px-4 py-3 text-sm text-warning-700 dark:border-warning-500/40 dark:bg-warning-500/10 dark:text-warning-400"
-          >
-            {t("crud.store.form.pending_backend_notice")}
-          </p>
-        )}
+        {/* Two tabs, not one long column: the first holds the form as it was before this feature
+            existed, the second everything the feature added. Without that split the admin scrolls
+            past five sections of new fields to reach the four they came for. */}
+        <div
+          role="tablist"
+          aria-label={title}
+          className="flex gap-1 border-b border-gray-100 px-6 dark:border-gray-800"
+        >
+          {STORE_FORM_TABS.map(tab => {
+            const isActive = form.tab === tab.id;
+
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                id={tabId(tab.id)}
+                aria-selected={isActive}
+                aria-controls={tabPanelId(tab.id)}
+                // Roving tabindex: only the selected tab is in the tab order, which is what a
+                // tablist is expected to do (arrow keys are not wired up, so every tab stays
+                // reachable by click and by Tab into the strip).
+                tabIndex={isActive ? 0 : -1}
+                onClick={() => setTab(tab.id)}
+                className={`-mb-px border-b-2 px-4 py-3 text-sm font-medium transition ${
+                  isActive
+                    ? "border-brand-500 text-brand-600 dark:border-brand-400 dark:text-brand-400"
+                    : "border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white/90"
+                }`}
+              >
+                {t(tab.title)}
+              </button>
+            );
+          })}
+        </div>
 
         {/* A real <form>, as `crm/Form.tsx` renders: that is what makes Enter in a field submit.
-            `noValidate` is not needed - no control here carries a `required` attribute, so the
-            browser never blocks a submit the admin cannot see the reason for. */}
-        <form onSubmit={handleFormSubmit}>
-          <div className="space-y-6 p-6">
-            {STORE_FORM_SECTIONS.map(section => (
-              <section key={section.id} aria-labelledby={sectionTitleId(section.id)} className="space-y-3">
-                <h3
-                  id={sectionTitleId(section.id)}
-                  className="text-sm font-semibold text-gray-800 dark:text-white/90"
+            `noValidate` IS needed: no control carries a `required` attribute, but the Store Email
+            input is `type="email"`, and a native type constraint silently blocks the submit event
+            before React sees it - the browser then shows its own bubble and this modal's message
+            (the one that says WHICH entry is wrong) never appears. With `noValidate` the form's
+            own validation in `handleSubmit` is the only authority, and the two cannot disagree. */}
+        <form onSubmit={handleFormSubmit} noValidate>
+          {/* Both panels stay mounted with the inactive one `hidden`: a hidden panel is out of the
+              tab order, out of the accessibility tree and out of the visual flow, which is exactly
+              what a closed tab is - while the state of every field survives a tab switch because
+              nothing unmounts. It is also the shape that makes "which tab holds the error"
+              answerable: the error is in the DOM, just not on screen. */}
+          {STORE_FORM_TABS.map(tab => (
+            <div
+              key={tab.id}
+              id={tabPanelId(tab.id)}
+              role="tabpanel"
+              aria-labelledby={tabId(tab.id)}
+              hidden={form.tab !== tab.id}
+              className="space-y-6 p-6"
+            >
+              {tab.sections.map((section, index) => (
+                <section
+                  key={section.id}
+                  aria-labelledby={sectionTitleId(section.id)}
+                  // A separator between sections - the first one needs none, because the tab strip
+                  // already closes the block above it.
+                  className={
+                    index === 0
+                      ? "space-y-3"
+                      : "space-y-3 border-t border-gray-200 pt-6 dark:border-gray-700"
+                  }
                 >
-                  {t(section.title)}
-                </h3>
+                  <h3
+                    id={sectionTitleId(section.id)}
+                    className="text-sm font-semibold text-gray-800 dark:text-white/90"
+                  >
+                    {t(section.title)}
+                  </h3>
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {section.fields.map(field => (
@@ -568,12 +991,26 @@ export const StoreFormModal = ({
                           {t("common.required_field")}
                         </p>
                       )}
+
+                      {/* A format complaint, not a presence one: the field holds text, the text
+                          just is not an address the Loop Email could send to. Its own message and
+                          its own id, because a field can only be in one of the two lists. */}
+                      {form.invalid.includes(field.key) && (
+                        <p
+                          id={`${fieldErrorId(field.key)}-invalid`}
+                          className="mt-1 text-xs text-error-500"
+                          role="alert"
+                        >
+                          {t("crud.store.form.email_invalid")}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
               </section>
             ))}
-          </div>
+            </div>
+          ))}
 
           <div className="flex justify-end gap-3 border-t border-gray-100 p-4 dark:border-gray-800">
             {/* A native button on purpose: `Button` forwards no `type`, and a plain <button> inside

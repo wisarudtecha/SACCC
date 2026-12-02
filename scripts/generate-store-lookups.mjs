@@ -56,7 +56,7 @@ const EXPECTED_COLUMNS = [
   "Store_Tel.", "Tel.2", "Lat / Long", "ZONE", "Remark",
 ];
 const EXPECTED_ROWS = 2492;
-const RAW_DISTINCT = { format: 4, zone: 12, agmZone: 51, rd: 4, agm: 51, gpm: 69, sfc: 208 };
+const RAW_DISTINCT = { format: 4, agmZone: 51, rd: 4, agm: 51, gpm: 69, sfc: 208 };
 
 const PERSON_NOT_IN_SCOPE = "not-in-scope";
 const GPM_CODE_RE = /^(GPM\s+\d+)\s+(.*)$/;
@@ -355,13 +355,12 @@ function buildSfcPersons(rows, columnIndex) {
 
 /** Mirrors the assertions in storeLookups.test.ts so a bad generation fails here first. */
 function verify(lists, rows, columnIndex) {
-  const counts = { format: lists.formats.length, zone: lists.zones.length, agmZone: lists.agmZones.length, rd: lists.rd.length, agm: lists.agm.length, gpm: lists.gpm.length, sfc: lists.sfc.length };
+  const counts = { format: lists.formats.length, agmZone: lists.agmZones.length, rd: lists.rd.length, agm: lists.agm.length, gpm: lists.gpm.length, sfc: lists.sfc.length };
 
   // RAW is measured from the CSV, never taken from the constant - otherwise the
   // table would only restate what the test already asserts.
   const table = [
     ["Format", "format", counts.format],
-    ["ZONE", "zone", counts.zone],
     [" AGM ZONE", "agmZone", counts.agmZone],
     ["RD", "rd", counts.rd],
     ["AGM No.", "agm", counts.agm],
@@ -383,7 +382,6 @@ function verify(lists, rows, columnIndex) {
     if (actual !== expected) problems.push(`${name}: ${actual} entries, expected ${expected}`);
   };
   expectCount("STORE_FORMATS", counts.format, RAW_DISTINCT.format);
-  expectCount("STORE_ZONES", counts.zone, RAW_DISTINCT.zone);
   expectCount("AGM_ZONES", counts.agmZone, RAW_DISTINCT.agmZone);
   expectCount("RD_PERSONS", counts.rd, RAW_DISTINCT.rd);
   expectCount("AGM_PERSONS", counts.agm, RAW_DISTINCT.agm);
@@ -406,7 +404,7 @@ function verify(lists, rows, columnIndex) {
     }
   }
 
-  const all = [...lists.formats, ...lists.zones, ...lists.agmZones, ...lists.rd, ...lists.agm, ...lists.gpm, ...lists.sfc];
+  const all = [...lists.formats, ...lists.agmZones, ...lists.rd, ...lists.agm, ...lists.gpm, ...lists.sfc];
   for (const option of all) {
     // Check EVERY present string field, not just `label`: the destroyed Thai
     // lives in the person columns (SFC name, for one), so a "?" or stray
@@ -521,7 +519,7 @@ function renderModule(lists, csvPath) {
  * - Values are the CSV's own strings, trimmed and whitespace-collapsed. They
  *   are what a stored store record has to match, so they are not re-cased or
  *   prettified.
- * - \`STORE_FORMATS\`, \`STORE_ZONES\`, \`AGM_ZONES\`: \`value === label\`.
+ * - \`STORE_FORMATS\`, \`AGM_ZONES\`: \`value === label\`.
  * - \`RD_PERSONS\`: the CSV has no RD code, so \`value\`/\`label\`/\`name\` and
  *   \`code\` are the person's name.
  * - \`AGM_PERSONS\`: \`value\`/\`code\` are the AGM code ("Hyper AGM-11"),
@@ -563,10 +561,6 @@ export const STORE_FORMATS: LookupOption[] = [
 ${lists.formats.map(renderOption).join("\n")}
 ];
 
-export const STORE_ZONES: LookupOption[] = [
-${lists.zones.map(renderOption).join("\n")}
-];
-
 export const AGM_ZONES: LookupOption[] = [
 ${lists.agmZones.map(renderOption).join("\n")}
 ];
@@ -596,7 +590,6 @@ function main() {
 
   const lists = {
     formats: buildLookup(rows, columnIndex, "Format"),
-    zones: buildLookup(rows, columnIndex, "ZONE"),
     agmZones: buildLookup(rows, columnIndex, " AGM ZONE"),
     // The CSV has no RD code, so the person's own name is both key and code.
     rd: buildLookup(rows, columnIndex, "RD").map((option) => ({ ...option, name: option.label, mail: "", code: option.label })),

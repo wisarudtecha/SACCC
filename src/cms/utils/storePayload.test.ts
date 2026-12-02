@@ -15,12 +15,16 @@ import {
 
 const FULL: StoreFormValues = {
   en: "HYPERMARKET_SEACON", th: "ไฮเปอร์มาร์เก็ต_ซีคอนสแควร์", discount: 5, active: true,
-  countryId: "REG-HS", provId: "BKK", distId: "SEACON", zone: "Hyper_BKK/Vicinities",
+  countryId: "REG-HS", provId: "BKK", distId: "SEACON",
   storeFormat: "Hypermarket", storeCode: "5001", rmsCode: "5001", address: "99 ถนนพระราม 1",
-  storeEmail: "store001@lotuss.com", storeTel: "27219088", tel2: "0",
+  storeEmail: "store001@lotuss.com",
+  // The four Loop Email CC fields, in the customer's own `;`-separated format.
+  agmEmails: "agm11@lotuss.com; agm12@lotuss.com",
+  gpmEmails: "gpm37@lotuss.com",
+  sfcEmails: "sfc.bkk2@lotuss.com; sfc.bkk3@lotuss.com",
+  operationHoEmails: "ho.ops@lotuss.com",
+  storeTel: "27219088", tel2: "0",
   storeManagerName: "Chatchada Sukcharoen", storeManagerTel: "095-459-2068",
-  agmZone: "Hyper Area General Manager 11_Eastern (Upper)", agmCode: "Hyper AGM-11",
-  rdCode: "Panreuthai Julmaneotee", gpmCode: "GPM 37", sfcCode: "SFC - Bangkok 2 - 3",
   goLiveDate: "1994-10-28", openTime: "09:00", closeTime: "21:00", is24Hours: false,
   latitude: 13.6924626, longitude: 100.6485545, remark: "",
 };
@@ -56,6 +60,20 @@ describe("toStoreWritePayload", () => {
       storeFormat: "Hypermarket",
       latitude: 13.6924626,
       longitude: 100.6485545,
+    });
+  });
+
+  it("live: ส่งสามระดับ Area ไปพร้อมกัน (Store List + Parent ที่ใช้แยกความกำกวม)", () => {
+    // Decision 2026-12-02: the request carries all three ids even though the form lets the admin
+    // pick only the store list. A district code is NOT unique across provinces in this tenant, so
+    // sending `distId` alone would leave the backend unable to tell two stores apart - the parents
+    // are a filter in the UI and part of the record's identity on the wire.
+    const payload = toStoreWritePayloadWithMode(FULL, "live");
+
+    expect(payload).toMatchObject({
+      countryId: "REG-HS",
+      provId: "BKK",
+      distId: "SEACON",
     });
   });
 

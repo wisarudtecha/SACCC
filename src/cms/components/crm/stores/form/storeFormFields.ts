@@ -12,58 +12,57 @@
  * Pure and React-free on purpose: the modal reads it, and the tests can read it directly.
  */
 import type { StoreLookups } from "@/cms/hooks/useStoreLookups";
-import {
-  PERSON_NOT_IN_SCOPE,
-  type LookupOption,
-  type PersonLookupOption
-} from "@/cms/mocks/storeLookups";
+import type { LookupOption } from "@/cms/mocks/storeLookups";
 import type { Store, StoreAttributeFields, StoreFormat } from "@/cms/types/store";
 import { STORE_WRITE_MODE, type StoreWriteMode } from "@/cms/utils/storeAttributeContract";
-import type { StoreDistrictOption } from "@/cms/utils/storeDistrictOptions";
+import { normalizeEmailList } from "@/cms/utils/storeEmailList";
 import {
   parseCoordinate,
   toStoreFormValues,
   type StoreFormValues
 } from "@/cms/utils/storePayload";
 
-export type StoreFormSectionId = "identity" | "location" | "operation" | "people" | "contact";
+export type StoreFormSectionId =
+  | "identity"
+  | "storeCodes"
+  | "loopEmail"
+  | "location"
+  | "operation"
+  | "contact";
 
 /** The lists a field may read from the `lookups` prop. */
-export type StoreFormLookupSource =
-  | "storeFormats"
-  | "storeZones"
-  | "agmZones"
-  | "rdPersons"
-  | "agmPersons"
-  | "gpmPersons"
-  | "sfcPersons";
+export type StoreFormLookupSource = "storeFormats";
 
 /**
  * Every value the form edits as text, exactly as the DOM hands it over - numbers included, so a
- * half-typed "13." or "-" is never parsed mid-keystroke. `districtValue` is the packed
- * `${countryId}|${provId}|${distId}` key the district picker works in.
+ * half-typed "13." or "-" is never parsed mid-keystroke. `area` holds the three Area levels the
+ * store points at; it is one value with ONE copy, because the country and province controls are
+ * both a filter for the district list and a readout of the district that is chosen.
  */
 export interface StoreFormDraftText {
-  districtValue: string;
+  area: StoreFormAreaSelection;
   en: string;
   th: string;
   storeCode: string;
   rmsCode: string;
   storeFormat: string;
-  zone: string;
   address: string;
   openTime: string;
   closeTime: string;
   goLiveDate: string;
   discount: string;
-  rdCode: string;
-  agmZone: string;
-  agmCode: string;
-  gpmCode: string;
-  sfcCode: string;
   storeManagerName: string;
   storeManagerTel: string;
   storeEmail: string;
+  /**
+   * Loop Email CC fields, each a `;`-separated list in the customer's own format. Kept as text
+   * because that is what the textarea holds and what the record stores - see
+   * `@/cms/utils/storeEmailList`.
+   */
+  agmEmails: string;
+  gpmEmails: string;
+  sfcEmails: string;
+  operationHoEmails: string;
   storeTel: string;
   tel2: string;
   latitude: string;
@@ -73,8 +72,8 @@ export interface StoreFormDraftText {
 
 export type StoreFormTextFieldKey = keyof StoreFormDraftText;
 
-/** Text keys that name a rendered control - everything except the district picker's own value. */
-export type StoreFormTextKey = Exclude<StoreFormTextFieldKey, "districtValue">;
+/** Text keys that name a rendered control - everything except the three Area levels. */
+export type StoreFormTextKey = Exclude<StoreFormTextFieldKey, "area">;
 
 export interface StoreFormDraft {
   text: StoreFormDraftText;
@@ -85,6 +84,66 @@ export interface StoreFormDraft {
 /** The three Area ids, unpacked from the district picker or carried over from the record. */
 export type StoreFormAreaIds = Pick<StoreAttributeFields, "countryId" | "provId" | "distId">;
 
+/**
+ * The three Area levels as the form holds them, all three always present as strings.
+ *
+ * `""` means "this level is not chosen", which for the two parents also means "do not filter by
+ * it" - a blank country is how the district list offers every district in the org.
+ */
+export interface StoreFormAreaSelection {
+  countryId: string;
+  provId: string;
+  distId: string;
+}
+
+export const emptyStoreAreaSelection = (): StoreFormAreaSelection => ({
+  countryId: "",
+  provId: "",
+  distId: ""
+});
+
+/**
+ * The three cascade rules, in one place, each returning the SAME object when nothing changed so a
+ * caller can compare identity instead of deep-comparing (and an unchanged selection cannot cause a
+ * re-render of the pickers).
+ *
+ * - Country: changing it drops the province and the district, both of which belonged to the
+ *   country that just went away. Re-picking the same country changes nothing.
+ * - Province: carries its own country, because a `provId` is only unique inside one country - the
+ *   province control can be used without touching the country control first.
+ * - District: carries both parents. Requirement #4 - choosing a child selects the parent with it,
+ *   which is also what keeps the payload's three ids consistent.
+ */
+export const selectStoreCountry = (
+  selection: StoreFormAreaSelection,
+  countryId: string
+): StoreFormAreaSelection => (
+  selection.countryId === countryId
+    ? selection
+    : { countryId, provId: "", distId: "" }
+);
+
+export const selectStoreProvince = (
+  selection: StoreFormAreaSelection,
+  provId: string,
+  countryId: string
+): StoreFormAreaSelection => (
+  selection.provId === provId && selection.countryId === countryId
+    ? selection
+    : { countryId, provId, distId: "" }
+);
+
+export const selectStoreDistrict = (
+  selection: StoreFormAreaSelection,
+  countryId: string,
+  provId: string,
+  distId: string
+): StoreFormAreaSelection => (
+  selection.countryId === countryId && selection.provId === provId && selection.distId === distId
+    ? selection
+    : { countryId, provId, distId }
+);
+
 export type StoreFormControlType =
   | "text"
   | "number"
@@ -93,7 +152,9 @@ export type StoreFormControlType =
   | "date"
   | "textarea"
   | "select"
-  | "search-select";
+  | "search-select"
+  /** A `;`-separated address list, edited as a textarea (the customer's own format). */
+  | "text-emails";
 
 interface StoreFormFieldBase {
   /** i18n key of the visible label. */
@@ -104,6 +165,16 @@ interface StoreFormFieldBase {
   required?: boolean;
   /** Which `StoreLookups` list feeds this field's options. */
   lookup?: StoreFormLookupSource;
+  /**
+   * Filled in once, then fixed: editable while CREATING, locked while editing. The Store Code is
+   * the case - it is assigned when the store is opened and is the key every other system quotes.
+   */
+  editLocked?: true;
+  /**
+   * Never editable in either mode. Rendered read-only rather than disabled, so the value stays
+   * readable and copyable while the record is being edited.
+   */
+  alwaysReadOnly?: true;
 }
 
 /**
@@ -114,6 +185,9 @@ interface StoreFormFieldBase {
 export type StoreFormFieldDescriptor =
   | (StoreFormFieldBase & { key: StoreFormTextKey; type: StoreFormControlType })
   | (StoreFormFieldBase & { key: "district"; type: "district" })
+  /** The two levels above the store list. Both are filters AND readouts of the chosen district. */
+  | (StoreFormFieldBase & { key: "areaCountry"; type: "area-country" })
+  | (StoreFormFieldBase & { key: "areaProvince"; type: "area-province" })
   | (StoreFormFieldBase & { key: "active"; type: "switch" })
   /** One control group that edits openTime, closeTime and is24Hours together. */
   | (StoreFormFieldBase & { key: "openingHours"; type: "opening-hours" });
@@ -122,28 +196,92 @@ export type StoreFormFieldDescriptor =
 export type StoreFormFieldKey = StoreFormFieldDescriptor["key"];
 
 /**
- * The 25 attributes plus the two names and the discount, in the order they are rendered.
+ * Identity, Store Codes, Loop Email, Location, Operation and Contact, in the order rendered.
  *
- * Only `en`, `storeFormat` and `district` are required. `th` is not: it is derived from the Area
+ * The FIRST section is the form as it was before this feature existed, untouched and unnamed by
+ * anything new: Thai name, English name, discount, status - the legacy order (Thai first), the
+ * legacy adjacency (a name sits next to the discount). Nothing added by the feature is allowed
+ * into it, which is why the codes and the format have a section of their own directly below
+ * instead of being folded into Identity.
+ *
+ * Only `en`, `storeFormat` and `district` are required (and the last two only on CREATE once the
+ * attributes persist - see `validateStoreFormDraft`). `th` is not: it is derived from the Area
  * record, and this tenant's Area data has no Thai at all, so requiring it would block every save.
  */
 export const STORE_FORM_FIELDS: StoreFormFieldDescriptor[] = [
-  // Identity
-  { key: "en", type: "text", label: "crud.store.form.en.label", section: "identity", required: true },
+  // The legacy form, exactly as it was: th, en, discount, active.
   { key: "th", type: "text", label: "crud.store.form.th.label", section: "identity" },
-  { key: "storeCode", type: "text", label: "crud.store.form.storeCode.label", section: "identity" },
-  { key: "rmsCode", type: "text", label: "crud.store.form.rmsCode.label", section: "identity" },
+  { key: "en", type: "text", label: "crud.store.form.en.label", section: "identity", required: true },
+  { key: "discount", type: "number", label: "crud.store.form.discount.label", section: "identity" },
+  { key: "active", type: "switch", label: "crud.store.form.active.label", section: "identity" },
+
+  // Added by this feature - its own section, so the block above keeps reading as it always did.
+  {
+    key: "storeCode",
+    type: "text",
+    label: "crud.store.form.storeCode.label",
+    section: "storeCodes",
+    editLocked: true
+  },
+  { key: "rmsCode", type: "text", label: "crud.store.form.rmsCode.label", section: "storeCodes" },
   {
     key: "storeFormat",
     type: "select",
     label: "crud.store.form.storeFormat.label",
-    section: "identity",
+    section: "storeCodes",
     required: true,
     lookup: "storeFormats"
   },
-  { key: "active", type: "switch", label: "crud.store.form.active.label", section: "identity" },
+
+  // Loop Email - the TO half is the store's own mailbox; the four CC halves are `;`-separated
+  // lists (the customer's format), never dropdowns.
+  { key: "storeEmail", type: "email", label: "crud.store.form.storeEmail.label", section: "loopEmail", span: 2 },
+  {
+    key: "agmEmails",
+    type: "text-emails",
+    label: "crud.store.form.agmEmails.label",
+    section: "loopEmail",
+    span: 2
+  },
+  {
+    key: "gpmEmails",
+    type: "text-emails",
+    label: "crud.store.form.gpmEmails.label",
+    section: "loopEmail",
+    span: 2
+  },
+  {
+    key: "sfcEmails",
+    type: "text-emails",
+    label: "crud.store.form.sfcEmails.label",
+    section: "loopEmail",
+    span: 2
+  },
+  {
+    key: "operationHoEmails",
+    type: "text-emails",
+    label: "crud.store.form.operationHoEmails.label",
+    section: "loopEmail",
+    span: 2
+  },
 
   // Location
+  //
+  // The store list is reached through its two parents, in the Area Management order: the country
+  // and the province narrow the list, and picking a store fills both of them back in. Their labels
+  // are the Area Management ones rather than a second set of translations for the same three words.
+  {
+    key: "areaCountry",
+    type: "area-country",
+    label: "crud.area.form.province.provinceCountryId.label",
+    section: "location"
+  },
+  {
+    key: "areaProvince",
+    type: "area-province",
+    label: "crud.area.form.district.districtProvId.label",
+    section: "location"
+  },
   {
     key: "district",
     type: "district",
@@ -152,7 +290,6 @@ export const STORE_FORM_FIELDS: StoreFormFieldDescriptor[] = [
     span: 2,
     required: true
   },
-  { key: "zone", type: "select", label: "crud.store.form.zone.label", section: "location", lookup: "storeZones" },
   { key: "address", type: "textarea", label: "crud.store.form.address.label", section: "location", span: 2 },
 
   // Operation
@@ -163,44 +300,17 @@ export const STORE_FORM_FIELDS: StoreFormFieldDescriptor[] = [
     section: "operation",
     span: 2
   },
-  { key: "goLiveDate", type: "date", label: "crud.store.form.goLiveDate.label", section: "operation" },
-  { key: "discount", type: "number", label: "crud.store.form.discount.label", section: "operation" },
+  {
+    key: "goLiveDate",
+    type: "date",
+    label: "crud.store.form.goLiveDate.label",
+    section: "operation",
+    alwaysReadOnly: true
+  },
 
-  // People
-  { key: "rdCode", type: "select", label: "crud.store.form.rdCode.label", section: "people", lookup: "rdPersons" },
-  {
-    key: "agmZone",
-    type: "search-select",
-    label: "crud.store.form.agmZone.label",
-    section: "people",
-    lookup: "agmZones"
-  },
-  {
-    key: "agmCode",
-    type: "search-select",
-    label: "crud.store.form.agmCode.label",
-    section: "people",
-    lookup: "agmPersons"
-  },
-  {
-    key: "gpmCode",
-    type: "search-select",
-    label: "crud.store.form.gpmCode.label",
-    section: "people",
-    lookup: "gpmPersons"
-  },
-  {
-    key: "sfcCode",
-    type: "search-select",
-    label: "crud.store.form.sfcCode.label",
-    section: "people",
-    lookup: "sfcPersons"
-  },
-  { key: "storeManagerName", type: "text", label: "crud.store.form.storeManagerName.label", section: "people" },
-  { key: "storeManagerTel", type: "tel", label: "crud.store.form.storeManagerTel.label", section: "people" },
-
-  // Contact
-  { key: "storeEmail", type: "email", label: "crud.store.form.storeEmail.label", section: "contact" },
+  // Contact - the store manager's two fields live here now that People is gone.
+  { key: "storeManagerName", type: "text", label: "crud.store.form.storeManagerName.label", section: "contact" },
+  { key: "storeManagerTel", type: "tel", label: "crud.store.form.storeManagerTel.label", section: "contact" },
   { key: "storeTel", type: "tel", label: "crud.store.form.storeTel.label", section: "contact" },
   { key: "tel2", type: "tel", label: "crud.store.form.tel2.label", section: "contact" },
   { key: "latitude", type: "number", label: "crud.store.form.latitude.label", section: "contact" },
@@ -210,9 +320,10 @@ export const STORE_FORM_FIELDS: StoreFormFieldDescriptor[] = [
 
 export const STORE_FORM_SECTION_TITLES: Record<StoreFormSectionId, string> = {
   identity: "crud.store.form.section.identity",
+  storeCodes: "crud.store.form.section.storeCodes",
+  loopEmail: "crud.store.form.section.loopEmail",
   location: "crud.store.form.section.location",
   operation: "crud.store.form.section.operation",
-  people: "crud.store.form.section.people",
   contact: "crud.store.form.section.contact"
 };
 
@@ -221,6 +332,73 @@ export interface StoreFormSection {
   title: string;
   fields: StoreFormFieldDescriptor[];
 }
+
+/**
+ * The form's two tabs.
+ *
+ * The split is the same decision that kept the legacy fields contiguous: everything the feature
+ * ADDED lives in its own tab, so the first tab is the screen as it always was and nothing new
+ * competes with it for attention. A single scrolling column of six sections was the previous
+ * arrangement and the team asked for it to be separated.
+ */
+export type StoreFormTabId = "general" | "additional";
+
+export interface StoreFormTab {
+  id: StoreFormTabId;
+  /** i18n key of the tab label. */
+  title: string;
+  sections: StoreFormSection[];
+}
+
+/** What the legacy form was: one section of four fields, on the first tab. */
+const STORE_FORM_TAB_SECTIONS: Record<StoreFormTabId, StoreFormSectionId[]> = {
+  general: ["identity"],
+  additional: ["storeCodes", "loopEmail", "location", "operation", "contact"]
+};
+
+export const STORE_FORM_TAB_TITLES: Record<StoreFormTabId, string> = {
+  general: "crud.store.form.tab.general",
+  additional: "crud.store.form.tab.additional"
+};
+
+/**
+ * What the form may do with one field right now.
+ *
+ * - `editable` - a normal input.
+ * - `readonly`  - the value is shown and copyable but not typed over (Go-live Date, and R13's
+ *   name fields once they already say what Area says). Read-only rather than disabled on purpose:
+ *   a disabled control reads as "this does not concern you", a read-only one as "this is fixed".
+ * - `disabled`  - the field exists but is not part of this operation at all (Store Code while
+ *   editing).
+ */
+export type StoreFieldAccess = "editable" | "readonly" | "disabled";
+
+/**
+ * The access rule, in one place, per field.
+ *
+ * It replaces the old "everything except the four legacy keys is disabled while the backend is
+ * pending" rule (decision D2): the team asked for the new inputs to be usable now and for the
+ * backend to catch up later, so a field is editable unless its OWN descriptor says otherwise.
+ * The wire contract is unaffected - `toStoreWritePayload` still sends only what
+ * `STORE_WRITE_MODE` allows.
+ *
+ * `isCreating` is the only input besides the descriptor: `editLocked` means "filled in once, then
+ * fixed", which is exactly a create/edit distinction and nothing else.
+ */
+export const resolveStoreFieldAccess = (
+  field: StoreFormFieldDescriptor,
+  options: { isCreating: boolean }
+): StoreFieldAccess => {
+  if (field.alwaysReadOnly) {
+    return "readonly";
+  }
+
+  if (field.editLocked && !options.isCreating) {
+    return "disabled";
+  }
+
+  return "editable";
+};
 
 /** The fields above, grouped for rendering. Declaration order is the rendered order. */
 export const STORE_FORM_SECTIONS: StoreFormSection[] = (
@@ -231,43 +409,46 @@ export const STORE_FORM_SECTIONS: StoreFormSection[] = (
   fields: STORE_FORM_FIELDS.filter(field => field.section === id)
 }));
 
+/**
+ * The sections above, grouped into the two tabs, in rendered order.
+ *
+ * Derived from `STORE_FORM_SECTIONS` rather than declared again, so a section added to the field
+ * list appears on its tab without a second list to keep in step.
+ */
+export const STORE_FORM_TABS: StoreFormTab[] = (
+  Object.keys(STORE_FORM_TAB_TITLES) as StoreFormTabId[]
+).map(id => ({
+  id,
+  title: STORE_FORM_TAB_TITLES[id],
+  sections: STORE_FORM_SECTIONS.filter(section => STORE_FORM_TAB_SECTIONS[id].includes(section.id))
+}));
+
+/**
+ * Which tab holds a field - used to bring the admin to the error they cannot otherwise see.
+ *
+ * A validation message rendered inside a hidden tab is indistinguishable from a save that does
+ * nothing: the modal stays open, no field is marked, and the only visible effect is a click that
+ * appears ignored.
+ */
+export const findStoreFormTabForField = (key: StoreFormFieldKey): StoreFormTabId | undefined =>
+  STORE_FORM_TABS.find(tab => tab.sections.some(section => section.fields.some(field => field.key === key)))
+    ?.id;
+
 export type StoreFormLookupOptions = Record<StoreFormLookupSource, LookupOption[]>;
 
 /**
  * The option lists the form renders, resolved from the `lookups` prop.
  *
- * `SFC_PERSONS` deliberately excludes the out-of-scope state - it is a status, not a person - so
- * the form appends that option itself. Its label arrives already translated: taking the label
- * (a string) rather than `t` keeps this function memo-friendly, because `t` is a new function on
- * every render and a fresh `options` array is exactly what makes `CustomizableSelect` loop.
+ * No sentinel is appended any more: the SFC person picker that needed the "not in scope" option
+ * was removed from the screen (see `STORE_FORM_FIELDS`), so the exported `PERSON_NOT_IN_SCOPE`
+ * stays a data concern of `@/cms/mocks/storeLookups` and nothing here has to know about it.
+ *
+ * Returns a fresh object on every call, so call sites must memoise it against `lookups` - which
+ * is stable (a module-level object) - rather than against anything rebuilt per render.
  */
-export const buildStoreFormLookupOptions = (
-  lookups: StoreLookups,
-  sfcNotInScopeLabel: string
-): StoreFormLookupOptions => {
-  const notInScope: PersonLookupOption = {
-    value: PERSON_NOT_IN_SCOPE,
-    label: sfcNotInScopeLabel,
-    name: ""
-  };
-
-  return {
-    storeFormats: lookups.storeFormats,
-    storeZones: lookups.storeZones,
-    agmZones: lookups.agmZones,
-    rdPersons: lookups.rdPersons,
-    agmPersons: lookups.agmPersons,
-    gpmPersons: lookups.gpmPersons,
-    sfcPersons: [...lookups.sfcPersons, notInScope]
-  };
-};
-
-/** The packed district key of a record, or "" when it carries no complete Area pointer. */
-const packDistrictValue = (values: StoreAttributeFields): string => {
-  const { countryId, distId, provId } = values;
-
-  return countryId && provId && distId ? `${countryId}|${provId}|${distId}` : "";
-};
+export const buildStoreFormLookupOptions = (lookups: StoreLookups): StoreFormLookupOptions => ({
+  storeFormats: lookups.storeFormats
+});
 
 /** A discount a form field may hand over: `Number`, never `NaN`, and 0 for an empty field. */
 const toDiscount = (raw: string): number => {
@@ -289,26 +470,28 @@ export const toStoreFormDraft = (store: Store | null): StoreFormDraft => {
 
   return {
     text: {
-      districtValue: packDistrictValue(values),
+      area: {
+        countryId: values.countryId ?? "",
+        provId: values.provId ?? "",
+        distId: values.distId ?? ""
+      },
       en: values.en,
       th: values.th,
       storeCode: values.storeCode ?? "",
       rmsCode: values.rmsCode ?? "",
       storeFormat: values.storeFormat ?? "",
-      zone: values.zone ?? "",
       address: values.address ?? "",
       openTime: values.openTime ?? "",
       closeTime: values.closeTime ?? "",
       goLiveDate: values.goLiveDate ?? "",
       discount: String(values.discount),
-      rdCode: values.rdCode ?? "",
-      agmZone: values.agmZone ?? "",
-      agmCode: values.agmCode ?? "",
-      gpmCode: values.gpmCode ?? "",
-      sfcCode: values.sfcCode ?? "",
       storeManagerName: values.storeManagerName ?? "",
       storeManagerTel: values.storeManagerTel ?? "",
       storeEmail: values.storeEmail ?? "",
+      agmEmails: values.agmEmails ?? "",
+      gpmEmails: values.gpmEmails ?? "",
+      sfcEmails: values.sfcEmails ?? "",
+      operationHoEmails: values.operationHoEmails ?? "",
       storeTel: values.storeTel ?? "",
       tel2: values.tel2 ?? "",
       latitude: values.latitude === null || values.latitude === undefined ? "" : String(values.latitude),
@@ -323,27 +506,30 @@ export const toStoreFormDraft = (store: Store | null): StoreFormDraft => {
 /**
  * The values handed to `onSubmit`.
  *
- * `district` is the option the stored key points at. When it is `undefined` the record's own ids
- * are kept, so editing a store whose district left Area Management cannot silently drop the area
- * it still points at. The three ids are copied one by one, never spread: a caller may pass the
- * whole `Store`, and spreading it would carry `storeId`/`orgId`/`id` into form values.
+ * The three Area ids come from the draft's own `area`, which is seeded from the record, so editing
+ * a store whose district left Area Management cannot silently drop the area it still points at -
+ * the ids are only replaced when the admin actually picks something else.
+ *
+ * The trio is sent as a whole or not at all: a district code alone is ambiguous across provinces,
+ * and a province without its district is not a store location. So `distId === ""` yields no Area
+ * ids at all rather than two halves of a reference.
+ *
+ * The ids are copied one by one, never spread: a caller may pass the whole `Store`, and spreading
+ * it would carry `storeId`/`orgId`/`id` into form values.
  *
  * `latitude`/`longitude` go through `parseCoordinate` - the single converter in this feature - so
  * an empty or "TBC" field becomes `null` and never `0`/`NaN`.
  */
-export const fromStoreFormDraft = (
-  draft: StoreFormDraft,
-  district?: StoreDistrictOption,
-  storedAreaIds?: StoreFormAreaIds
-): StoreFormValues => {
+export const fromStoreFormDraft = (draft: StoreFormDraft): StoreFormValues => {
   const text = draft.text;
-  const areaIds: StoreFormAreaIds = district
-    ? { countryId: district.countryId, provId: district.provId, distId: district.distId }
-    : {
-      countryId: storedAreaIds?.countryId,
-      provId: storedAreaIds?.provId,
-      distId: storedAreaIds?.distId
-    };
+  const hasDistrict = text.area.distId !== "";
+  const areaIds: StoreFormAreaIds = hasDistrict
+    ? {
+      countryId: text.area.countryId,
+      provId: text.area.provId,
+      distId: text.area.distId
+    }
+    : { countryId: undefined, provId: undefined, distId: undefined };
 
   return {
     active: draft.active,
@@ -355,26 +541,26 @@ export const fromStoreFormDraft = (
     longitude: parseCoordinate(text.longitude),
     ...areaIds,
     address: text.address.trim(),
-    agmCode: text.agmCode.trim(),
-    agmZone: text.agmZone.trim(),
     closeTime: text.closeTime.trim(),
     goLiveDate: text.goLiveDate.trim(),
-    gpmCode: text.gpmCode.trim(),
     openTime: text.openTime.trim(),
-    rdCode: text.rdCode.trim(),
     remark: text.remark.trim(),
     rmsCode: text.rmsCode.trim(),
-    sfcCode: text.sfcCode.trim(),
     storeCode: text.storeCode.trim(),
     storeEmail: text.storeEmail.trim(),
+    // The four CC fields are normalised, not trimmed: trim alone would keep a trailing ";"
+    // (an empty entry) and a duplicated address, and both become a second mail target later.
+    agmEmails: normalizeEmailList(text.agmEmails),
+    gpmEmails: normalizeEmailList(text.gpmEmails),
+    sfcEmails: normalizeEmailList(text.sfcEmails),
+    operationHoEmails: normalizeEmailList(text.operationHoEmails),
     // The four formats come from `STORE_FORMATS`, and `Store.storeFormat` is already `StoreFormat`,
     // so the native select can only produce one of them (or "", which submission rules out).
     storeFormat: (text.storeFormat.trim() || undefined) as StoreFormat | undefined,
     storeManagerName: text.storeManagerName.trim(),
     storeManagerTel: text.storeManagerTel.trim(),
     storeTel: text.storeTel.trim(),
-    tel2: text.tel2.trim(),
-    zone: text.zone.trim()
+    tel2: text.tel2.trim()
   };
 };
 
@@ -421,7 +607,7 @@ export const validateStoreFormDraft = (
     missing.push("storeFormat");
   }
 
-  if (draft.text.districtValue === "") {
+  if (draft.text.area.distId === "") {
     missing.push("district");
   }
 

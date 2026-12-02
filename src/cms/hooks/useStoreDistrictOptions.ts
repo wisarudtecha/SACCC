@@ -11,9 +11,16 @@
 import { useMemo } from "react";
 import { useOrgAreaTrees } from "@/cms/hooks/useOrgAreaTrees";
 import { buildStoreDistrictOptions, type StoreDistrictOption } from "@/cms/utils/storeDistrictOptions";
+import type { AreaCountryTree } from "@/cms/types/area";
 
 interface UseStoreDistrictOptionsResult {
   options: StoreDistrictOption[];
+  /**
+   * The same hierarchy, nested. The district picker needs only the flat list, but the inline Area
+   * create dialog needs the two levels above a district (to choose a province, and to offer
+   * creating one), and re-fetching them there would be a second set of identical requests.
+   */
+  trees: AreaCountryTree[];
   isLoading: boolean;
   /**
    * One of the Area list reads failed. Threaded through on purpose: an empty `options` while the
@@ -31,5 +38,5 @@ export const useStoreDistrictOptions = (): UseStoreDistrictOptionsResult => {
   // array per render) is what keeps the option list stable across renders.
   const options = useMemo(() => buildStoreDistrictOptions(trees), [trees]);
 
-  return { options, isLoading, isError };
+  return { options, trees, isLoading, isError };
 };
