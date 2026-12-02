@@ -1,0 +1,36 @@
+{
+  "orgId": "LOTUSS",
+  "plan": "enterprise",
+  "skus": [
+    "CC-CORE",
+    "CC-AGENT",
+    "CC-KB",
+    "CC-CHAT",
+    "CC-CHANNEL",
+    "CC-GIS",
+    "CC-CAD",
+    "CC-BOT"
+  ],
+  "features": [
+    "entitlement.core",
+    "entitlement.agent.desktop",
+    "entitlement.kb",
+    "entitlement.kb.semantic_search",
+    "entitlement.chat",
+    "entitlement.bot",
+    "entitlement.gis",
+    "entitlement.cad",
+    "entitlement.channel.social",
+    "entitlement.audit",
+    "entitlement.rbac.advanced"
+  ],
+  "limits": {
+    "maxAgents": 250,
+    "maxStorageGB": 250,
+    "maxCasesPerMonth": 100000,
+    "maxAPICallsPerDay": 500000
+  },
+  "seats": { "used": 0, "max": 250 },
+  "renewedAt": "2026-12-01T00:00:00Z",
+  "expiresAt": "2027-12-01T00:00:00Z"
+}

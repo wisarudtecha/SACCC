@@ -6,8 +6,10 @@ import {
   ENTITLEMENT_FIXTURES,
   FIXTURE_TENANT_NAMES,
   isTenantEntitlements,
+  normalizeOrgKey,
   resolveFixture,
 } from "./index";
+import { FEATURE_CATALOG } from "@/core/config/entitlements/featureCatalog";
 
 describe("entitlement fixture registry", () => {
   it("every registered fixture satisfies the TenantEntitlements shape", () => {
@@ -21,6 +23,7 @@ describe("entitlement fixture registry", () => {
     expect(resolveFixture("SIH").plan).toBe("professional");
     expect(resolveFixture("SKY-AI").plan).toBe("essential");
     expect(resolveFixture("SKYICT").plan).toBe("enterprise");
+    expect(resolveFixture("LOTUSS").plan).toBe("enterprise");
   });
 
   it("matches organization names trim + case-insensitively", () => {
@@ -29,6 +32,30 @@ describe("entitlement fixture registry", () => {
     expect(resolveFixture("Sih").plan).toBe("professional");
     expect(resolveFixture("sky-ai").plan).toBe("essential");
     expect(resolveFixture("skyict").plan).toBe("enterprise");
+    expect(resolveFixture("lotuss").plan).toBe("enterprise");
+  });
+
+  it("treats every apostrophe style as the registered code", () => {
+    // "Lotus's" is the display name; LOTUSS is the tenant code. Someone typing the brand
+    // name must land on the enterprise fixture, not the Essential fallback — with either
+    // the ASCII apostrophe or the typographic one a phone keyboard produces.
+    expect(resolveFixture("Lotus's").plan).toBe("enterprise");
+    expect(resolveFixture("Lotus\u2019s").plan).toBe("enterprise");
+    expect(resolveFixture(" L\u2019OTUSS ").plan).toBe("enterprise");
+    expect(normalizeOrgKey("Lotus's")).toBe("LOTUSS");
+  });
+
+  it("grants the whole catalogue to the Enterprise 'everything' tenant", () => {
+    const fixture = resolveFixture("LOTUSS");
+    // "Uses everything" means every key the catalogue knows, including the GIS add-on the
+    // SKYICT/SKYCC fixtures deliberately leave out. Asserted against FEATURE_CATALOG so a
+    // newly catalogued feature forces a decision here instead of going quietly missing.
+    for (const feature of Object.keys(FEATURE_CATALOG)) {
+      expect(fixture.features, `missing ${feature}`).toContain(feature);
+    }
+    expect(fixture.features).toContain("entitlement.gis");
+    expect(fixture.skus).toContain("CC-GIS");
+    expect(fixture.seats.max).toBe(fixture.limits.maxAgents);
   });
 
   it("falls back to the Essential default for unknown or missing orgs", () => {
@@ -57,8 +84,11 @@ describe("entitlement fixture registry", () => {
 
   it("exposes tenant display names for the login selector", () => {
     expect(FIXTURE_TENANT_NAMES).toEqual(
-      expect.arrayContaining(["BMA", "SIH", "SKY-AI", "SKYICT"]),
+      expect.arrayContaining(["BMA", "SIH", "SKY-AI", "SKYICT", "LOTUSS"]),
     );
+    // The suggestions ARE the login keys, so the punctuated brand spelling must never be
+    // one of them: authentication would be attempted against a tenant that does not exist.
+    expect(FIXTURE_TENANT_NAMES).not.toContain("Lotus's");
   });
 });
 
