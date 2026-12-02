@@ -2736,4 +2736,184 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
 - **Check:** if a rejected-state assertion reads `action.meta.*`, build the action by hand; if the
   test passes with the creator, the reducer does not actually depend on that meta.
 
+### Extending a form: the existing fields keep their order AND their neighbours
 
+- **Date:** 2026-12-02
+- **Mistake:** Adding store attributes to the CRM Store form, the new fields were folded into the
+  existing block - `en, th, storeCode, rmsCode, storeFormat, active` - and `discount` was moved out
+  to an "Operation" section of its own. The user rejected it: the form as it was before the feature
+  had to look exactly as it did (Thai name, English name, discount, status, in that order and next
+  to each other), and everything new had to live in sections of its own. The same review removed a
+  warning banner that explained the backend did not accept the new values yet.
+- **Root Cause:** A section called "Identity" reads like a theme, so anything identity-ish was
+  considered a fair fit and the list was treated as an ordering to optimise. But the field order and
+  adjacency ARE the existing UI - the operator navigates by muscle memory, and a form that reorders
+  while gaining fields looks like a different screen. Separately, a banner about the backend is
+  developer-facing text placed in an operator-facing surface.
+- **Correct Behavior:** The legacy four are a contiguous block in their original order (Thai name
+  first - the order `crm/Form`'s config declared), with no new field inside it; the additions get
+  their own section directly below (`storeCodes`), and the backend caveat was deleted rather than
+  reworded.
+- **Prevention Rule:** When extending an existing form, reconstruct the pre-change field list and
+  order from history (`git show <commit>^:<file>`) before touching the descriptors, then keep that
+  order as one block and add new fields in NEW sections. Never move, merge or rename an existing
+  field as a side effect of adding one - if a field seems to belong elsewhere, that is a separate
+  decision to ask about. And when a screen is used by operators, a message about backend readiness
+  does not belong in it: either the value persists and needs no note, or it does not and the note
+  belongs in the ticket.
+
+### A mocked `t` makes a wrong translation key invisible
+
+- **Date:** 2026-12-02
+- **Mistake:** The Store form's new tab labels were added to the catalogs as
+  `crud.store.form.tabs.general` / `tabs.additional`, while the code asked for
+  `crud.store.form.tab.general` / `tab.additional` (singular). `tsc -b` passed, `pnpm lint` passed,
+  and **all 52 store tests passed** - the test file mocks `useTranslation` as `t: key => key`, so it
+  asserts the KEY string and cannot notice that the catalog does not contain it. The first symptom
+  was in the browser: the tab strip rendered the literal text `crud.store.form.tab.general`.
+- **Root Cause:** A stub that echoes its input is a contract test for the *call site* only. It
+  proves the component asks for a key; it proves nothing about the catalog. The same blind spot
+  hides a renamed key, a key nested one level too deep, and a key added to `en` but not to `th`/`cn`.
+- **Correct Behavior:** The mismatch was found by rendering the real catalogs in a browser and
+  reading the tab labels. The fix was one rename, applied through a script that asserts the new key
+  resolves and the old one is gone, in all three catalogs.
+- **Prevention Rule:** For anything whose whole value is a catalog string (tab labels, section
+  headings, standalone messages), a key-echoing `t` mock is not verification. Either add a unit test
+  that loads the real catalogs and asserts the key resolves to a non-key string, or render the
+  surface once with the real catalogs before calling it done. Treat "the text on screen looks like
+  a dotted path" as the symptom to grep for - and when adding a key, add it to `en`, `th` and `cn`
+  and machine-check all three in the same change.
+
+- **Date:** 2026-12-02
+- **Mistake:** The Store form's new Loop Email TO field got its own "not a valid email address"
+  message rendered from `handleSubmit`. Typing two addresses into it and pressing Save produced
+  **no message and no submit**: the browser's own `type="email"` constraint blocked the submit event
+  before the handler ran, so the app's message could never appear and the only feedback was the
+  native bubble (which does not say which entry is wrong). My own test caught it - `submitted` was 0
+  and zero `[role="alert"]` elements existed - while the code looked right, and the comment above
+  `<form>` even argued `noValidate` was unnecessary because "no control carries a `required`
+  attribute".
+- **Root Cause:** `required` is not the only native constraint. `type="email"`, `type="url"`,
+  `min`/`max`/`step`, `pattern` and `maxlength` all take part in constraint validation, and a form
+  submit does not fire while any control is invalid. A handler-level validator and a native
+  constraint are two authorities for the same question, and the browser's is consulted first.
+- **Correct Behavior:** `<form onSubmit={...} noValidate>` on any form that validates itself, so the
+  app's validator is the single authority and its messages are the ones the user sees. One word,
+  plus the comment that says why it is there.
+- **Prevention Rule:** Before adding a self-validating form, ask whether any control carries a
+  native constraint - `required`, a typed input, `min`/`max`/`step`, `pattern`. If one does, either
+  put `noValidate` on the form or remove the constraint; otherwise the browser decides first,
+  silently, and your message is dead code. The test that proves it types a value the native
+  constraint rejects and asserts that YOUR message is rendered - a test that only types valid
+  values proves nothing about which authority runs.
+- **Example:**
+  ```tsx
+  // WRONG - type="email" blocks the submit event; the message below never renders
+  <form onSubmit={handleFormSubmit}>
+    <Input type="email" value={draft.text.storeEmail} .../>
+    {form.invalid.includes("storeEmail") && <p role="alert">...</p>}
+  </form>
+
+  // CORRECT - the handler is the only authority
+  <form onSubmit={handleFormSubmit} noValidate>
+  ```
+
+### A smoke harness needs a clean session, and its page must be an entry Vite transforms
+
+- **Date:** 2026-12-02
+- **Mistake:** Two dead ends in one browser smoke, each costing a round trip. (1) Credentials were
+  injected into `localStorage` and the first navigation signed straight back out with
+  `Session terminated: hard-cap`, because a **stale `session_hard_expiry`** left by an earlier
+  session in the same browser profile was already in the past - `startHardExpiry` is write-once, so
+  it returns the stale deadline and the first enforcement tick tears the session down. (2) A
+  temporary harness page placed in `public/` loaded the module graph but died with
+  `@vitejs/plugin-react can't detect preamble`, because files served straight out of `public/` are
+  never HTML-transformed, so the React refresh preamble is absent.
+- **Root Cause:** Both come of reusing somebody else's environment. Browser storage is not only
+  credentials - it carries deadlines and flags that decide whether the session survives. And
+  `public/` is for static assets, not for HTML entries: Vite only injects the preamble into HTML it
+  transforms (project-root entries).
+- **Correct Behavior:** Clear the whole storage (`localStorage.clear()`, `sessionStorage.clear()`)
+  before injecting a session, then re-add what is needed - never just the token. Put a temporary
+  harness page at the project root (or another configured entry) so Vite transforms it, and delete
+  it after the run.
+- **Prevention Rule:** When you drive a real browser with injected auth, reset the entire storage
+  first and treat any other surviving key as a possible cause of a silent sign-out. When a harness
+  page must load app modules it has to be an entry Vite transforms; `public/` is not one. And a
+  smoke that cannot reach the backend (CORS from a dev port the BFF does not allow) is not a reason
+  to change the app - mount the component in a harness with props instead, and say plainly what was
+  and was not exercised.
+- **Recurred 2026-12-02 - an injected session needs every key the guard reads, and the route comes
+  from the router, not from the feature folder.** With a fresh token the screen still bounced to
+  login: `ProtectedRoute` (
+  `if (!state.user || !state.token || !state.refreshToken || !state.isAuthenticated)`) also demands
+  a **refresh token**, and only `access_token` + `profile` had been written. Adding a non-empty
+  `refresh_token` made the session stick. Then `/cms/crm/stores` rendered the app's 404: the route
+  is registered as `/stores` under the `/cms` mount (`src/cms/App.tsx` + `ROUTE_PREFIX`), so the
+  guessed path was wrong - and the earlier attempt had never survived long enough to reveal it.
+  Also measured: the staging BFF allows `localhost:5173` (GraphQL answers 200) but not the fallback
+  port Vite picks when 5173 is busy, which is why the very first authenticated attempt looked like
+  a CORS problem.
+  **Prevention Rule (added):** read the guard's own condition and write every key it requires, not
+  the two you assume; take the URL from the route table; and when a dev server falls back to
+  another port, assume the backend's CORS allow-list did not follow it - check whether something is
+  already serving the expected port before starting a second one.
+- **Example:**
+  ```js
+  // WRONG - keeps a stale hard-expiry that signs the fresh session out on the first tick
+  localStorage.setItem("access_token", token);
+  localStorage.setItem("profile", JSON.stringify(profile));
+
+  // CORRECT - a fresh session starts from nothing
+  localStorage.clear();
+  sessionStorage.clear();
+  localStorage.setItem("access_token", token);
+  localStorage.setItem("profile", JSON.stringify(profile));
+  ```
+  ```text
+  WRONG  public/__smoke.html      -> "@vitejs/plugin-react can't detect preamble"
+  RIGHT  store-smoke.html (root)  -> transformed entry, preamble injected, components mount
+  ```
+
+### A generated artifact changed without its source is unverified by construction
+
+- **Date:** 2026-12-02
+- **Mistake:** Removing the Zone field meant deleting `STORE_ZONES` from
+  `src/cms/mocks/storeLookups.ts`, a file whose header says GENERATED - and its source roster
+  (`docs/loop Email Update (Mar 25).csv`) is not committed, so the generator could not be re-run to
+  prove the hand edit matches what it would now produce.
+- **Root Cause:** The artifact was treated as an ordinary source file because that is how it is
+  read. Its generator still asserted the old shape (`RAW_DISTINCT.zone`, a `zones` lookup,
+  `expectCount("STORE_ZONES", ...)`), so a hand edit alone would have been undone by the next
+  regeneration - or left the generator failing for whoever next had the CSV.
+- **Correct Behavior:** The generator and the artifact were changed together, every removal was
+  asserted by a script that fails when a pattern matches zero or more than once, and `node --check`
+  proved the script still parses. What could not be proven - that a real run produces the same file
+  - is stated as such rather than implied.
+- **Prevention Rule:** When a generated file must change and its source is unavailable, change the
+  generator in the same edit and say explicitly that regeneration was not run and why. Never leave
+  the generator asserting a shape the artifact no longer has: the next person with access to the
+  source inherits a failure they cannot attribute.
+
+
+
+### An edit anchored on part of a line deletes the rest of it, silently
+
+- **Date:** 2026-12-02
+- **Mistake:** Inserting a new effect before `handleSubmit` in `StoreFormModal.tsx`, the `old_string`
+  was written as `const handleSubmit = async () => {` followed by only the FIRST line of the two-line
+  comment below it. The tool matched the prefix, so the second comment line
+  (`` // `validateStoreFormDraft`. ``) disappeared - and `tsc -b` and ESLint both stayed green,
+  because a truncated comment is still valid TypeScript. It was caught only by re-reading the region
+  afterwards.
+- **Root Cause:** An edit primitive replaces exactly the literal it is given; nothing checks that the
+  match ended on a line boundary. A partial-line anchor therefore reads as "insert here" while
+  behaving as "insert here and delete the remainder of this line". Comments are the worst case: they
+  are the only lines whose deletion no compiler, linter or test can notice.
+- **Correct Behavior:** Anchor insertions on COMPLETE lines (start of one statement through the end of
+  the previous one), and re-read the edited region immediately afterwards - not just the file, and not
+  only when the tool reports an error.
+- **Prevention Rule:** Before any text edit that inserts or replaces code next to existing lines,
+  include the full neighbouring lines in `old_string`; never end it mid-line. Then read the edited
+  range back in the same turn. Green `tsc`/ESLint after an edit is evidence about SYNTAX, not about
+  whether the lines that were there are still there.
