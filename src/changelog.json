@@ -1,4 +1,10 @@
 {
+  "0.110.0": {
+    "date": "2026-12-02",
+    "segment": "MINOR",
+    "notes": "feat(crm): a store record now carries the full attribute set\n- A store now holds its location from the organization's own area list, its zone, its format, the people responsible for it, its opening hours, its coordinates, its address and its contact addresses - instead of only a name and a discount.\n- The store form is arranged in tabs and can create a missing district without leaving the form.\n- A store is reached through the country and province it belongs to: changing the country clears the province and the list, and choosing a store fills both back in, so a store cannot be left pointing at a district outside its province.\n- A district is labelled with its own name rather than a country-province-district string, and the list says so when nothing matches the chosen area.\n- Opening a store shows those extra attributes on their own tab, next to the columns the list already showed.\n- A store whose stored parents disagree with the area list is corrected only when its district code points at exactly one district; otherwise it is left as stored.\nfix(crm): the store list keeps a single filter\n- The store list again filters only by Active, which the server applies; the in-browser store-format filter that arrived with the new attributes has been removed.\n- Saving a store still sends only the fields the backend accepts today, so nothing changes on the wire until the backend supports the new ones.",
+    "author": "Wisarud Techa"
+  },
   "0.109.0": {
     "date": "2026-11-27",
     "segment": "MINOR",
