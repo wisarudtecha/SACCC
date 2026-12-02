@@ -79,6 +79,20 @@ export interface ViewProps<T> {
   onDelete?: (item: T) => void;
   onQueryChange?: (query: ViewProps<T>["query"]) => void;
   onView?: (item: T) => void;
+  /**
+   * Extra read-only content for the detail modal, rendered as its own TAB when
+   * `detailExtraTabLabel` is supplied - and below the column grid otherwise.
+   *
+   * Additive on purpose: the columns are what the detail modal has always shown, and a screen
+   * that wants to display more than its list columns (the CRM Store's attribute sections, for
+   * one) supplies this instead of adding columns it does not want in the table. Leaving it out
+   * leaves this component byte-for-byte as it behaved before.
+   */
+  detailExtra?: (item: T) => ReactNode;
+  /** Tab label for `detailExtra`. Supplying it is what turns the extra content into a tab. */
+  detailExtraTabLabel?: string;
+  /** Tab label for the column grid when tabs are in use. */
+  detailTabLabel?: string;
 }
 
 export const Cell = <T,>({ col, item }: CellProps<T>) => {
@@ -285,7 +299,10 @@ const View = <T extends { id?: string | number }>({
   onEdit,
   onDelete,
   onQueryChange = () => {},
-  onView
+  onView,
+  detailExtra,
+  detailExtraTabLabel,
+  detailTabLabel
 }: ViewProps<T>) => {
   // const permissions = usePermissions();
   const { t } = useTranslation();
@@ -988,6 +1005,9 @@ const View = <T extends { id?: string | number }>({
         open={!!viewDetail}
         title="Item Details"
         getImage={getItemImage}
+        renderExtra={detailExtra}
+        extraTabLabel={detailExtraTabLabel}
+        columnsTabLabel={detailTabLabel}
         onClose={() => setViewDetail(null)}
         onDelete={onDelete ? () => {
           if (!viewDetail) {

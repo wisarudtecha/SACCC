@@ -1,4 +1,5 @@
 // src/cms/components/crm/DetailModal.tsx
+import { type ReactNode, useState } from "react";
 import { X } from "lucide-react";
 import { useImageValidator } from "@/core/hooks/useImageValidator";
 import { useTranslation } from "@/core/hooks/useTranslation";
@@ -13,11 +14,24 @@ interface DetailModalProps<T> {
   open: boolean;
   title: string;
   getImage?: (item: T) => { url: string; alt: string } | null;
+  /**
+   * Extra read-only content - an extension point for a screen that holds more than its list
+   * columns show. Without `extraTabLabel` it renders BELOW the column grid (the behaviour every
+   * existing caller gets); with it, the two halves become two tabs and the modal opens on the
+   * columns, exactly as before.
+   */
+  renderExtra?: (item: T) => ReactNode;
+  /** Tab label for the extension. Supplying it is what turns the extra content into a tab. */
+  extraTabLabel?: string;
+  /** Tab label for the column grid when tabs are in use. Defaults to `title`. */
+  columnsTabLabel?: string;
   onClose: () => void;
   onDelete?: () => void;
   onEdit?: () => void;
   onImageClick?: (url: string, alt: string) => void;
 }
+
+type DetailTab = "columns" | "extra";
 
 const DetailModal = <T,>({
   columns,
@@ -25,6 +39,9 @@ const DetailModal = <T,>({
   open,
   title,
   getImage,
+  renderExtra,
+  extraTabLabel,
+  columnsTabLabel,
   onClose,
   onDelete,
   onEdit,
@@ -34,9 +51,22 @@ const DetailModal = <T,>({
   const imageStatus = useImageValidator(image?.url);
   const { t } = useTranslation();
 
+  // Which tab is open, and the record it belongs to. A record change re-seeds the tab the same way
+  // the store form re-seeds its draft: opening a different row must not land on the second tab.
+  const [tabState, setTabState] = useState<{ data: T | null; tab: DetailTab }>({ data, tab: "columns" });
+
+  if (tabState.data !== data) {
+    setTabState({ data, tab: "columns" });
+  }
+
   if (!open || !data) {
     return null;
   }
+
+  const tabsEnabled = Boolean(renderExtra !== undefined && extraTabLabel);
+  const tab = tabState.tab;
+  const showColumns = !tabsEnabled || tab === "columns";
+  const showExtra = renderExtra !== undefined && (!tabsEnabled || tab === "extra");
 
   const imageUrl = imageStatus === "valid" && image?.url ? image?.url : "/images/crm/placeholder.svg";
 
@@ -62,23 +92,81 @@ const DetailModal = <T,>({
           </div>
         )}
 
-        <div className="py-6">
-          {/* Two-column grid layout */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {columns.map(col => (
-              <div
-                key={String(col.key)}
-                className={getColSpanClass(col as unknown as Column<unknown>)}
-              >
-                <label className="text-gray-500 dark:text-gray-400 text-sm">{col.label}</label>
+        {tabsEnabled && (
+          <div
+            role="tablist"
+            aria-label={title}
+            className="mb-2 flex gap-1 border-b border-gray-200 dark:border-gray-700"
+          >
+            <button
+              type="button"
+              role="tab"
+              id="detail-modal-tab-columns"
+              aria-selected={tab === "columns"}
+              aria-controls="detail-modal-panel"
+              tabIndex={tab === "columns" ? 0 : -1}
+              onClick={() => setTabState({ data, tab: "columns" })}
+              className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium transition ${
+                tab === "columns"
+                  ? "border-brand-500 text-brand-600 dark:border-brand-400 dark:text-brand-400"
+                  : "border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white/90"
+              }`}
+            >
+              {columnsTabLabel ?? title}
+            </button>
 
-                <div className="text-black dark:text-white font-semibold">
-                  {/* {col.render ? col.render(data) : String(data[col.key as keyof T] || "")} */}
-                  <Cell col={col} item={data} />
-                </div>
-              </div>
-            ))}
+            <button
+              type="button"
+              role="tab"
+              id="detail-modal-tab-extra"
+              aria-selected={tab === "extra"}
+              aria-controls="detail-modal-panel"
+              tabIndex={tab === "extra" ? 0 : -1}
+              onClick={() => setTabState({ data, tab: "extra" })}
+              className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium transition ${
+                tab === "extra"
+                  ? "border-brand-500 text-brand-600 dark:border-brand-400 dark:text-brand-400"
+                  : "border-transparent text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-white/90"
+              }`}
+            >
+              {extraTabLabel}
+            </button>
           </div>
+        )}
+
+        <div
+          id={tabsEnabled ? "detail-modal-panel" : undefined}
+          role={tabsEnabled ? "tabpanel" : undefined}
+          aria-labelledby={tabsEnabled ? (tab === "columns" ? "detail-modal-tab-columns" : "detail-modal-tab-extra") : undefined}
+        >
+          {showColumns && (
+            <div className="py-6">
+              {/* Two-column grid layout */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {columns.map(col => (
+                  <div
+                    key={String(col.key)}
+                    className={getColSpanClass(col as unknown as Column<unknown>)}
+                  >
+                    <label className="text-gray-500 dark:text-gray-400 text-sm">{col.label}</label>
+
+                    <div className="text-black dark:text-white font-semibold">
+                      {/* {col.render ? col.render(data) : String(data[col.key as keyof T] || "")} */}
+                      <Cell col={col} item={data} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* The extension point. With tabs it is the second tab's whole body; without them it is
+              appended below the grid, so a screen that only wanted extra detail needed no change. */}
+          {showExtra && (
+            <div className={showColumns ? "border-t border-gray-200 pb-6 dark:border-gray-700" : "pb-6"}>
+              {renderExtra(data)}
+            </div>
+          )}
         </div>
 
         <div className="flex gap-2 justify-end pt-4 border-t border-gray-200 dark:border-gray-700">
