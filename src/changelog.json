@@ -1,4 +1,10 @@
 {
+  "0.111.0": {
+    "date": "2026-12-03",
+    "segment": "MINOR",
+    "notes": "feat(cms): areas can be imported from a spreadsheet\n- Area Management now has an Import action: choose an .xlsx or .csv file, have it checked before anything is sent, upload it, and see what the server reports back. Countries, provinces and districts no longer have to be typed in one record at a time.\n- The dialog offers a template with the columns the import expects, and the download keeps working when the application is served from a sub-path.\n- Importing needs the area create permission, because it creates records. The area lists refresh on their own after a successful import.\n- The dialog does not preview rows or list per-row errors: checking the data belongs to the server, and this version reports its answer rather than guessing at one.\nfix(core): a rejected upload says why\n- When the server rejects an upload, the message now shows the reason it gave instead of a generic failure, so a missing file field or an unknown input name can be acted on directly.",
+    "author": "Wisarud Techa"
+  },
   "0.110.0": {
     "date": "2026-12-02",
     "segment": "MINOR",
