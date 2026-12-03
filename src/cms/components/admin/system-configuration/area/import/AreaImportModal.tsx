@@ -20,13 +20,10 @@ import { Modal } from "@/core/components/ui/modal";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import Button from "@/core/components/ui/button/Button";
 import { formatFileSize } from "@/core/utils/formatFileSize";
-import {
-  IMPORT_ACCEPT_ATTRIBUTE,
-  IMPORT_MAX_FILE_SIZE_BYTES
-} from "@/core/utils/importFile";
-import { getAreaImportTemplateUrl } from "./areaImportConfig";
-import { useAreaImport } from "./useAreaImport";
+import { useFileImport } from "@/core/components/import/useFileImport";
+import { getAreaImportTemplateUrl, useAreaImportDefinition } from "./areaImportConfig";
 import AreaImportFileInfo from "./AreaImportFileInfo";
+import type { AreaImportReport } from "@/cms/types/areaImport";
 import AreaImportResultPanel from "./AreaImportResultPanel";
 
 interface AreaImportModalProps {
@@ -50,6 +47,9 @@ const AreaImportModal: React.FC<AreaImportModalProps> = ({
   const { t } = useTranslation();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Area supplies the definition; the flow itself is shared. `result` is the report
+  // the panel renders (Area's mapResult produced it).
+  const definition = useAreaImportDefinition();
   const {
     file,
     validation,
@@ -57,13 +57,15 @@ const AreaImportModal: React.FC<AreaImportModalProps> = ({
     isUploading,
     canUpload,
     isConfigured,
-    report,
+    rules,
+    acceptAttribute,
+    result: report,
     message,
     selectFile,
     removeFile,
     reset,
     upload
-  } = useAreaImport({ onSuccess, onError });
+  } = useFileImport<AreaImportReport | null>({ definition, onSuccess, onError });
 
   // Reopening starts clean. Keyed on the open transition rather than on `isOpen`
   // alone: an effect that also re-ran when the phase settled would wipe the result
@@ -78,7 +80,7 @@ const AreaImportModal: React.FC<AreaImportModalProps> = ({
 
   const templateUrl = useMemo(() => getAreaImportTemplateUrl(), []);
 
-  const sizeLimitLabel = formatFileSize(IMPORT_MAX_FILE_SIZE_BYTES);
+  const sizeLimitLabel = formatFileSize(rules.maxSizeBytes);
 
   const validationMessage = validation.valid
     ? ""
@@ -207,7 +209,7 @@ const AreaImportModal: React.FC<AreaImportModalProps> = ({
         ref={fileInputRef}
         id={FILE_INPUT_ID}
         type="file"
-        accept={IMPORT_ACCEPT_ATTRIBUTE}
+        accept={acceptAttribute}
         onChange={handleInputChange}
         disabled={isUploading}
         aria-describedby={FILE_HINT_ID}

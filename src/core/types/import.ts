@@ -31,3 +31,57 @@ export interface ImportFileRules {
   mimeTypes: readonly string[];
   maxSizeBytes: number;
 }
+
+/** Where the import flow currently stands, used to drive the dialog's controls. */
+export type ImportPhase = "idle" | "ready" | "uploading" | "success" | "failed";
+
+/**
+ * What a module supplies to use the shared import flow.
+ *
+ * Deliberately narrow: everything the flow needs from a module is a way to send the
+ * file and a way to phrase the outcome. Nothing here describes what the file *is* -
+ * the counters, the row maths and the result panel stay in the module, because a
+ * Product import and an Area import do not agree on what "updated" means.
+ *
+ * Built by a hook in the module (`useAreaImportDefinition`), not exported as a
+ * constant, because `upload` closes over an RTK Query mutation.
+ */
+export interface ImportDefinition<TResult = unknown> {
+  /** Shown as a hint and disables Upload. Defaults to configured. */
+  isConfigured?: boolean;
+  /** Copy for the un-configured state; the module owns its wording. */
+  notConfiguredMessage?: string;
+
+  /** Sends the file. Must reject on failure - the hook reads the rejection. */
+  upload: (file: File) => Promise<unknown>;
+  /**
+   * Turns the response into whatever the module's result panel renders.
+   *
+   * Receives the response exactly as `upload` resolved it: the full
+   * `{ status, msg, data, desc }` envelope on the GraphQL transport, the bare
+   * payload on REST. A module that needs `data` unwraps it here.
+   */
+  mapResult?: (response: unknown) => TResult | null;
+
+  /**
+   * The success sentence, from the module's own reading of the response. When it
+   * returns nothing, the hook falls back to the envelope's message, then to
+   * `successFallbackMessage`.
+   */
+  getSuccessMessage?: (response: unknown) => string | null;
+  /** Localized last resort for the success sentence. */
+  successFallbackMessage?: string;
+  /** Module-specific failure wording, tried before the generic chain. */
+  getErrorMessage?: (error: unknown) => string | null;
+  /** Localized last resort for a failure. */
+  unknownErrorMessage?: string;
+
+  /**
+   * Clears the module's transport state when the dialog resets (RTK Query's
+   * `mutation.reset`), so a stale error from the previous attempt cannot surface.
+   */
+  onResetTransport?: () => void;
+
+  /** Overrides the shared file rules; anything omitted keeps the shared default. */
+  rules?: Partial<ImportFileRules>;
+}
