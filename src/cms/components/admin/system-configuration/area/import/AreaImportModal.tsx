@@ -57,7 +57,7 @@ const AreaImportModal: React.FC<AreaImportModalProps> = ({
     isUploading,
     canUpload,
     isConfigured,
-    summary,
+    report,
     message,
     selectFile,
     removeFile,
@@ -297,7 +297,7 @@ const AreaImportModal: React.FC<AreaImportModalProps> = ({
 
       {isSettled && (
         <div className="mt-4">
-          <AreaImportResultPanel summary={summary} message={message} onStartNew={reset} />
+          <AreaImportResultPanel report={report} message={message} onStartNew={reset} />
         </div>
       )}
 

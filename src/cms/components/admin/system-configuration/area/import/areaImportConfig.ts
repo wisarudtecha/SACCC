@@ -5,6 +5,21 @@
  */
 
 /**
+ * Heading keys for the collapsed detail sections of the result panel.
+ *
+ * Whole key strings, not `report.group.${key}` at the call site: a template literal
+ * is invisible to every source scan, so a typo would render a dotted path inside
+ * the success panel. Kept in this React-free module so areaImportI18n.test.ts can
+ * assert every one of them against the real catalogs.
+ */
+export const AREA_IMPORT_DETAIL_GROUP_KEYS = {
+  rows: "crud.area.import.report.group.rows",
+  countries: "crud.area.import.report.group.countries",
+  provinces: "crud.area.import.report.group.provinces",
+  districts: "crud.area.import.report.group.districts"
+} as const;
+
+/**
  * Where the downloadable import template lives, relative to `public/`.
  *
  * The file is committed at public/import/templates/areaLists_with_IDs.csv - the

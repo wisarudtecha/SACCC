@@ -2964,15 +2964,35 @@
           "unavailable": "暂无模板文件"
         },
         "summary": {
-          "rowsParsed": "已读取行数",
-          "countriesCreated": "新建国家",
-          "countriesSkipped": "跳过国家",
-          "provincesCreated": "新建省份",
-          "provincesSkipped": "跳过省份",
-          "districtsCreated": "新建区/县",
-          "districtsSkipped": "跳过区/县",
-          "rowsSkippedBadDist": "跳过行 · 区/县无效",
-          "rowsSkippedDupDist": "跳过行 · 区/县重复"
+          "rowsParsed": "从文件读取的行数",
+          "countriesCreated": "新增国家",
+          "countriesSkipped": "已存在的国家",
+          "provincesCreated": "新增府/省",
+          "provincesSkipped": "已存在的府/省",
+          "districtsCreated": "新增区/县",
+          "districtsSkipped": "已存在的区/县",
+          "rowsSkippedBadDist": "跳过行 · 区/县编号格式无效",
+          "rowsSkippedDupDist": "跳过行 · 区/县编号在文件内重复"
+        },
+        "report": {
+          "rows_created": "新增行",
+          "rows_created_hint": "插入了新区/县的行数",
+          "rows_existing": "已存在",
+          "rows_existing_hint": "未写入任何数据，该区/县已在库中",
+          "rows_failed": "未导入的行",
+          "rows_failed_hint": "因区/县编号格式无效或在文件内重复而被跳过",
+          "no_update": "导入只会新增或跳过，不会修改已有记录，因此没有“更新”数量。",
+          "details_show": "查看所有数字",
+          "details_hide": "收起所有数字",
+          "not_reported": "服务端未返回该数字",
+          "dry_run_title": "仅模拟 — 未写入数据",
+          "dry_run_message": "服务端已处理文件，但没有写入数据库。",
+          "group": {
+            "rows": "行",
+            "countries": "国家",
+            "provinces": "府/省",
+            "districts": "区/县"
+          }
         },
         "success": {
           "title": "导入完成",

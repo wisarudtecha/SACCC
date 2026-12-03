@@ -67,6 +67,50 @@ export type AreaImportSummaryField =
 export type AreaImportSummary = Partial<Record<AreaImportSummaryField, number>>;
 
 /**
+ * How many CSV **rows** the import created, found already there, or could not use.
+ *
+ * The backend reports per-level record counts, not row outcomes, so these are
+ * derived (see `deriveAreaImportRowTotals`). A row of this file is one district
+ * with its country and province, which is what makes the district counters the row
+ * counters: one district inserted per usable row, and a district already on record
+ * is a row that changed nothing.
+ *
+ * Every value is optional and the same rule as the raw counts applies: an input
+ * the server did not send leaves the derived value absent rather than summing a
+ * partial picture into a number that looks complete.
+ */
+export interface AreaImportRowTotals {
+  /** Rows that inserted a new district. */
+  created?: number;
+  /** Rows whose district was already on record - nothing was written. */
+  existing?: number;
+  /** Rows the server skipped: district id malformed, or repeated within the file. */
+  failed?: number;
+  /** created + existing. */
+  succeeded?: number;
+  /** Rows read from the file. */
+  parsed?: number;
+}
+
+/**
+ * Everything the result panel renders.
+ *
+ * `counts` is the raw report (kept for the collapsed detail view, which shows the
+ * server's own numbers), `rows` is what the panel leads with, and `dryRun` decides
+ * whether any of it describes a real write at all.
+ */
+export interface AreaImportReport {
+  counts: AreaImportSummary;
+  rows: AreaImportRowTotals;
+  /**
+   * `true` = the server simulated only, `false` = it committed, `null` = it did
+   * not say. Three values, never two: defaulting a missing flag to `false` would
+   * present a simulation as a completed import.
+   */
+  dryRun: boolean | null;
+}
+
+/**
  * Maps a summary field to the name the backend uses for it. A field left
  * undefined is not read at all - see AREA_IMPORT_SUMMARY_FIELDS.
  */

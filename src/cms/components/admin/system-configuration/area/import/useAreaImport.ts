@@ -23,10 +23,10 @@ import {
   readGraphQLErrorMessage
 } from "@/core/utils/apiResponseStatus";
 import { AREA_IMPORT_FILE_RULES, validateAreaImportFile } from "@/cms/utils/areaImportFile";
-import { mapAreaImportSummary } from "@/cms/utils/areaImportResponse";
+import { buildAreaImportReport, pickAreaImportSuccessMessage } from "@/cms/utils/areaImportResponse";
 import type {
   AreaImportPhase,
-  AreaImportSummary,
+  AreaImportReport,
   AreaImportValidationResult
 } from "@/cms/types/areaImport";
 
@@ -48,8 +48,8 @@ export interface UseAreaImportResult {
   canUpload: boolean;
   /** False while the endpoint placeholder in @/cms/store/api/area is still empty. */
   isConfigured: boolean;
-  /** Counts the backend reported, or null when it reported none. */
-  summary: AreaImportSummary | null;
+  /** Row outcomes plus the raw counters, or null when the response carried none. */
+  report: AreaImportReport | null;
   /** The success or failure sentence currently shown, or "". */
   message: string;
   selectFile: (file: File) => void;
@@ -70,7 +70,7 @@ export const useAreaImport = ({
   const [file, setFile] = useState<File | null>(null);
   const [validation, setValidation] = useState<AreaImportValidationResult>(VALID);
   const [phase, setPhase] = useState<AreaImportPhase>("idle");
-  const [summary, setSummary] = useState<AreaImportSummary | null>(null);
+  const [report, setReport] = useState<AreaImportReport | null>(null);
   const [message, setMessage] = useState("");
 
   // The guard that actually stops a double submit: isLoading is only true from the
@@ -89,7 +89,7 @@ export const useAreaImport = ({
   const isUploading = isMutating || isSubmittingRef.current;
 
   const clearOutcome = useCallback(() => {
-    setSummary(null);
+    setReport(null);
     setMessage("");
   }, []);
 
@@ -152,14 +152,19 @@ export const useAreaImport = ({
         throw new Error(readEnvelopeMessage(response as { status?: unknown; msg?: unknown; message?: unknown; desc?: unknown }) || resolveApiError(response));
       }
 
-      const successMessage = resolveApiMessage(response, t("crud.area.import.success.message"));
+      // `msg: "Success"` is an acknowledgement, not a sentence - the dialog's own
+      // translated wording is shown instead when that is all the server sent.
+      const successMessage = pickAreaImportSuccessMessage(
+        resolveApiMessage(response, ""),
+        t("crud.area.import.success.message")
+      );
       // The counts sit in `data` when the envelope survived, and are the response
       // itself when it did not. The adapter ignores keys it was not told to read,
       // so handing it the wrong one is harmless rather than wrong.
-      const summaryPayload = (response as { data?: unknown } | null)?.data ?? response;
+      const reportPayload = (response as { data?: unknown } | null)?.data ?? response;
 
       if (isMountedRef.current) {
-        setSummary(mapAreaImportSummary(summaryPayload));
+        setReport(buildAreaImportReport(reportPayload));
         setMessage(successMessage);
         setPhase("success");
       }
@@ -196,7 +201,7 @@ export const useAreaImport = ({
     isUploading,
     canUpload: Boolean(file) && validation.valid && !isUploading && isConfigured,
     isConfigured,
-    summary,
+    report,
     message,
     selectFile,
     removeFile,

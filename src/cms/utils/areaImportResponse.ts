@@ -19,8 +19,14 @@
  * A value the server did not send stays out of the result, and `null` still means
  * "nothing to show" - the dialog then states a plain success. A 0 is shown when
  * the server itself sent 0, because that is a real measurement.
+ *
+ * The panel leads with ROW outcomes (created / already on record / not imported),
+ * which the backend does not report directly - see deriveAreaImportRowTotals for
+ * how they are derived and why the country/province counters are not part of it.
  */
 import type {
+  AreaImportReport,
+  AreaImportRowTotals,
   AreaImportSummary,
   AreaImportSummaryField,
   AreaImportSummaryFieldMap
@@ -116,4 +122,120 @@ export const mapAreaImportSummary = (
   }
 
   return Object.keys(summary).length > 0 ? summary : null;
+};
+
+/**
+ * `dryRun` as a three-state flag.
+ *
+ * Only a real boolean counts. A missing value stays `null` and is rendered as
+ * "the server did not say" - treating it as `false` would announce a simulation as
+ * a completed import, which is the one mistake this panel must not make.
+ */
+const readDryRun = (record: Record<string, unknown>): boolean | null => {
+  const value = record.dryRun;
+  return typeof value === "boolean" ? value : null;
+};
+
+const sumOf = (...values: (number | undefined)[]): number | undefined =>
+  // Any missing input makes the sum meaningless rather than smaller: "failed = 18"
+  // read off one of two skip reasons would look like a measurement of both.
+  values.every(value => value !== undefined)
+    ? values.reduce<number>((total, value) => total + (value as number), 0)
+    : undefined;
+
+const add = (a: number | undefined, b: number | undefined): number | undefined =>
+  a !== undefined && b !== undefined ? a + b : undefined;
+
+/**
+ * Bare acknowledgements this BFF answers with, in the `msg` field.
+ *
+ * An import that succeeds returns `msg: "Success"`, which is not a sentence and not
+ * localized - printed under a Thai heading it reads like an unfinished screen. When
+ * the server's message is one of these, the dialog's own translated sentence is
+ * used instead; anything with actual content is passed through untouched.
+ */
+const GENERIC_SUCCESS_TOKENS = ["success", "ok", "succeeded", "true", "done"];
+
+/** The server's success wording when it says something, the localized one otherwise. */
+export const pickAreaImportSuccessMessage = (
+  serverMessage: string,
+  fallback: string
+): string => {
+  const trimmed = serverMessage.trim();
+
+  if (!trimmed || GENERIC_SUCCESS_TOKENS.includes(trimmed.toLowerCase())) {
+    return fallback;
+  }
+
+  return serverMessage;
+};
+
+/**
+ * Turns the per-level record counts into the row outcomes the panel leads with.
+ *
+ * The mapping rests on one property of the file format: a row is one district,
+ * carrying its country and province with it. So
+ *   - a row that inserted a district  -> `districtsCreated`
+ *   - a row whose district exists     -> `districtsSkipped` (nothing was written)
+ *   - a row the server could not use  -> rowsSkippedBadDist + rowsSkippedDupDist
+ * and `rowsParsed` is the denominator.
+ *
+ * Country and province counts are deliberately NOT used for this: one country is
+ * shared by hundreds of rows, so those are record counts, not row counts, and
+ * adding them would inflate the total by an arbitrary multiple.
+ *
+ * There is no "updated" row. The operation inserts or skips; a record already on
+ * record is never edited, which is why the panel says so instead of printing an
+ * update count of 0.
+ */
+export const deriveAreaImportRowTotals = (counts: AreaImportSummary): AreaImportRowTotals => {
+  const created = counts.districtsCreated;
+  const existing = counts.districtsSkipped;
+  const failed = sumOf(counts.rowsSkippedBadDist, counts.rowsSkippedDupDist);
+  const succeeded = add(created, existing);
+  const parsed = counts.rowsParsed;
+
+  // Assigned one at a time rather than returned in a literal with undefined values:
+  // an absent figure must be an ABSENT KEY, so `"failed" in rows` answers "did the
+  // server give us enough to compute this?" - which is what the panel checks before
+  // it renders a dash.
+  const rows: AreaImportRowTotals = {};
+
+  if (created !== undefined) {
+    rows.created = created;
+  }
+  if (existing !== undefined) {
+    rows.existing = existing;
+  }
+  if (failed !== undefined) {
+    rows.failed = failed;
+  }
+  if (succeeded !== undefined) {
+    rows.succeeded = succeeded;
+  }
+  if (parsed !== undefined) {
+    rows.parsed = parsed;
+  }
+
+  return rows;
+};
+
+/**
+ * The whole result panel payload, or `null` when the response carried neither
+ * counts nor a dry-run flag - in which case the dialog states a plain success.
+ */
+export const buildAreaImportReport = (payload: unknown): AreaImportReport | null => {
+  if (!payload || typeof payload !== "object") {
+    return null;
+  }
+
+  const record = payload as Record<string, unknown>;
+  const counts = mapAreaImportSummary(record) ?? {};
+  const dryRun = readDryRun(record);
+
+  if (Object.keys(counts).length === 0 && dryRun === null) {
+    return null;
+  }
+
+  return { counts, rows: deriveAreaImportRowTotals(counts), dryRun };
 };

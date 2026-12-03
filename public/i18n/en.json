@@ -3075,15 +3075,35 @@
           "unavailable": "Template not available yet"
         },
         "summary": {
-          "rowsParsed": "Rows read",
-          "countriesCreated": "Countries created",
-          "countriesSkipped": "Countries skipped",
-          "provincesCreated": "Provinces created",
-          "provincesSkipped": "Provinces skipped",
-          "districtsCreated": "Districts created",
-          "districtsSkipped": "Districts skipped",
-          "rowsSkippedBadDist": "Rows skipped · invalid district",
-          "rowsSkippedDupDist": "Rows skipped · duplicate district"
+          "rowsParsed": "Rows read from the file",
+          "countriesCreated": "Countries added",
+          "countriesSkipped": "Countries already on record",
+          "provincesCreated": "Provinces added",
+          "provincesSkipped": "Provinces already on record",
+          "districtsCreated": "Districts added",
+          "districtsSkipped": "Districts already on record",
+          "rowsSkippedBadDist": "Rows skipped · district ID invalid",
+          "rowsSkippedDupDist": "Rows skipped · district ID repeated in the file"
+        },
+        "report": {
+          "rows_created": "Rows added",
+          "rows_created_hint": "Rows that inserted a new district",
+          "rows_existing": "Already on record",
+          "rows_existing_hint": "Nothing was written — the district already existed",
+          "rows_failed": "Rows not imported",
+          "rows_failed_hint": "Skipped because the district ID was invalid or repeated",
+          "no_update": "An import adds or skips — it never edits a record that already exists, so there is no updated count.",
+          "details_show": "Show every number",
+          "details_hide": "Hide every number",
+          "not_reported": "The server did not report this number",
+          "dry_run_title": "Simulation only — nothing was saved",
+          "dry_run_message": "The server processed the file without writing to the database.",
+          "group": {
+            "rows": "Rows",
+            "countries": "Countries",
+            "provinces": "Provinces",
+            "districts": "Districts"
+          }
         },
         "success": {
           "title": "Import finished",

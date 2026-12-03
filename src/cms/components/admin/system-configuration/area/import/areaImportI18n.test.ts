@@ -13,6 +13,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { AreaImportValidationErrorCode } from "@/cms/types/areaImport";
 import { AREA_IMPORT_SUMMARY_FIELD_ORDER } from "@/cms/utils/areaImportResponse";
+import { AREA_IMPORT_DETAIL_GROUP_KEYS } from "./areaImportConfig";
 
 /**
  * Every code the dialog can pass into the error key.
@@ -65,6 +66,28 @@ describe("area import dialog i18n coverage", () => {
 
   it("labels every file-check failure the dialog can report", () => {
     const keys = Object.keys(VALIDATION_CODES).map(code => `crud.area.import.error.${code}`);
+
+    expect(missingLabels(keys)).toEqual([]);
+  });
+
+  it("labels the row totals, the disclosure and the dry-run notice", () => {
+    // Whole key strings on purpose: these are literals at the call site, so a typo
+    // reaches the panel as a dotted path with nothing else to catch it.
+    const keys = [
+      "crud.area.import.report.rows_created",
+      "crud.area.import.report.rows_created_hint",
+      "crud.area.import.report.rows_existing",
+      "crud.area.import.report.rows_existing_hint",
+      "crud.area.import.report.rows_failed",
+      "crud.area.import.report.rows_failed_hint",
+      "crud.area.import.report.no_update",
+      "crud.area.import.report.details_show",
+      "crud.area.import.report.details_hide",
+      "crud.area.import.report.not_reported",
+      "crud.area.import.report.dry_run_title",
+      "crud.area.import.report.dry_run_message",
+      ...Object.values(AREA_IMPORT_DETAIL_GROUP_KEYS)
+    ];
 
     expect(missingLabels(keys)).toEqual([]);
   });

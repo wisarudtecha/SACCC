@@ -3073,15 +3073,35 @@
           "unavailable": "ยังไม่มีไฟล์ต้นแบบ"
         },
         "summary": {
-          "rowsParsed": "แถวที่อ่านได้",
-          "countriesCreated": "สร้างประเทศใหม่",
-          "countriesSkipped": "ข้ามประเทศ",
-          "provincesCreated": "สร้างจังหวัดใหม่",
-          "provincesSkipped": "ข้ามจังหวัด",
-          "districtsCreated": "สร้างเขตใหม่",
-          "districtsSkipped": "ข้ามเขต",
-          "rowsSkippedBadDist": "แถวที่ข้าม · เขตไม่ถูกต้อง",
-          "rowsSkippedDupDist": "แถวที่ข้าม · เขตซ้ำ"
+          "rowsParsed": "แถวที่อ่านได้จากไฟล์",
+          "countriesCreated": "ประเทศที่เพิ่มใหม่",
+          "countriesSkipped": "ประเทศที่มีอยู่แล้ว",
+          "provincesCreated": "จังหวัดที่เพิ่มใหม่",
+          "provincesSkipped": "จังหวัดที่มีอยู่แล้ว",
+          "districtsCreated": "เขตที่เพิ่มใหม่",
+          "districtsSkipped": "เขตที่มีอยู่แล้ว",
+          "rowsSkippedBadDist": "แถวที่ข้าม · District ID ผิดรูปแบบ",
+          "rowsSkippedDupDist": "แถวที่ข้าม · District ID ซ้ำในไฟล์"
+        },
+        "report": {
+          "rows_created": "แถวที่เพิ่มข้อมูล",
+          "rows_created_hint": "แถวที่เพิ่มเขตใหม่ลงฐานข้อมูล",
+          "rows_existing": "มีอยู่แล้ว",
+          "rows_existing_hint": "ไม่ได้เขียนข้อมูล เพราะเขตนี้มีอยู่ในฐานข้อมูลแล้ว",
+          "rows_failed": "แถวที่นำเข้าไม่ได้",
+          "rows_failed_hint": "ถูกข้ามเพราะ District ID ผิดรูปแบบหรือซ้ำกันในไฟล์",
+          "no_update": "การนำเข้าเป็นการเพิ่มหรือข้ามเท่านั้น ไม่แก้ไขข้อมูลเดิม จึงไม่มีตัวเลข \"อัปเดต\"",
+          "details_show": "ดูตัวเลขทั้งหมด",
+          "details_hide": "ซ่อนตัวเลขทั้งหมด",
+          "not_reported": "เซิร์ฟเวอร์ไม่ได้ส่งตัวเลขนี้มา",
+          "dry_run_title": "โหมดจำลอง — ยังไม่บันทึกข้อมูล",
+          "dry_run_message": "เซิร์ฟเวอร์ประมวลผลไฟล์โดยไม่เขียนลงฐานข้อมูล",
+          "group": {
+            "rows": "แถว",
+            "countries": "ประเทศ",
+            "provinces": "จังหวัด",
+            "districts": "เขต"
+          }
         },
         "success": {
           "title": "นำเข้าเสร็จสิ้น",
