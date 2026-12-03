@@ -87,6 +87,36 @@ export const readEnvelopeMessage = (response: EnvelopeLike | null | undefined): 
   firstNonEmptyString(response?.message, response?.desc, response?.msg);
 
 /**
+ * The first GraphQL error message of a `graphqlBaseQuery` rejection, or "".
+ *
+ * That base query answers a document the server rejected with
+ * `{ status: "GRAPHQL_ERROR", errors: [{ message, extensions }, …] }` - the wording
+ * is inside the array, which neither `readEnvelopeMessage` (message/desc/msg) nor a
+ * `message`/`error` lookup can see. Multipart uploads go through it, so without
+ * this the one actionable line - e.g. "Field \"file\" of required type
+ * \"Upload!\" was not provided" or an input type the schema does not define - is
+ * replaced by a generic failure.
+ *
+ * Kept separate from `readMutationError` so a caller can fall back to its own
+ * translated sentence instead of `String(error)` when nothing usable is there.
+ */
+export const readGraphQLErrorMessage = (error: unknown): string => {
+  const errors = (error as { errors?: unknown } | null | undefined)?.errors;
+  if (!Array.isArray(errors)) {
+    return "";
+  }
+
+  for (const entry of errors) {
+    const message = (entry as { message?: unknown } | null | undefined)?.message;
+    if (typeof message === "string" && message.trim() !== "") {
+      return message;
+    }
+  }
+
+  return "";
+};
+
+/**
  * The error-message fallback chain used across CMS pages (message -> desc -> msg -> stringified).
  * All the unavoidable casting around RTK's `unknown` error shape is contained here.
  */
@@ -98,6 +128,11 @@ export const readMutationError = (error: unknown): string => {
   }
 
   // graphqlBaseQuery (upload path) uses a different shape again: { status, errors } / { status, message }.
+  const fromGraphQLErrors = readGraphQLErrorMessage(error);
+  if (fromGraphQLErrors) {
+    return fromGraphQLErrors;
+  }
+
   const direct = firstNonEmptyString(
     (error as { message?: unknown } | undefined)?.message,
     (error as { error?: unknown } | undefined)?.error
