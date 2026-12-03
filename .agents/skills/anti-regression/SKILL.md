@@ -2917,3 +2917,26 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   include the full neighbouring lines in `old_string`; never end it mid-line. Then read the edited
   range back in the same turn. Green `tsc`/ESLint after an edit is evidence about SYNTAX, not about
   whether the lines that were there are still there.
+### A successful import reported as failed, because only the GraphQL transport was ever exercised
+
+- **Date:** 2026-12-03
+- **Mistake:** The Area import's submit handler rejected with `if (!isApiSuccess(response)) throw`. In the browser harness the upload reached the endpoint, sent correct multipart (`POST`, `multipart/form-data; boundary=...`, field `file`) and received `{ status: "0", msg, data: {...} }` - and the dialog still said "Import failed". The run that exposed it needed `VITE_USE_GRAPHQL=false`; every environment's `.env` sets `"true"`, so only the GraphQL branch had ever executed.
+- **Root Cause:** The two transports hand callers different shapes. `normalizeToApiResponse` passes the whole `{ status, msg, data, desc }` envelope through on the GraphQL transport, but unwraps it on REST, so `response` was the bare payload and had no `status` at all. `isApiSuccess` answers "is this envelope successful" and reads a missing status as failure - a correct answer to the wrong question.
+- **Correct Behavior:** Test only a *conclusive* failure (`readEnvelopeStatus(response?.status) === "failure"`; `hybridBaseQuery` already turns that into a rejection) and read the payload as `response?.data ?? response`, so both transports work. Verified end to end in a browser with `VITE_USE_GRAPHQL=false` and a stubbed `fetch`.
+- **Prevention Rule:** For any new endpoint that must work under both transports, run it under both before claiming it works. `.env` pinning `VITE_USE_GRAPHQL="true"` means the REST branch is untested by default, and a green typecheck, lint and build say nothing about which shape a response arrives in.
+
+### A `peer-*` focus ring that can never apply, on a non-sibling
+
+- **Date:** 2026-12-03
+- **Mistake:** The file input was `sr-only peer` and the visible "Browse file" `<label>` carried `peer-focus-visible:outline ...`. Tabbing to the input worked, so the control was keyboard-reachable, but `getComputedStyle(label).outlineStyle` returned `none` - a keyboard user got no visible focus indicator at all. tsc, ESLint, the build and the i18n catalogs were all green.
+- **Root Cause:** Tailwind's `peer-*` compiles to `.peer:state ~ .peer-*`, a *sibling* combinator. The label sat inside a `div` that was the input's sibling, so the selector never matched. The same mistake silently disabled `peer-disabled:opacity-50` on that label.
+- **Correct Behavior:** Put the `peer-*` classes on the element that is genuinely a sibling of the peer (the wrapper), then confirm the computed style changes when the peer is focused rather than assuming the class works.
+- **Prevention Rule:** Any `peer-*` utility must be applied to a direct sibling of the `.peer` element. For focus and disabled states, read the resulting computed style in a real browser - a visually absent focus ring is invisible to every deterministic check in this repo.
+
+### A failing test caused by the fixture, not the code
+
+- **Date:** 2026-12-03
+- **Mistake:** Two assertions in `areaImportFile.test.ts` failed with `{ valid: false, code: "size" }`. The first instinct was that the size rule was wrong; the helper actually defaulted `size` to 2048 while the local `rules` used `maxSizeBytes: 1024`. Fixing the code would have broken a correct rule to satisfy a bad fixture. One assertion was genuinely wrong too (`.txt` fails the *extension* check, so it never reaches the MIME rule).
+- **Root Cause:** A shared fixture default (`size`, alongside `type`) silently overlapped an explicit rule under test, so "which rule fired" stopped being obvious from the assertion.
+- **Correct Behavior:** Keep fixture defaults comfortably clear of every rule the suite exercises, and assert the failing *code* rather than only `valid: false`, so the reason a file was refused is part of the expectation.
+- **Prevention Rule:** When a validation test fails, decide first whether the fixture or the rule is at fault, and state which in the test itself. A default that sits inside the range a rule tests turns every unrelated assertion into a coincidence.
