@@ -1,6 +1,6 @@
 import type { TenantEntitlements } from "@/core/types/entitlement";
 import bmaFixture from "./bma.json";
-import lotussFixture from "./lotuss.json";
+import lotusFixture from "./lotus.json";
 import sihFixture from "./sih.json";
 import skyAiFixture from "./sky-ai.json";
 import skyictFixture from "./skyict.json";
@@ -24,22 +24,19 @@ import defaultFixture from "./default.json";
  * stricter guard (`isEntitlementDocument` + `decodeEntitlementDocument`), which does
  * not require `orgId` and tolerates a partial document.
  *
- * TENANT CODE vs DISPLAY NAME
+ * TENANT CODE
  * The registry key is the string typed into the login form and the one the BFF knows,
- * so it has to survive config-property keys, URL paths, case-insensitive comparison and
- * Jasper usernames (`<tenant>_<username>`, see `cms/components/report`). A brand whose
- * display name carries punctuation therefore gets a plain A-Z code:
+ * so it stays plain A-Z: it ends up in config-property keys, URL paths, case-insensitive
+ * comparison and Jasper usernames (`<tenant>_<username>`, see `cms/components/report`).
  *
- *   display name "Lotus's"  ->  tenant code `LOTUSS`  (fixture `lotuss.json`)
+ *   display name "Lotus"  ->  tenant code `LOTUS`  (fixture `lotus.json`)
  *
- * Keeping the brand spelling would put an apostrophe into every one of those keys, and
- * `'` / `’` are not interchangeable when a human retypes them. `normalizeOrgKey` below
- * still accepts either spelling from the login field, so a demo operator who types the
- * brand name lands on the same tenant instead of the Essential fallback.
+ * Punctuation or spacing in the key would make the same tenant reachable under spellings
+ * that are not interchangeable when a person retypes them.
  */
 export const ENTITLEMENT_FIXTURES: Record<string, TenantEntitlements> = {
   BMA: bmaFixture as TenantEntitlements,
-  LOTUSS: lotussFixture as TenantEntitlements,
+  LOTUS: lotusFixture as TenantEntitlements,
   SIH: sihFixture as TenantEntitlements,
   "SKY-AI": skyAiFixture as TenantEntitlements,
   SKYICT: skyictFixture as TenantEntitlements,
@@ -81,31 +78,15 @@ export function isTenantEntitlements(
 }
 
 /**
- * Shape of an organization key for lookup purposes: trimmed, upper-cased, and
- * apostrophe-free. Only apostrophes are dropped — the aim is to survive the
- * typographic variants a real keyboard produces (`'`, `’`, `‘`, `ʼ`, `` ` ``), not to
- * fuse tenants together. Everything else (`-`, `_`, spaces between words) still
- * distinguishes keys, so `SKY-AI` and `SKYICT` stay two tenants.
- *
- * Applied to the query and to the registry keys through this one function, so the two
- * sides can never drift apart.
- */
-const APOSTROPHE_PATTERN = /['\u2018\u2019\u201B\u02BC\u0060]/g;
-
-export function normalizeOrgKey(orgKey: string | undefined | null): string {
-  return (orgKey ?? "").trim().toUpperCase().replace(APOSTROPHE_PATTERN, "");
-}
-
-/**
  * Look up the fixture for an organization name; falls back to the Essential
  * default for unknown orgs so a new tenant always gets a working baseline.
- * Matching is trim + case-insensitive + apostrophe-insensitive (see
- * `normalizeOrgKey`): the org string comes from a server payload, or from a field
- * a person typed, so neither casing, whitespace nor the apostrophe style is ours
- * to rely on.
+ * Matching is trim + case-insensitive: the org string comes from a server payload
+ * or from a field a person typed, so neither casing nor surrounding whitespace is
+ * ours to rely on. Registry keys are punctuation-free by design (see "TENANT CODE"
+ * above), which is what keeps this simple comparison sufficient.
  */
 export function resolveFixture(orgKey: string | undefined | null): TenantEntitlements {
-  const normalized = normalizeOrgKey(orgKey);
+  const normalized = orgKey?.trim().toUpperCase();
   if (normalized) {
     const fixture = ENTITLEMENT_FIXTURES_LOOKUP[normalized];
     if (fixture && isTenantEntitlements(fixture)) {
@@ -118,7 +99,7 @@ export function resolveFixture(orgKey: string | undefined | null): TenantEntitle
 const ENTITLEMENT_FIXTURES_LOOKUP: Record<string, TenantEntitlements> =
   Object.fromEntries(
     Object.entries(ENTITLEMENT_FIXTURES).map(([key, fixture]) => [
-      normalizeOrgKey(key),
+      key.toUpperCase(),
       fixture,
     ]),
   );
