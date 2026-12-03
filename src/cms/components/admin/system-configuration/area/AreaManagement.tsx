@@ -44,6 +44,7 @@ import {
 } from "@/cms/components/admin/system-configuration/area/areaFormFields";
 import AreaHierarchyView, { type AreaFocusTarget, type AreaLevelPrefix } from "@/cms/components/admin/system-configuration/area/AreaHierarchyView";
 import AreaTemplateSyncModal from "@/cms/components/admin/system-configuration/areaTemplate/AreaTemplateSyncModal";
+import AreaImportModal from "@/cms/components/admin/system-configuration/area/import/AreaImportModal";
 import Input from "@/core/components/form/input/InputField";
 import Button from "@/core/components/ui/button/Button";
 
@@ -172,6 +173,8 @@ const AreaManagementComponent: React.FC<AreaManagementProps> = ({
   const [provinceIsOpen, setProvinceIsOpen] = useState(false);
   const [districtIsOpen, setDistrictIsOpen] = useState(false);
   const [syncIsOpen, setSyncIsOpen] = useState(false);
+  // Bulk import from an .xlsx/.csv file - see ./import/AreaImportModal.
+  const [importIsOpen, setImportIsOpen] = useState(false);
 
   // ===================================================================
   // Fill select option
@@ -207,6 +210,8 @@ const AreaManagementComponent: React.FC<AreaManagementProps> = ({
 
   const canUpdate = permissions.hasAnyPermission(["area.create", "area.update"]);
   const canDelete = permissions.hasAnyPermission(["area.delete"]);
+  // A file import creates levels of the hierarchy, so it is a create, not an edit.
+  const canImport = permissions.hasAnyPermission(["area.create"]);
 
   // ===================================================================
   // Post-write refresh
@@ -1100,6 +1105,18 @@ const AreaManagementComponent: React.FC<AreaManagementProps> = ({
                         {t("crud.areaTemplate.sync.button")}
                       </Button>
                     )}
+                    {/* Importing creates records, so it asks for the create
+                        permission rather than the create-or-update one Sync uses. */}
+                    {canImport && (
+                      <Button
+                        onClick={() => setImportIsOpen(true)}
+                        size="sm"
+                        variant="outline"
+                        title={t("crud.area.import.open.hint")}
+                      >
+                        {t("crud.area.import.open.button")}
+                      </Button>
+                    )}
                     <Button
                       onClick={() => {
                         handleCountryReset();
@@ -1307,6 +1324,20 @@ const AreaManagementComponent: React.FC<AreaManagementProps> = ({
         countries={countries || []}
         onClose={() => setSyncIsOpen(false)}
         onSuccess={message => addToast("success", message)}
+        onError={message => addToast("error", message)}
+      />
+
+      {/* Bulk import from an .xlsx/.csv file. The mutation invalidates the "Area"
+          tag, so the three list queries behind `trees` refetch on their own; the
+          case-map boundary cache is not tag-driven, so it is cleared here - the
+          same reason refreshAfterWrite exists for the CRUD forms above. */}
+      <AreaImportModal
+        isOpen={importIsOpen}
+        onClose={() => setImportIsOpen(false)}
+        onSuccess={message => {
+          void refreshAfterWrite();
+          addToast("success", message);
+        }}
         onError={message => addToast("error", message)}
       />
     </>

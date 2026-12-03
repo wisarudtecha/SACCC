@@ -7,8 +7,21 @@ import type {
     OrgCountryTree
 } from "@/cms/types/area";
 import { PaginationParams } from "@/cms/types/dispatch";
+import type { AreaImportFilePayload } from "@/cms/types/areaImport";
+import {
+    AREA_IMPORT_ENDPOINT,
+    AREA_IMPORT_FILE_FIELD,
+    isAreaImportConfigured
+} from "@/cms/utils/areaImportContract";
 import { baseApi, baseWelcomeCrmApi } from "@/core/store/api/baseApi";
 import { ApiResponse } from "@/core/types";
+
+// The Area import wire contract - the endpoint path, the multipart field name and
+// the GraphQL operation/input type - is declared once in
+// @/cms/utils/areaImportContract, because the GraphQL map key must be the exact
+// same string as this endpoint's url. Fill the values in there; nothing in this
+// file needs to change for the import to start working.
+export { isAreaImportConfigured };
 
 
 export interface Area {
@@ -213,6 +226,45 @@ export const areaApi = baseApi.injectEndpoints({
         }),
 
         // ===================================================================
+        // File import
+        // ===================================================================
+
+        // POST {AREA_IMPORT_ENDPOINT} - multipart/form-data
+        //
+        // The path, the multipart field name and the GraphQL operation all come
+        // from @/cms/utils/areaImportContract, which is the single place to fill
+        // them in. While the path or the field name is empty,
+        // isAreaImportConfigured() is false and the dialog refuses to upload rather
+        // than POSTing to the bare base url.
+        //
+        // GraphQL: the mapping is store/api/graphql/areaImportQueries.ts
+        // (registered in core/utils/gqlMapper.ts). It stays out of GQL_MAP until
+        // the contract names are filled in, so an environment with
+        // VITE_USE_GRAPHQL="true" reports the same "No GraphQL mapping found"
+        // error any unmapped url produces instead of sending a malformed document.
+        //
+        // Summary counts: AREA_IMPORT_SUMMARY_FIELDS in @/cms/utils/areaImportResponse.
+        importAreaFile: builder.mutation<ApiResponse<unknown>, AreaImportFilePayload>({
+            query: ({ file }) => {
+                if (!isAreaImportConfigured()) {
+                    throw new Error("The area import endpoint is not configured.");
+                }
+
+                const formData = new FormData();
+                // No Content-Type header on purpose: the browser sets the multipart
+                // boundary itself, and setting the header by hand drops it.
+                formData.append(AREA_IMPORT_FILE_FIELD, file);
+
+                return {
+                    url: AREA_IMPORT_ENDPOINT,
+                    method: "POST",
+                    body: formData,
+                };
+            },
+            invalidatesTags: ["Area"],
+        }),
+
+        // ===================================================================
         // Org country tree
         // ===================================================================
         // Both of these sit under the /area/ REST path but resolve to the
@@ -273,6 +325,7 @@ export const {
     useGetOrgCountryTreeQuery,
     useLazyGetOrgCountryTreeQuery,
     useGenerateOrgCountryTreeMutation,
+    useImportAreaFileMutation,
 } = areaApi;
 
 

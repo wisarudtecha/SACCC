@@ -2932,6 +2932,65 @@
     },
     "area": {
       "name": "区域",
+      "import": {
+        "open": {
+          "button": "导入区域",
+          "hint": "从 Excel 或 CSV 文件创建区域"
+        },
+        "title": "导入区域",
+        "description": "上传 Excel（.xlsx）或 CSV 文件，按文件内容创建区域。此页面只检查文件格式和大小；每一行数据是否有效由服务端判定。",
+        "formats": "支持格式：.xlsx、.csv",
+        "size_limit": "文件大小上限：{{size}}",
+        "hint": {
+          "not_configured": "尚未配置导入接口，因此无法上传；配置完成前上传按钮保持禁用。"
+        },
+        "field": {
+          "file": {
+            "browse": "选择文件",
+            "replace": "更换文件",
+            "remove": "移除文件",
+            "hint": "请选择 .xlsx 或 .csv 文件，一次只能上传一个。"
+          }
+        },
+        "status": {
+          "ready": "可以上传",
+          "invalid": "无法上传",
+          "uploading": "正在上传…",
+          "success": "导入成功",
+          "failed": "上传失败"
+        },
+        "template": {
+          "label": "下载模板",
+          "unavailable": "暂无模板文件"
+        },
+        "summary": {
+          "total": "总行数",
+          "created": "新建",
+          "updated": "更新",
+          "skipped": "跳过",
+          "failed": "失败"
+        },
+        "success": {
+          "title": "导入完成",
+          "message": "文件已上传并处理完成。"
+        },
+        "error": {
+          "title": "导入失败",
+          "empty": "该文件为空，请选择包含数据的文件。",
+          "extension": "仅支持 .xlsx 和 .csv 文件。",
+          "mime": "该文件不是 Excel 或 CSV 文件。",
+          "size": "文件超过 {{size}} 的上限。",
+          "not_configured": "尚未配置导入接口，因此没有上传任何内容。",
+          "unknown": "无法导入该文件，请检查网络连接后重试。"
+        },
+        "action": {
+          "upload": "上传",
+          "uploading": "正在上传…",
+          "retry": "重试",
+          "start_new": "导入其他文件",
+          "close": "关闭"
+        }
+      },
       "tree": {
         "missing": {
           "title": "部分国家尚未生成区域树",

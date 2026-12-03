@@ -20,6 +20,7 @@ import { GQL_USER_GROUP } from "@/core/store/api/graphql/userGroupQueries";
 import { GQL_DASHBOARD_LAYOUT } from "@/core/store/api/graphql/dashboardLayoutQueries";
 // CMS Import
 import { GQL_AREA } from "@/cms/store/api/graphql/areaQueries";
+import { GQL_AREA_IMPORT } from "@/cms/store/api/graphql/areaImportQueries";
 import { GQL_AREA_TEMPLATE } from "@/cms/store/api/graphql/areaTemplateQueries";
 import { GQL_ATTACHMENT } from "@/cms/store/api/graphql/attachmentQueries";
 import { GQL_CASE } from "@/cms/store/api/graphql/caseQueries";
@@ -77,6 +78,8 @@ const GQL_MAP: Record<string, GqlMapConfig | Record<string, GqlMapConfig>> = {
   ...GQL_USER_GROUP,
   // CMS
   ...GQL_AREA,
+  // Registered only once the import contract's names are filled in - see the file.
+  ...GQL_AREA_IMPORT,
   ...GQL_AREA_TEMPLATE,
   ...GQL_ATTACHMENT,
   ...GQL_FORM,
