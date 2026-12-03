@@ -1,6 +1,6 @@
-// /src/cms/utils/areaImportFile.ts
+// /src/core/utils/importFile.ts
 /**
- * The front-end file checks for Area Management's import.
+ * The front-end file checks shared by every module's import dialog.
  *
  * These are file checks, not business validation. Nothing here opens the file or
  * looks at a single cell: whether the rows are correct is the backend's answer to
@@ -17,17 +17,20 @@
  *     spreadsheet, and an empty type is accepted for the reason above;
  *   - size last, since it is the only rule that can be reported with a number the
  *     user can act on.
+ *
+ * The rules below are the shared default; a module passes its own `ImportFileRules`
+ * to `validateImportFile` when its formats differ.
  */
 import type {
-  AreaImportFileRules,
-  AreaImportValidationResult
-} from "@/cms/types/areaImport";
+  ImportFileRules,
+  ImportFileValidationResult
+} from "@/core/types/import";
 
 /**
- * The only two formats this version imports. `.xls` (the legacy Excel binary) is
+ * The formats every importer here starts with. `.xls` (the legacy Excel binary) is
  * deliberately absent: it is a different parser on the backend, not a rename.
  */
-export const AREA_IMPORT_EXTENSIONS = [".xlsx", ".csv"] as const;
+export const IMPORT_FILE_EXTENSIONS = [".xlsx", ".csv"] as const;
 
 /**
  * Declared types accepted on top of the extension check, covering what browsers
@@ -37,7 +40,7 @@ export const AREA_IMPORT_EXTENSIONS = [".xlsx", ".csv"] as const;
  * from a Windows box is commonly reported as one or the other. They are weak
  * evidence on their own - which is why the extension check runs first.
  */
-export const AREA_IMPORT_MIME_TYPES = [
+export const IMPORT_FILE_MIME_TYPES = [
   // .xlsx
   "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   "application/vnd.ms-excel",
@@ -51,33 +54,40 @@ export const AREA_IMPORT_MIME_TYPES = [
 ] as const;
 
 /**
- * 10 MB.
+ * 10 MB - the shared default limit.
  *
  * The project has no written specification for an import size limit, so this is a
  * choice made here, kept in one place so it is a config value and not a number
- * buried in JSX. The area template's own scale is the justification: a whole
- * country's districts is a few thousand rows, well under 2 MB.
+ * buried in JSX. A module with a stricter backend limit passes its own
+ * `maxSizeBytes` instead.
  *
- * OPEN QUESTION for the owner: if the backend enforces its own limit, this should
- * be lowered to match, or dropped in favour of the server's message.
+ * OPEN QUESTION for the owner: if a backend enforces its own limit, this should be
+ * lowered to match, or dropped in favour of the server's message.
  */
-export const AREA_IMPORT_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+export const IMPORT_MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
-export const AREA_IMPORT_FILE_RULES: AreaImportFileRules = {
-  extensions: AREA_IMPORT_EXTENSIONS,
-  mimeTypes: AREA_IMPORT_MIME_TYPES,
-  maxSizeBytes: AREA_IMPORT_MAX_FILE_SIZE_BYTES
+export const IMPORT_FILE_RULES: ImportFileRules = {
+  extensions: IMPORT_FILE_EXTENSIONS,
+  mimeTypes: IMPORT_FILE_MIME_TYPES,
+  maxSizeBytes: IMPORT_MAX_FILE_SIZE_BYTES
 };
 
 /**
- * The `accept` attribute for the file input, so the OS picker offers exactly the
- * formats the checks below allow. It is a hint only - a picker can always be made
- * to show "All files", which is why the same rules are enforced in code.
+ * The `accept` attribute for a file input, so the OS picker offers exactly the
+ * formats the checks allow. It is a hint only - a picker can always be made to show
+ * "All files", which is why the same rules are enforced in code.
+ *
+ * Derived from a rules object so a module that overrides the formats gets a
+ * matching picker for free.
  */
-export const AREA_IMPORT_ACCEPT_ATTRIBUTE = [
-  ...AREA_IMPORT_EXTENSIONS,
-  ...AREA_IMPORT_MIME_TYPES.slice(0, 4)
+export const buildImportAcceptAttribute = (rules: ImportFileRules = IMPORT_FILE_RULES): string => [
+  ...rules.extensions,
+  // The four format-identifying types; the two tolerated fallbacks are excluded on
+  // purpose - "text/plain" in an accept attribute hides .csv from some pickers.
+  ...rules.mimeTypes.filter(type => type !== "application/octet-stream" && type !== "text/plain")
 ].join(",");
+
+export const IMPORT_ACCEPT_ATTRIBUTE = buildImportAcceptAttribute();
 
 /** Lower-case, dot-prefixed extension, or "" when the name has none. */
 export const getFileExtension = (fileName: string): string => {
@@ -97,10 +107,10 @@ export const getFileExtension = (fileName: string): string => {
  * Takes a structural subset of File so it can be called with a plain object in
  * tests - no DOM needed to prove what the gate does.
  */
-export const validateAreaImportFile = (
+export const validateImportFile = (
   file: Pick<File, "name" | "size" | "type">,
-  rules: AreaImportFileRules = AREA_IMPORT_FILE_RULES
-): AreaImportValidationResult => {
+  rules: ImportFileRules = IMPORT_FILE_RULES
+): ImportFileValidationResult => {
   if (file.size <= 0) {
     return { valid: false, code: "empty" };
   }

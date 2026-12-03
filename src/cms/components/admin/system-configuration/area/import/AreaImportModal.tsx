@@ -19,11 +19,11 @@ import { CloseIcon } from "@/core/icons";
 import { Modal } from "@/core/components/ui/modal";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import Button from "@/core/components/ui/button/Button";
-import { formatFileSize } from "@/cms/components/Attachment/AttachmentConv";
+import { formatFileSize } from "@/core/utils/formatFileSize";
 import {
-  AREA_IMPORT_ACCEPT_ATTRIBUTE,
-  AREA_IMPORT_MAX_FILE_SIZE_BYTES
-} from "@/cms/utils/areaImportFile";
+  IMPORT_ACCEPT_ATTRIBUTE,
+  IMPORT_MAX_FILE_SIZE_BYTES
+} from "@/core/utils/importFile";
 import { getAreaImportTemplateUrl } from "./areaImportConfig";
 import { useAreaImport } from "./useAreaImport";
 import AreaImportFileInfo from "./AreaImportFileInfo";
@@ -78,7 +78,7 @@ const AreaImportModal: React.FC<AreaImportModalProps> = ({
 
   const templateUrl = useMemo(() => getAreaImportTemplateUrl(), []);
 
-  const sizeLimitLabel = formatFileSize(AREA_IMPORT_MAX_FILE_SIZE_BYTES);
+  const sizeLimitLabel = formatFileSize(IMPORT_MAX_FILE_SIZE_BYTES);
 
   const validationMessage = validation.valid
     ? ""
@@ -207,7 +207,7 @@ const AreaImportModal: React.FC<AreaImportModalProps> = ({
         ref={fileInputRef}
         id={FILE_INPUT_ID}
         type="file"
-        accept={AREA_IMPORT_ACCEPT_ATTRIBUTE}
+        accept={IMPORT_ACCEPT_ATTRIBUTE}
         onChange={handleInputChange}
         disabled={isUploading}
         aria-describedby={FILE_HINT_ID}

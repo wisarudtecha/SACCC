@@ -11,7 +11,7 @@
 // actual en/th/cn catalogs, mirroring storeAreaI18n.test.ts.
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { AreaImportValidationErrorCode } from "@/cms/types/areaImport";
+import type { ImportFileValidationErrorCode } from "@/core/types/import";
 import { AREA_IMPORT_SUMMARY_FIELD_ORDER } from "@/cms/utils/areaImportResponse";
 import { AREA_IMPORT_DETAIL_GROUP_KEYS } from "./areaImportConfig";
 
@@ -19,9 +19,9 @@ import { AREA_IMPORT_DETAIL_GROUP_KEYS } from "./areaImportConfig";
  * Every code the dialog can pass into the error key.
  *
  * A `Record` keyed by the union, not an array, so adding a code to
- * `AreaImportValidationErrorCode` fails `tsc` here until it is covered.
+ * `ImportFileValidationErrorCode` fails `tsc` here until it is covered.
  */
-const VALIDATION_CODES: Record<AreaImportValidationErrorCode, true> = {
+const VALIDATION_CODES: Record<ImportFileValidationErrorCode, true> = {
   empty: true,
   extension: true,
   mime: true,

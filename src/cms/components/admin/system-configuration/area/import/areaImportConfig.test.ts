@@ -1,47 +1,10 @@
-// The template download's URL join.
+// Area's template wiring only.
 //
-// What is proved here is the part a deployed sub-path breaks: a template that
-// resolves to "/crm/import/templates/x.csv" in one environment and
-// "/import/templates/x.csv" in another must come from ONE configured value.
-// A wrong join is invisible in local dev, where the base is always "/".
+// The URL join itself is shared and proved in @/core/utils/importTemplate.test.ts -
+// what is left to guard here is that THIS module points at the template that is
+// actually committed, and that it builds a same-origin public URL from it.
 import { describe, expect, it } from "vitest";
-import {
-  AREA_IMPORT_TEMPLATE_PUBLIC_PATH,
-  getAreaImportTemplateUrl,
-  resolvePublicAssetUrl
-} from "./areaImportConfig";
-
-describe("resolvePublicAssetUrl", () => {
-  it("joins a public-relative path onto the root base", () => {
-    expect(resolvePublicAssetUrl("import/templates/area.csv", "/")).toBe(
-      "/import/templates/area.csv"
-    );
-  });
-
-  it("keeps the deployed sub-path", () => {
-    expect(resolvePublicAssetUrl("import/templates/area.csv", "/crm/")).toBe(
-      "/crm/import/templates/area.csv"
-    );
-  });
-
-  it("adds the missing separator rather than requiring it", () => {
-    expect(resolvePublicAssetUrl("import/templates/area.csv", "/crm")).toBe(
-      "/crm/import/templates/area.csv"
-    );
-  });
-
-  it("never produces a double slash from a leading path slash", () => {
-    expect(resolvePublicAssetUrl("/import/templates/area.csv", "/crm/")).toBe(
-      "/crm/import/templates/area.csv"
-    );
-  });
-
-  it("treats an empty base as the root", () => {
-    expect(resolvePublicAssetUrl("import/templates/area.csv", "")).toBe(
-      "/import/templates/area.csv"
-    );
-  });
-});
+import { AREA_IMPORT_TEMPLATE_PUBLIC_PATH, getAreaImportTemplateUrl } from "./areaImportConfig";
 
 describe("getAreaImportTemplateUrl", () => {
   it("is configured to the committed template, not a placeholder", () => {

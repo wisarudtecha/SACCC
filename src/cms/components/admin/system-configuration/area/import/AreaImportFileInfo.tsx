@@ -10,8 +10,8 @@ import React from "react";
 import { FileSpreadsheet, FileText, RefreshCw, X } from "lucide-react";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import Button from "@/core/components/ui/button/Button";
-import { formatFileSize } from "@/cms/components/Attachment/AttachmentConv";
-import { getFileExtension } from "@/cms/utils/areaImportFile";
+import { formatFileSize } from "@/core/utils/formatFileSize";
+import { getFileExtension } from "@/core/utils/importFile";
 
 export type AreaImportFileStatusTone = "ready" | "invalid" | "uploading" | "success" | "failed";
 

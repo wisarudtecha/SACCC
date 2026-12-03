@@ -6,32 +6,19 @@
  * can send at all, upload it, and report what the backend answered. Whether the
  * rows inside it are valid is the backend's decision, so nothing here models
  * row-level or column-level problems.
- */
-
-/**
- * The single rule an imported file broke.
  *
- * A code rather than a sentence: the checks live in `@/cms/utils/areaImportFile`
- * (no React, no i18n) and the UI owns the wording, so the same rule can be phrased
- * per language and per call site.
+ * The module-agnostic half of the flow - the file rules and the validation result -
+ * now lives in `@/core/types/import`, because `core` may not import from `cms`.
+ * What remains here is Area-specific: the wire counters, how they add up to rows,
+ * and what this dialog sends.
  */
-export type AreaImportValidationErrorCode = "empty" | "extension" | "mime" | "size";
 
-export type AreaImportValidationResult =
-  | { valid: true }
-  | { valid: false; code: AreaImportValidationErrorCode };
-
-/** The front-end file rules a selection is checked against. */
-export interface AreaImportFileRules {
-  /** Lower-case, dot-prefixed, e.g. ".xlsx". */
-  extensions: readonly string[];
-  /**
-   * Lower-case MIME types. An empty `File.type` passes: the browser reports the
-   * OS file association, which for .csv is routinely empty or vendor-specific.
-   */
-  mimeTypes: readonly string[];
-  maxSizeBytes: number;
-}
+/** The file-rule types the shared import layer owns, re-exported for this module. */
+export type {
+  ImportFileRules,
+  ImportFileValidationErrorCode,
+  ImportFileValidationResult
+} from "@/core/types/import";
 
 /**
  * The count fields ImportArea reports.

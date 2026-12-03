@@ -22,12 +22,12 @@ import {
   readEnvelopeStatus,
   readGraphQLErrorMessage
 } from "@/core/utils/apiResponseStatus";
-import { AREA_IMPORT_FILE_RULES, validateAreaImportFile } from "@/cms/utils/areaImportFile";
+import { IMPORT_FILE_RULES, validateImportFile } from "@/core/utils/importFile";
 import { buildAreaImportReport, pickAreaImportSuccessMessage } from "@/cms/utils/areaImportResponse";
+import type { ImportFileValidationResult } from "@/core/types/import";
 import type {
   AreaImportPhase,
-  AreaImportReport,
-  AreaImportValidationResult
+  AreaImportReport
 } from "@/cms/types/areaImport";
 
 interface UseAreaImportOptions {
@@ -40,7 +40,7 @@ interface UseAreaImportOptions {
 export interface UseAreaImportResult {
   file: File | null;
   /** The result of the last check. `{ valid: true }` until something is picked. */
-  validation: AreaImportValidationResult;
+  validation: ImportFileValidationResult;
   phase: AreaImportPhase;
   /** An upload is in flight - drive every "disabled while uploading" control off this. */
   isUploading: boolean;
@@ -58,7 +58,7 @@ export interface UseAreaImportResult {
   upload: () => Promise<void>;
 }
 
-const VALID: AreaImportValidationResult = { valid: true };
+const VALID: ImportFileValidationResult = { valid: true };
 
 export const useAreaImport = ({
   onSuccess,
@@ -68,7 +68,7 @@ export const useAreaImport = ({
   const [importAreaFile, { isLoading: isMutating, reset: resetMutation }] = useImportAreaFileMutation();
 
   const [file, setFile] = useState<File | null>(null);
-  const [validation, setValidation] = useState<AreaImportValidationResult>(VALID);
+  const [validation, setValidation] = useState<ImportFileValidationResult>(VALID);
   const [phase, setPhase] = useState<AreaImportPhase>("idle");
   const [report, setReport] = useState<AreaImportReport | null>(null);
   const [message, setMessage] = useState("");
@@ -94,7 +94,7 @@ export const useAreaImport = ({
   }, []);
 
   const selectFile = useCallback((next: File) => {
-    const result = validateAreaImportFile(next, AREA_IMPORT_FILE_RULES);
+    const result = validateImportFile(next, IMPORT_FILE_RULES);
 
     setFile(next);
     setValidation(result);

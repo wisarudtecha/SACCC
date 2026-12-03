@@ -39,13 +39,12 @@ export const getMimeTypeFromUrl = (url: string): string => {
     return mimeTypes[ext || ''] || 'application/octet-stream';
 }
 
-export const formatFileSize = (bytes: number): string => {
-    if (bytes === 0) return '0 Bytes'
-    const k = 1024
-    const sizes = ['Bytes', 'KB', 'MB', 'GB']
-    const i = Math.floor(Math.log(bytes) / Math.log(k))
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i]
-}
+/**
+ * Re-exported from core: the implementation moved there when the import feature
+ * was extracted, so a `core` component can format a size without importing from
+ * `cms`. Every existing call site keeps working through this export.
+ */
+export { formatFileSize } from "@/core/utils/formatFileSize";
 
 // Convert a single attachment URL to File object
 async function attachmentToFile(attachment: Attachment): Promise<File> {
