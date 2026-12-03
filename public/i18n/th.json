@@ -3073,11 +3073,15 @@
           "unavailable": "ยังไม่มีไฟล์ต้นแบบ"
         },
         "summary": {
-          "total": "จำนวนแถวทั้งหมด",
-          "created": "สร้างใหม่",
-          "updated": "อัปเดต",
-          "skipped": "ข้าม",
-          "failed": "ไม่สำเร็จ"
+          "rowsParsed": "แถวที่อ่านได้",
+          "countriesCreated": "สร้างประเทศใหม่",
+          "countriesSkipped": "ข้ามประเทศ",
+          "provincesCreated": "สร้างจังหวัดใหม่",
+          "provincesSkipped": "ข้ามจังหวัด",
+          "districtsCreated": "สร้างเขตใหม่",
+          "districtsSkipped": "ข้ามเขต",
+          "rowsSkippedBadDist": "แถวที่ข้าม · เขตไม่ถูกต้อง",
+          "rowsSkippedDupDist": "แถวที่ข้าม · เขตซ้ำ"
         },
         "success": {
           "title": "นำเข้าเสร็จสิ้น",

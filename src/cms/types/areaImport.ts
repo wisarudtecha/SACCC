@@ -33,8 +33,29 @@ export interface AreaImportFileRules {
   maxSizeBytes: number;
 }
 
-/** The count fields an Import response may report. */
-export type AreaImportSummaryField = "total" | "created" | "updated" | "skipped" | "failed";
+/**
+ * The count fields ImportArea reports.
+ *
+ * Named after the wire fields on purpose (see the confirmed response in
+ * `AREA_IMPORT_SUMMARY_FIELDS`): each tile then shows exactly one number the
+ * server sent. A single "created" tile would have to pick between countries,
+ * provinces and districts and would print 0 for the other two levels, which reads
+ * like a measurement of them.
+ *
+ * There is no "updated" and no "failed": the operation reports created and
+ * skipped per level, plus two row-level skip reasons. A row it could not use is
+ * counted, not failed.
+ */
+export type AreaImportSummaryField =
+  | "rowsParsed"
+  | "countriesCreated"
+  | "countriesSkipped"
+  | "provincesCreated"
+  | "provincesSkipped"
+  | "districtsCreated"
+  | "districtsSkipped"
+  | "rowsSkippedBadDist"
+  | "rowsSkippedDupDist";
 
 /**
  * What the backend reported, with absent fields genuinely absent.

@@ -229,19 +229,19 @@ export const areaApi = baseApi.injectEndpoints({
         // File import
         // ===================================================================
 
-        // POST {AREA_IMPORT_ENDPOINT} - multipart/form-data
+        // POST /area/bulk_import - multipart/form-data
         //
         // The path, the multipart field name and the GraphQL operation all come
-        // from @/cms/utils/areaImportContract, which is the single place to fill
-        // them in. While the path or the field name is empty,
-        // isAreaImportConfigured() is false and the dialog refuses to upload rather
-        // than POSTing to the bare base url.
+        // from @/cms/utils/areaImportContract, which is the single place that
+        // declares them (the GraphQL map key has to be this exact url). If either
+        // the path or the field name is emptied, isAreaImportConfigured() turns
+        // false and the dialog refuses to upload rather than POSTing to the bare
+        // base url.
         //
         // GraphQL: the mapping is store/api/graphql/areaImportQueries.ts
-        // (registered in core/utils/gqlMapper.ts). It stays out of GQL_MAP until
-        // the contract names are filled in, so an environment with
-        // VITE_USE_GRAPHQL="true" reports the same "No GraphQL mapping found"
-        // error any unmapped url produces instead of sending a malformed document.
+        // (registered in core/utils/gqlMapper.ts) and is only added to GQL_MAP once
+        // its names are set - an unmapped url would otherwise send a malformed
+        // document on a transport that has no REST fallback.
         //
         // Summary counts: AREA_IMPORT_SUMMARY_FIELDS in @/cms/utils/areaImportResponse.
         importAreaFile: builder.mutation<ApiResponse<unknown>, AreaImportFilePayload>({

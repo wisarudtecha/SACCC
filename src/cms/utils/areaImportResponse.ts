@@ -1,16 +1,24 @@
 // /src/cms/utils/areaImportResponse.ts
 /**
- * Reads the counts out of an ImportArea response - when there are any to read.
+ * Reads the counts out of an ImportArea response.
  *
- * There is no confirmed ImportArea contract in this repository (the area mocks
- * carry the CRUD and tree endpoints only), so the field names below are a
- * placeholder table that is empty on purpose. While it is empty this returns
- * `null`, and the import dialog reports a plain success. That is the honest
- * outcome: inventing counts would print "0 imported" over an import that may well
- * have imported thousands of rows, and a zero reads like a measurement.
+ * The contract is now confirmed from a real import that created nothing - 1 row
+ * read, one skip recorded at every level - which came back on the GraphQL
+ * transport as:
  *
- * To wire a real contract in: fill the names in AREA_IMPORT_SUMMARY_FIELDS. No
- * other file changes.
+ *   data: { Area: { ImportArea: { status: "0", msg: "Success", desc: "",
+ *     data: { countriesCreated, countriesSkipped, districtsCreated,
+ *             districtsSkipped, dryRun, provincesCreated, provincesSkipped,
+ *             rowsParsed, rowsSkippedBadDist, rowsSkippedDupDist } } } }
+ *
+ * `hybridBaseQuery` hands the caller the inner `{ status, msg, data, desc }`, so
+ * the counts are read from `response.data` (`useAreaImport` already does that).
+ * Nine counters, one per number the server sends: a summary that merged them
+ * would have to invent an aggregate.
+ *
+ * A value the server did not send stays out of the result, and `null` still means
+ * "nothing to show" - the dialog then states a plain success. A 0 is shown when
+ * the server itself sent 0, because that is a real measurement.
  */
 import type {
   AreaImportSummary,
@@ -21,19 +29,40 @@ import type {
 /**
  * Which response field holds each count.
  *
- * TODO(API contract): fill in once ImportArea's response is confirmed, e.g.
- *   total: "...", created: "...", updated: "...", skipped: "...", failed: "..."
- * Leaving a field out simply means that count is never shown.
+ * Confirmed 2026-12-03 against a real ImportArea response; the names are the wire
+ * names, so this table is an identity now. It is kept as a table rather than read
+ * straight off the field id so a backend rename is one line here instead of a
+ * change in the panel, and so the adapter can only ever read fields it was told
+ * about.
+ *
+ * `dryRun` is a boolean and deliberately absent: this dialog never requests a dry
+ * run, so the server always answers `false`. If a preview mode is added, it needs
+ * its own treatment - a preview imports nothing, and showing its counts as
+ * "created" would claim work the server did not do.
  */
-export const AREA_IMPORT_SUMMARY_FIELDS: AreaImportSummaryFieldMap = {};
+export const AREA_IMPORT_SUMMARY_FIELDS: AreaImportSummaryFieldMap = {
+  rowsParsed: "rowsParsed",
+  countriesCreated: "countriesCreated",
+  countriesSkipped: "countriesSkipped",
+  provincesCreated: "provincesCreated",
+  provincesSkipped: "provincesSkipped",
+  districtsCreated: "districtsCreated",
+  districtsSkipped: "districtsSkipped",
+  rowsSkippedBadDist: "rowsSkippedBadDist",
+  rowsSkippedDupDist: "rowsSkippedDupDist"
+};
 
 /** Rendered in this order; also the fields the adapter is allowed to read. */
 export const AREA_IMPORT_SUMMARY_FIELD_ORDER: readonly AreaImportSummaryField[] = [
-  "total",
-  "created",
-  "updated",
-  "skipped",
-  "failed"
+  "rowsParsed",
+  "countriesCreated",
+  "countriesSkipped",
+  "provincesCreated",
+  "provincesSkipped",
+  "districtsCreated",
+  "districtsSkipped",
+  "rowsSkippedBadDist",
+  "rowsSkippedDupDist"
 ];
 
 /**
@@ -59,10 +88,9 @@ const toCount = (value: unknown): number | undefined => {
 /**
  * The response payload mapped to the counts the dialog can show.
  *
- * `null` means "nothing to show" - either no field is configured yet, the payload
- * is not an object, or none of the configured fields came back with a usable
- * value. The caller must treat `null` as "state success generically", not as
- * "zero rows".
+ * `null` means "nothing to show" - the payload is not an object, or none of the
+ * configured fields came back with a usable value. The caller must treat `null` as
+ * "state success generically", not as "zero rows".
  */
 export const mapAreaImportSummary = (
   payload: unknown,

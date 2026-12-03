@@ -2964,11 +2964,15 @@
           "unavailable": "暂无模板文件"
         },
         "summary": {
-          "total": "总行数",
-          "created": "新建",
-          "updated": "更新",
-          "skipped": "跳过",
-          "failed": "失败"
+          "rowsParsed": "已读取行数",
+          "countriesCreated": "新建国家",
+          "countriesSkipped": "跳过国家",
+          "provincesCreated": "新建省份",
+          "provincesSkipped": "跳过省份",
+          "districtsCreated": "新建区/县",
+          "districtsSkipped": "跳过区/县",
+          "rowsSkippedBadDist": "跳过行 · 区/县无效",
+          "rowsSkippedDupDist": "跳过行 · 区/县重复"
         },
         "success": {
           "title": "导入完成",

@@ -3075,11 +3075,15 @@
           "unavailable": "Template not available yet"
         },
         "summary": {
-          "total": "Total rows",
-          "created": "Created",
-          "updated": "Updated",
-          "skipped": "Skipped",
-          "failed": "Failed"
+          "rowsParsed": "Rows read",
+          "countriesCreated": "Countries created",
+          "countriesSkipped": "Countries skipped",
+          "provincesCreated": "Provinces created",
+          "provincesSkipped": "Provinces skipped",
+          "districtsCreated": "Districts created",
+          "districtsSkipped": "Districts skipped",
+          "rowsSkippedBadDist": "Rows skipped · invalid district",
+          "rowsSkippedDupDist": "Rows skipped · duplicate district"
         },
         "success": {
           "title": "Import finished",

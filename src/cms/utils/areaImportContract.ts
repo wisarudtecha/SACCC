@@ -13,41 +13,40 @@
  * so the shared values sit below both.
  *
  * ── Status of the values below ────────────────────────────────────────────────
- * The import was agreed with the backend as "send a file, get status/msg/data
- * back", but the concrete wire names were not written down anywhere in this
- * repository (src/cms/mocks/areaCURL.sh carries the area CRUD and tree endpoints
- * only). Rather than invent four names and discover the mismatch in QA, they are
- * empty here and the feature refuses to upload until they are filled in:
+ * All five are filled in from the confirmed contract (see the next block), so the
+ * dialogs' "not configured" guards are now dormant - kept because they are what
+ * turns a future emptied value into a visible refusal instead of a POST to the bare
+ * base url.
  *
- *   1. AREA_IMPORT_ENDPOINT        POST path, relative to API_CONFIG.BASE_URL
- *   2. AREA_IMPORT_FILE_FIELD      multipart field carrying the File
- *   3. AREA_IMPORT_GQL_OPERATION   mutation name on the BFF schema
- *   4. AREA_IMPORT_GQL_INPUT_TYPE  its input type, e.g. "SomethingInput!"
+ * ── Where these values come from ──────────────────────────────────────────────
+ * Confirmed on 2026-12-03. The four wire names were first guessed from the brief
+ * and from conventions in this repository, then the ImportArea entry was added to
+ * src/cms/mocks/areaCURL.sh with the real values, and this file was corrected
+ * against it. All of them now match that mock:
  *
- * AREA_IMPORT_GQL_ROOT is not empty because every area mutation in this codebase
- * sits on the `Area` root (see graphql/areaQueries.ts) - confirm it with the
- * other four, since the tree operations show the backend does deviate from that.
+ *   POST /api/v1/area/bulk_import      (AREA_IMPORT_ENDPOINT, minus the /api/v1 base)
+ *   form field "file"                  (AREA_IMPORT_FILE_FIELD)
+ *   Area.ImportArea                    (AREA_IMPORT_GQL_ROOT + _GQL_OPERATION)
+ *   ImportAreaInput!                   (AREA_IMPORT_GQL_INPUT_TYPE)
  *
- * ── Where each value below came from (read before changing one) ───────────────
- * Filled in on 2026-12-03 so the feature works end to end; each value is either
- * quoted from the brief or follows a convention this repository already uses, and
- * the source is written next to it. The one value that is an ASSUMPTION is
- * AREA_IMPORT_GQL_INPUT_TYPE - it is named after the sibling inputs in
- * src/cms/mocks/areaGO.txt (AreaCountryInput / AreaProvinceInput /
- * AreaDistrictInput), which is a strong pattern but not a stated fact. If the BFF
- * schema calls it something else, the GraphQL request fails validation with a
- * message naming the type, and the fix is that one line.
+ * The guess that was wrong - and the reason a single place to change it matters -
+ * was the path: `/area/import` reads plausibly next to `/area/countries` but is
+ * not the endpoint. Every value below names its source; if one is ever in doubt,
+ * areaCURL.sh is the authority, not this file's neighbours.
  */
 
 /**
  * REST path of the import, relative to API_CONFIG.BASE_URL.
  *
- * Follows the namespace the other area endpoints use (`/area/countries`,
- * `/area/countries/:id/tree` in areaCURL.sh), and the operation the brief names
- * (`ImportArea`, see src/cms/mocks/areaCURL.sh). This is the value to correct
- * first if the BFF exposes the import somewhere else.
+ * Taken from the ImportArea entry added to src/cms/mocks/areaCURL.sh
+ * ("REST API Endpoint: POST /api/v1/area/bulk_import"). API_CONFIG.BASE_URL already
+ * ends at /api/v1, so the path here is what follows it.
+ *
+ * Note it is NOT `/area/import`: a plausible-looking path that was guessed before
+ * the mock carried the contract, and would have posted to a 404 while looking
+ * perfectly reasonable in review.
  */
-export const AREA_IMPORT_ENDPOINT = "/area/import";
+export const AREA_IMPORT_ENDPOINT = "/area/bulk_import";
 
 /**
  * The multipart field the BFF reads the uploaded file from.
@@ -61,20 +60,21 @@ export const AREA_IMPORT_FILE_FIELD = "file";
 /**
  * GraphQL root type that holds the import mutation.
  *
- * Every area mutation is on `Area` (areaQueries.ts). The tree operations sit on
- * `AreaTemplate` instead, so this is worth one glance at the schema.
+ * areaCURL.sh's ImportArea document opens `Area { ImportArea(...) }`. (The tree
+ * operations sit on `AreaTemplate` instead, so this root is worth re-checking
+ * whenever the contract moves.)
  */
 export const AREA_IMPORT_GQL_ROOT = "Area";
 
-/** GraphQL mutation name - the operation the brief names. */
+/** GraphQL mutation name - `mutation ImportArea`, per areaCURL.sh. */
 export const AREA_IMPORT_GQL_OPERATION = "ImportArea";
 
 /**
  * The mutation's input type, exactly as the schema spells it (with "!").
  *
- * ASSUMPTION: not stated anywhere in this repository. Named by the convention in
- * src/cms/mocks/areaGO.txt. Confirm with the BFF schema before QA; until then a
- * wrong name here surfaces as a GraphQL validation error naming the real type.
+ * `ImportAreaInput!` from areaCURL.sh's ImportArea document. It was an assumption
+ * before that mock existed - named after the sibling inputs in
+ * src/cms/mocks/areaGO.txt - and is now confirmed against it.
  */
 export const AREA_IMPORT_GQL_INPUT_TYPE = "ImportAreaInput!";
 

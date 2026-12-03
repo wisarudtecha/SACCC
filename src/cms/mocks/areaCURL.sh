@@ -837,3 +837,16 @@ curl --location 'http://localhost:3000/graphql' \
     }
   }
 }'
+
+## ImportArea
+### Description: Import area data from a CSV file
+### REST API Endpoint: POST /api/v1/area/bulk_import
+postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
+  --header 'Authorization: Bearer {{bearer_token_graphql}}' \
+  --header 'apollo-require-preflight: true' \
+  --form 'operations={
+    \"query\": \"mutation ImportArea(\$input: ImportAreaInput\!) { Area { ImportArea(input: \$input) { status msg desc data } } }\",
+    \"variables\": { \"input\": { \"file\": null } }
+  }' \
+  --form 'map={ \"0\": [\"variables.input.file\"] }' \
+  --form '0=@c2yKVye7x/areaLists_with_IDs.csv'
