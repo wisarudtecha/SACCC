@@ -18,7 +18,8 @@
 //                    all 2,492 existing stores unsavable on the day the flag flips.
 //
 // Independent of the mode, two fields are not freely editable: the Store Code is locked while
-// EDITING (filled in once, then fixed) and the Go-live date is read-only in both modes.
+// EDITING (filled in once, then fixed) and the Go-live date is a real date picker while CREATING
+// and read-only text once the store exists.
 //
 // Independent of the mode (ruling R15), `th` is required exactly when nothing supplies it: no
 // district selected, or a district whose own Thai name is empty. A district that does carry one
@@ -247,6 +248,37 @@ async function pickDistrict(label: string): Promise<void> {
   });
 }
 
+/**
+ * Choose an option of one of the searchable Location levels (Level 1 / Level 2) by its label.
+ *
+ * These are `StoreSearchSelect` (a `CustomizableSelect`) rather than a native <select>, because
+ * the requirement is that every Location level can be typed into - so driving one means opening
+ * it and clicking the option, exactly as a user would.
+ */
+async function pickSearchOption(key: string, label: string): Promise<void> {
+  await openCustomSelect(key);
+
+  const option = optionWithText(key, label);
+
+  if (!option) {
+    throw new Error(`the ${key} select rendered no option "${label}"`);
+  }
+
+  await act(async () => {
+    option.click();
+  });
+}
+
+/** The label a searchable select is currently showing as its choice. */
+const searchSelectText = (key: string): string => (customTrigger(key).textContent ?? "").trim();
+
+/** Open a searchable select and return the search box it renders, to prove it can be typed into. */
+async function searchBoxOf(key: string): Promise<HTMLInputElement> {
+  await openCustomSelect(key);
+
+  return required(fieldBox(key).querySelector<HTMLInputElement>("input"), `search box of ${key}`);
+}
+
 async function clickButton(label: string): Promise<void> {
   const element = button(label);
 
@@ -301,21 +333,6 @@ async function toggleCheckbox(key: string): Promise<void> {
     inputControl(key).click();
   });
 }
-
-/** Choose an option of a native select the way a real change does. */
-async function changeSelect(key: string, value: string): Promise<void> {
-  const select = selectControl(key);
-  const setValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
-
-  await act(async () => {
-    setValue?.call(select, value);
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-}
-
-/** The visible text of a select's current choice. */
-const selectedText = (key: string): string =>
-  (selectControl(key).selectedOptions[0]?.textContent ?? "").trim();
 
 const missingMessages = (): number => container.querySelectorAll('[role="alert"]').length;
 
@@ -381,9 +398,9 @@ describe("StoreFormModal while STORE_WRITE_MODE is pending-backend", () => {
     expect(textareaControl("address").disabled).toBe(false);
     expect(selectControl("storeFormat").disabled).toBe(false);
     expect(inputControl("is24Hours").disabled).toBe(false);
-    // The ONE attribute that is still locked while editing is the Store Code (see the access
-    // rules below); everything else is failable.
-    expect(inputControl("storeCode").disabled).toBe(true);
+    // The ONE attribute nobody types is the Store Code: the backend generates it, so the form only
+    // displays it (see the access rules below); everything else is editable.
+    expect(inputControl("storeCode").readOnly).toBe(true);
 
     // The district picker opens and its options are selectable.
     await openCustomSelect("district");
@@ -474,8 +491,8 @@ describe("StoreFormModal once STORE_WRITE_MODE is live", () => {
     expect(container.querySelector('[role="status"]')).toBeNull();
     expect(textareaControl("address").disabled).toBe(false);
     expect(selectControl("storeFormat").disabled).toBe(false);
-    // Editing an existing record: the Store Code is fixed once assigned, in every mode.
-    expect(inputControl("storeCode").disabled).toBe(true);
+    // Editing an existing record: the Store Code is read-only in every mode (the backend owns it).
+    expect(inputControl("storeCode").readOnly).toBe(true);
 
     // The district picker works, which is what makes en/th derivable at all.
     await openCustomSelect("district");
@@ -836,19 +853,22 @@ describe("StoreFormModal's form element", () => {
 //   Go-live     read-only in both modes;
 //   everything else  editable.
 describe("StoreFormModal access rules", () => {
-  it("lets a NEW store fill in its Store Code and keeps it after typing", async () => {
+  it("shows the Store Code read-only while CREATING: the backend generates it", async () => {
+    // Confirmed by the backend on 2026-12-03: the store code is theirs to assign, so the form only
+    // displays it. Read-only (not disabled) keeps a value that does arrive readable and copyable.
     await mount({ store: null }, "live");
 
-    expect(inputControl("storeCode").disabled).toBe(false);
+    const storeCode = inputControl("storeCode");
 
-    await typeInto("storeCode", "5001");
-
-    expect(inputControl("storeCode").value).toBe("5001");
+    expect(storeCode.readOnly).toBe(true);
+    expect(storeCode.disabled).toBe(false);
+    expect(storeCode.value).toBe("");
   });
 
-  it("locks the Store Code while editing, in every mode", async () => {
+  it("shows the Store Code read-only while editing, in every mode", async () => {
     await mount({ store: store({ storeCode: "5001" }) }, "live");
-    expect(inputControl("storeCode").disabled).toBe(true);
+
+    expect(inputControl("storeCode").readOnly).toBe(true);
     expect(inputControl("storeCode").value).toBe("5001");
 
     await act(async () => {
@@ -857,12 +877,38 @@ describe("StoreFormModal access rules", () => {
     container.remove();
 
     await mount({ store: store({ storeCode: "5001" }) }, "pending-backend");
-    expect(inputControl("storeCode").disabled).toBe(true);
+
+    expect(inputControl("storeCode").readOnly).toBe(true);
   });
 
-  it("renders the Go-live date read-only in both modes", async () => {
-    // The customer's rule: the go-live date is imported, never edited. Rendered as TEXT on
-    // purpose - a date input ignores `readOnly`, so it would stay changeable while looking fixed.
+  it("offers a real date picker for the Go-live date while CREATING", async () => {
+    // The team's rule: the date is CHOSEN when the store is opened, and fixed from then on.
+    await mount({ store: null }, "pending-backend");
+
+    const goLive = inputControl("goLiveDate");
+
+    expect(goLive.type).toBe("date");
+    expect(goLive.disabled).toBe(false);
+    expect(goLive.readOnly).toBe(false);
+
+    await typeInto("en", "NEW STORE");
+    await typeInto("th", "ร้านใหม่");
+
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(goLive, "2026-01-15");
+      goLive.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await clickButton("SAVE");
+
+    expect(submitted).toHaveLength(1);
+    expect(submitted[0].goLiveDate).toBe("2026-01-15");
+  });
+
+  it("renders the Go-live date read-only once the store exists, in every mode", async () => {
+    // A date input ignores `readOnly`, so a fixed date rendered as one would stay changeable while
+    // looking fixed. Text is the only shape where read-only is real, and the stored value is the
+    // roster's own string, so nothing is reformatted either.
     await mount({ store: store({ goLiveDate: "1994-10-28" }) }, "live");
 
     const goLive = inputControl("goLiveDate");
@@ -881,39 +927,65 @@ describe("StoreFormModal access rules", () => {
     await mount({ store: store({ goLiveDate: "1994-10-28" }) }, "pending-backend");
 
     expect(inputControl("goLiveDate").readOnly).toBe(true);
+    expect(inputControl("goLiveDate").type).toBe("text");
   });
 });
 
-// Decision D2 also settled WHERE the new fields live: a Loop Email section, straight after
-// Identity and before Location. The CC halves are `;`-separated lists in the customer's own
-// format - a textarea each, never a dropdown (there is no list of addresses to choose from).
+// Decision D2 also settled WHERE these fields live, and the team has since moved them: the Loop
+// Email block has a TAB of its own, after Additional Info. The CC halves are `;`-separated lists in
+// the customer's own format - a textarea each, never a dropdown (there is no list of addresses to
+// choose from).
 describe("StoreFormModal Loop Email", () => {
-  const sectionOrder = (): string[] => Array.from(container.querySelectorAll("h3"))
-    .map(heading => (heading.textContent ?? "").trim());
-
-  it("renders the Loop Email section after the legacy block and before Location", async () => {
+  it("puts the Loop Email block on a tab of its own, after Additional Info", async () => {
     await mount({ store: store() });
 
-    expect(sectionOrder()).toEqual([
-      "crud.store.form.section.identity",
-      "crud.store.form.section.storeCodes",
-      "crud.store.form.section.loopEmail",
-      "crud.store.form.section.location",
-      "crud.store.form.section.operation",
-      "crud.store.form.section.contact"
-    ]);
+    // Ruling: Loop Email is a mail-routing block rather than a store attribute, so it is not one
+    // of the sections the Additional Info tab scrolls through any more.
+    const additionalPanel = required(
+      container.querySelector<HTMLElement>("#store-form-tab-additional-panel"),
+      "Additional Info tab panel"
+    );
+
+    expect(additionalPanel.querySelectorAll("h3").length).toBe(4);
+    expect(additionalPanel.textContent).not.toContain("crud.store.form.section.loopEmail");
+
+    const loopEmailPanel = required(
+      container.querySelector<HTMLElement>("#store-form-tab-loopEmail-panel"),
+      "Loop Email tab panel"
+    );
+
+    expect(loopEmailPanel.querySelectorAll("section")).toHaveLength(1);
+  });
+
+  it("offers NO import button: importing Loop Email lives on the list screen only", async () => {
+    await mount({ store: store() });
+
+    // The team's decision (2026-12-03): the create/edit form does not start an import. Keeping a
+    // second entry point here would mean two places to maintain for one process, and the form is
+    // where a single store is typed in anyway.
+    const importButtons = Array.from(container.querySelectorAll<HTMLButtonElement>("button"))
+      .filter(element => (element.textContent ?? "").includes("crud.store.importLoopEmail"));
+
+    expect(importButtons).toHaveLength(0);
+    expect(container.textContent).not.toContain("crud.store.importLoopEmail");
   });
 
   // The first section is the form as it was before this feature existed: Thai name, English name,
   // discount, status, in that order and next to each other. Anything added later lives in its own
-  // section below, so the legacy block keeps reading exactly as it always did.
-  it("keeps the legacy fields together in their original order", async () => {
+  // section below, so the legacy block keeps reading exactly as it always did. It also carries no
+  // heading of its own - it IS the General tab, so a title there only repeated the tab's label.
+  it("keeps the legacy fields together in their original order, under no section title", async () => {
     await mount({ store: store() });
 
-    const legacySection = required(
-      container.querySelector<HTMLElement>('section[aria-labelledby="store-form-section-identity"]'),
-      "identity section"
+    const generalPanel = required(
+      container.querySelector<HTMLElement>("#store-form-tab-general-panel"),
+      "General tab panel"
     );
+
+    const legacySection = required(generalPanel.querySelector<HTMLElement>("section"), "identity section");
+
+    expect(legacySection.querySelector("h3")).toBeNull();
+    expect(generalPanel.textContent).not.toContain("crud.store.form.section.identity");
 
     // Every field box in that section, in render order: the four legacy fields, in the order the
     // old `crm/Form` config declared them (Thai first, then English, then the discount, then the
@@ -1008,52 +1080,98 @@ describe("StoreFormModal field set", () => {
     expect(container.textContent).not.toContain("crud.store.form.zone.label");
   });
 
-  it("labels the district field as the store list and keeps it searchable", async () => {
+  it("holds the customer's own Location Code beside the other codes", async () => {
+    // CreateStore keeps a Location Code apart from the store number and the Area ids, so the form
+    // has to collect it (decision 2026-12-03) - and it has to travel back out on submit.
+    await mount({ store: store({ locationCode: "TH15000001" }) });
+
+    expect(fieldBox("locationCode").textContent).toContain("crud.store.form.locationCode.label");
+    expect(inputControl("locationCode").value).toBe("TH15000001");
+
+    await typeInto("locationCode", "TH15000002");
+    await clickButton("SAVE");
+
+    expect(submitted).toHaveLength(1);
+    expect(submitted[0].locationCode).toBe("TH15000002");
+  });
+
+  it("labels the three Location levels 1/2/3 and keeps every one of them searchable", async () => {
     await mount({ store: store() });
 
-    expect(fieldBox("district").textContent).toContain("crud.store.form.district.label");
+    // The team's requirement: the same three dropdowns address a hierarchy whose level names
+    // differ per deployment, so the form speaks in levels.
+    expect(fieldBox("areaCountry").textContent).toContain("crud.store.form.location.level1");
+    expect(fieldBox("areaProvince").textContent).toContain("crud.store.form.location.level2");
+    expect(fieldBox("district").textContent).toContain("crud.store.form.location.level3");
 
-    // The search box inside the custom select is what makes thousands of options usable.
-    await openCustomSelect("district");
+    // Every level is typed into, not scrolled: a native <select> with thousands of options is
+    // unusable, and Level 1/2 used to be exactly that.
+    for (const key of ["areaCountry", "areaProvince", "district"]) {
+      expect(await searchBoxOf(key)).toBeTruthy();
+    }
+  });
 
-    expect(fieldBox("district").querySelector("input")).not.toBeNull();
+  it("filters a Location level as it is typed into", async () => {
+    await mount({ store: store() });
+
+    const search = await searchBoxOf("areaCountry");
+    const setValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+
+    await act(async () => {
+      setValue?.call(search, "NORTH");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    expect(optionWithText("areaCountry", "Hyper SOUTH (ไฮเปอร์มาร์เก็ต ใต้)")).toBeNull();
+    expect(optionWithText("areaCountry", "Hyper NORTH (ไฮเปอร์มาร์เก็ต เหนือ)")).not.toBeNull();
   });
 });
 
-// The form is split in two tabs: the legacy screen on the first, everything the store-attributes
-// feature added on the second. The split is what the team asked for - one scrolling column of six
-// sections buried the four fields the operator actually came for.
+// The form is split in three tabs: the legacy screen on the first, the store-attribute sections on
+// the second, and the Loop Email block on the third. The split is what the team asked for - one
+// scrolling column of six sections buried the four fields the operator actually came for.
 describe("StoreFormModal tabs", () => {
-  const tabButton = (id: "general" | "additional"): HTMLButtonElement => required(
+  const tabButton = (id: "general" | "additional" | "loopEmail"): HTMLButtonElement => required(
     container.querySelector<HTMLButtonElement>(`#store-form-tab-${id}`),
     `tab button ${id}`
   );
-  const panel = (id: "general" | "additional"): HTMLElement => required(
+  const panel = (id: "general" | "additional" | "loopEmail"): HTMLElement => required(
     container.querySelector<HTMLElement>(`#store-form-tab-${id}-panel`),
     `tab panel ${id}`
   );
+  // Each section element carries its own id, whatever its heading situation - so this reads the
+  // section a panel really holds, not the label it happens to point at.
   const sectionIds = (element: HTMLElement): string[] => Array.from(element.querySelectorAll("section"))
-    .map(section => (section.getAttribute("aria-labelledby") ?? "").replace("store-form-section-", ""));
+    .map(section => (section.getAttribute("id") ?? "")
+      .replace("store-form-section-", "")
+      .replace("-box", ""));
 
-  const switchTab = async (id: "general" | "additional"): Promise<void> => {
+  const switchTab = async (id: "general" | "additional" | "loopEmail"): Promise<void> => {
     await act(async () => {
       tabButton(id).click();
     });
   };
 
-  it("opens on the legacy tab and keeps the new sections on the second one", async () => {
+  it("opens on the legacy tab and keeps the added sections on the other two", async () => {
     await mount({ store: store() });
 
     expect(tabButton("general").getAttribute("aria-selected")).toBe("true");
     expect(tabButton("additional").getAttribute("aria-selected")).toBe("false");
+    expect(tabButton("loopEmail").getAttribute("aria-selected")).toBe("false");
 
     expect(panel("general").hidden).toBe(false);
     expect(panel("additional").hidden).toBe(true);
+    expect(panel("loopEmail").hidden).toBe(true);
 
-    // The legacy tab holds exactly the form as it was; every added section is on the other one.
+    // The legacy tab holds exactly the form as it was; every added section is on another one, in
+    // the order the team ruled: Store Codes & Format -> Location -> Contact -> Operation.
     expect(sectionIds(panel("general"))).toEqual(["identity"]);
-    expect(sectionIds(panel("additional")))
-      .toEqual(["storeCodes", "loopEmail", "location", "operation", "contact"]);
+    expect(sectionIds(panel("additional"))).toEqual(["storeCodes", "location", "contact", "operation"]);
+    expect(sectionIds(panel("loopEmail"))).toEqual(["loopEmail"]);
+
+    // A section without a heading is labelled by its tab instead, so the region still has a name.
+    expect(panel("general").querySelector("section")?.getAttribute("aria-labelledby"))
+      .toBe("store-form-tab-general");
   });
 
   it("switches tabs without losing what was typed", async () => {
@@ -1234,21 +1352,28 @@ describe("StoreFormModal Area create affordance", () => {
 });
 
 describe("Store list parents (country / province)", () => {
+  // The labels the two searchable pickers show for the fixtures above, in the "en" language the
+  // mocked `useTranslation` reports.
+  const COUNTRY_SOUTH = "Hyper SOUTH (ไฮเปอร์มาร์เก็ต ใต้)";
+  const COUNTRY_NORTH = "Hyper NORTH (ไฮเปอร์มาร์เก็ต เหนือ)";
+  const PROVINCE_BKK = "BANGKOK (กรุงเทพมหานคร)";
+
   it("choosing a store list fills both of its parents", async () => {
     await mount({ store: store() });
 
     await openCustomSelect("district");
     await pickDistrict(SEACON.districtEn);
 
-    // Requirement #4: the child carries its parents, so the two ids can never disagree.
-    expect(selectControl("areaCountry").value).toBe("REG-HS");
-    expect(selectControl("areaProvince").value).toBe("REG-HS|BKK");
+    // Requirement #4: the child carries its parents, so the two ids can never disagree - and the
+    // two pickers READ them back, which is what makes them a readout as well as a filter.
+    expect(searchSelectText("areaCountry")).toBe(COUNTRY_SOUTH);
+    expect(searchSelectText("areaProvince")).toBe(PROVINCE_BKK);
   });
 
   it("filters the store list by country and says so when nothing matches", async () => {
     await mount({ store: store() });
 
-    await changeSelect("areaCountry", "REG-NORTH");
+    await pickSearchOption("areaCountry", COUNTRY_NORTH);
     await openCustomSelect("district");
 
     expect(optionWithText("district", SEACON.districtEn)).toBeNull();
@@ -1261,10 +1386,10 @@ describe("Store list parents (country / province)", () => {
   it("filters the store list by province alone, without choosing a country first", async () => {
     await mount({ store: store() });
 
-    await changeSelect("areaProvince", "REG-HS|BKK");
+    await pickSearchOption("areaProvince", PROVINCE_BKK);
 
     // A province carries its own country (a provId is only unique inside one).
-    expect(selectControl("areaCountry").value).toBe("REG-HS");
+    expect(searchSelectText("areaCountry")).toBe(COUNTRY_SOUTH);
     await openCustomSelect("district");
     expect(optionWithText("district", SEACON.districtEn)).not.toBeNull();
   });
@@ -1272,11 +1397,11 @@ describe("Store list parents (country / province)", () => {
   it("changing the country clears the province and store list it held", async () => {
     await mount({ store: store({ countryId: "REG-HS", provId: "BKK", distId: "SEACON" }) });
 
-    await changeSelect("areaCountry", "REG-NORTH");
+    await pickSearchOption("areaCountry", COUNTRY_NORTH);
 
-    expect(selectControl("areaCountry").value).toBe("REG-NORTH");
+    expect(searchSelectText("areaCountry")).toBe(COUNTRY_NORTH);
     // BKK belonged to the country that just went away, so the province falls back to "all".
-    expect(selectedText("areaProvince")).toBe("common.all");
+    expect(searchSelectText("areaProvince")).toBe("common.all");
     expect(container.textContent).not.toContain("crud.store.form.district_missing");
   });
 
@@ -1285,8 +1410,8 @@ describe("Store list parents (country / province)", () => {
     // matches any option, but the district CODE still identifies exactly one.
     await mount({ store: store({ countryId: "REG-OLD", provId: "OLD", distId: "SEACON" }) });
 
-    expect(selectControl("areaCountry").value).toBe("REG-HS");
-    expect(selectControl("areaProvince").value).toBe("REG-HS|BKK");
+    expect(searchSelectText("areaCountry")).toBe(COUNTRY_SOUTH);
+    expect(searchSelectText("areaProvince")).toBe(PROVINCE_BKK);
   });
 
   it("does not repair an ambiguous district code", async () => {

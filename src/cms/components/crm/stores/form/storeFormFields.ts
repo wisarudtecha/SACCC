@@ -45,6 +45,8 @@ export interface StoreFormDraftText {
   th: string;
   storeCode: string;
   rmsCode: string;
+  /** The customer's own location code (the roster's "Location Code", e.g. "TH15000001"). */
+  locationCode: string;
   storeFormat: string;
   address: string;
   openTime: string;
@@ -172,9 +174,20 @@ interface StoreFormFieldBase {
   editLocked?: true;
   /**
    * Never editable in either mode. Rendered read-only rather than disabled, so the value stays
-   * readable and copyable while the record is being edited.
+   * readable and copyable while the record is being viewed or edited.
+   *
+   * The Store Code: the backend assigns it (confirmed 2026-12-03), so the form shows it and sends
+   * nothing - an admin neither types it on create nor changes it later.
    */
   alwaysReadOnly?: true;
+  /**
+   * Fixed while EDITING, editable while CREATING - the Go-live Date's rule.
+   *
+   * Rendered read-only (as text) rather than disabled, so the stored value stays readable and
+   * copyable while the record is being edited. The date input is the CREATE shape: a date input
+   * ignores `readOnly`, so in the read-only state this field is rendered as text instead.
+   */
+  readonlyWhileEditing?: true;
 }
 
 /**
@@ -196,13 +209,19 @@ export type StoreFormFieldDescriptor =
 export type StoreFormFieldKey = StoreFormFieldDescriptor["key"];
 
 /**
- * Identity, Store Codes, Loop Email, Location, Operation and Contact, in the order rendered.
+ * Identity, Store Codes & Format, Location, Contact, Operation and Loop Email, in the order
+ * rendered.
+ *
+ * The order is the team's ruling: inside the Additional Info tab the four attribute sections read
+ * Store Codes & Format -> Location -> Contact -> Operation, and Loop Email has a tab of its own
+ * because it is a mail-routing block rather than a store attribute (see `STORE_FORM_TAB_SECTIONS`).
  *
  * The FIRST section is the form as it was before this feature existed, untouched and unnamed by
  * anything new: Thai name, English name, discount, status - the legacy order (Thai first), the
  * legacy adjacency (a name sits next to the discount). Nothing added by the feature is allowed
- * into it, which is why the codes and the format have a section of their own directly below
- * instead of being folded into Identity.
+ * into it, which is why the codes and the format have a section of their own instead of being
+ * folded into Identity. It also renders WITHOUT a heading (see `STORE_FORM_UNTITLED_SECTIONS`):
+ * it is the whole General tab, so a title there only repeated the tab's name.
  *
  * Only `en`, `storeFormat` and `district` are required (and the last two only on CREATE once the
  * attributes persist - see `validateStoreFormDraft`). `th` is not: it is derived from the Area
@@ -216,12 +235,16 @@ export const STORE_FORM_FIELDS: StoreFormFieldDescriptor[] = [
   { key: "active", type: "switch", label: "crud.store.form.active.label", section: "identity" },
 
   // Added by this feature - its own section, so the block above keeps reading as it always did.
+  //
+  // The Store Code is DISPLAYED but never typed: the backend generates it (confirmed 2026-12-03),
+  // so there is nothing for an admin to fill in - on create or on edit. Read-only rather than
+  // disabled, so the value stays readable and copyable when it exists.
   {
     key: "storeCode",
     type: "text",
     label: "crud.store.form.storeCode.label",
     section: "storeCodes",
-    editLocked: true
+    alwaysReadOnly: true
   },
   { key: "rmsCode", type: "text", label: "crud.store.form.rmsCode.label", section: "storeCodes" },
   {
@@ -231,6 +254,15 @@ export const STORE_FORM_FIELDS: StoreFormFieldDescriptor[] = [
     section: "storeCodes",
     required: true,
     lookup: "storeFormats"
+  },
+  // Added for CreateStore's own payload (the backend keeps a Location Code apart from the store
+  // number and the Area ids). Appended rather than inserted, so the three fields above keep the
+  // order and the adjacency they have always had.
+  {
+    key: "locationCode",
+    type: "text",
+    label: "crud.store.form.locationCode.label",
+    section: "storeCodes"
   },
 
   // Loop Email - the TO half is the store's own mailbox; the four CC halves are `;`-separated
@@ -268,24 +300,28 @@ export const STORE_FORM_FIELDS: StoreFormFieldDescriptor[] = [
   // Location
   //
   // The store list is reached through its two parents, in the Area Management order: the country
-  // and the province narrow the list, and picking a store fills both of them back in. Their labels
-  // are the Area Management ones rather than a second set of translations for the same three words.
+  // and the province narrow the list, and picking a store fills both of them back in.
+  //
+  // The three labels say "Level 1 / 2 / 3" rather than naming the Area level, on the team's
+  // instruction: the same three dropdowns address a hierarchy whose level names differ per
+  // deployment, and the requirement is written in levels. They are their OWN keys, so Area
+  // Management keeps the names it uses ("Country", "Province").
   {
     key: "areaCountry",
     type: "area-country",
-    label: "crud.area.form.province.provinceCountryId.label",
+    label: "crud.store.form.location.level1",
     section: "location"
   },
   {
     key: "areaProvince",
     type: "area-province",
-    label: "crud.area.form.district.districtProvId.label",
+    label: "crud.store.form.location.level2",
     section: "location"
   },
   {
     key: "district",
     type: "district",
-    label: "crud.store.form.district.label",
+    label: "crud.store.form.location.level3",
     section: "location",
     span: 2,
     required: true
@@ -305,7 +341,9 @@ export const STORE_FORM_FIELDS: StoreFormFieldDescriptor[] = [
     type: "date",
     label: "crud.store.form.goLiveDate.label",
     section: "operation",
-    alwaysReadOnly: true
+    // Requirement: a real date picker - but only while CREATING. Once the store exists the date is
+    // fixed, so the EDIT shape is read-only text (a date input ignores `readOnly`).
+    readonlyWhileEditing: true
   },
 
   // Contact - the store manager's two fields live here now that People is gone.
@@ -318,30 +356,53 @@ export const STORE_FORM_FIELDS: StoreFormFieldDescriptor[] = [
   { key: "remark", type: "textarea", label: "crud.store.form.remark.label", section: "contact", span: 2 }
 ];
 
+/**
+ * Section titles, in RENDER order.
+ *
+ * The order of these keys is the order the sections appear in, because `STORE_FORM_SECTIONS` is
+ * derived from `Object.keys` of this record and each tab then filters that one list. Ruling:
+ * Additional Info reads Store Codes & Format -> Location -> Contact -> Operation, and Loop Email
+ * sits last here because it is the whole body of its own tab.
+ */
 export const STORE_FORM_SECTION_TITLES: Record<StoreFormSectionId, string> = {
   identity: "crud.store.form.section.identity",
   storeCodes: "crud.store.form.section.storeCodes",
-  loopEmail: "crud.store.form.section.loopEmail",
   location: "crud.store.form.section.location",
+  contact: "crud.store.form.section.contact",
   operation: "crud.store.form.section.operation",
-  contact: "crud.store.form.section.contact"
+  loopEmail: "crud.store.form.section.loopEmail"
 };
+
+/**
+ * Sections rendered WITHOUT their own heading.
+ *
+ * `identity` is the entire General tab, so a title there repeated the tab's own label - the team
+ * asked for it to go. The section element stays (it keeps the field grouping and the list of
+ * fields' own landmarks) and is labelled by the tab button instead; see `StoreFormModal`.
+ */
+export const STORE_FORM_UNTITLED_SECTIONS: ReadonlySet<StoreFormSectionId> = new Set(["identity"]);
 
 export interface StoreFormSection {
   id: StoreFormSectionId;
   title: string;
+  /** `false` renders the fields with no section heading. */
+  showTitle: boolean;
   fields: StoreFormFieldDescriptor[];
 }
 
 /**
- * The form's two tabs.
+ * The form's tabs, in render order.
  *
  * The split is the same decision that kept the legacy fields contiguous: everything the feature
  * ADDED lives in its own tab, so the first tab is the screen as it always was and nothing new
  * competes with it for attention. A single scrolling column of six sections was the previous
  * arrangement and the team asked for it to be separated.
+ *
+ * Loop Email got its OWN tab after Additional Info rather than staying among the attributes: it is
+ * a mail-routing block (a TO mailbox and four CC lists), not a property of the store, and the team
+ * asked for it to be reachable without scrolling past the rest.
  */
-export type StoreFormTabId = "general" | "additional";
+export type StoreFormTabId = "general" | "additional" | "loopEmail";
 
 export interface StoreFormTab {
   id: StoreFormTabId;
@@ -350,15 +411,17 @@ export interface StoreFormTab {
   sections: StoreFormSection[];
 }
 
-/** What the legacy form was: one section of four fields, on the first tab. */
+/** Which sections each tab holds. Declaration order is the tab order. */
 const STORE_FORM_TAB_SECTIONS: Record<StoreFormTabId, StoreFormSectionId[]> = {
   general: ["identity"],
-  additional: ["storeCodes", "loopEmail", "location", "operation", "contact"]
+  additional: ["storeCodes", "location", "contact", "operation"],
+  loopEmail: ["loopEmail"]
 };
 
 export const STORE_FORM_TAB_TITLES: Record<StoreFormTabId, string> = {
   general: "crud.store.form.tab.general",
-  additional: "crud.store.form.tab.additional"
+  additional: "crud.store.form.tab.additional",
+  loopEmail: "crud.store.form.tab.loopEmail"
 };
 
 /**
@@ -382,14 +445,26 @@ export type StoreFieldAccess = "editable" | "readonly" | "disabled";
  * The wire contract is unaffected - `toStoreWritePayload` still sends only what
  * `STORE_WRITE_MODE` allows.
  *
- * `isCreating` is the only input besides the descriptor: `editLocked` means "filled in once, then
- * fixed", which is exactly a create/edit distinction and nothing else.
+ * `isCreating` is the only input besides the descriptor, and it only matters to the two flags that
+ * describe a create/edit distinction:
+ * - `readonlyWhileEditing` - fixed once the record exists (Go-live Date);
+ * - `editLocked` - filled in once, then fixed. NO FIELD USES IT today (the Store Code became
+ *   `alwaysReadOnly` when the backend took ownership of generating it); the branch stays so the
+ *   distinction is available rather than re-invented later.
+ *
+ * They differ in the STATE they produce, not the rule: a disabled control is one that does not take
+ * part in this operation, a read-only one is one whose value is to be read and copied but not typed
+ * over.
  */
 export const resolveStoreFieldAccess = (
   field: StoreFormFieldDescriptor,
   options: { isCreating: boolean }
 ): StoreFieldAccess => {
   if (field.alwaysReadOnly) {
+    return "readonly";
+  }
+
+  if (field.readonlyWhileEditing && !options.isCreating) {
     return "readonly";
   }
 
@@ -406,11 +481,12 @@ export const STORE_FORM_SECTIONS: StoreFormSection[] = (
 ).map(id => ({
   id,
   title: STORE_FORM_SECTION_TITLES[id],
+  showTitle: !STORE_FORM_UNTITLED_SECTIONS.has(id),
   fields: STORE_FORM_FIELDS.filter(field => field.section === id)
 }));
 
 /**
- * The sections above, grouped into the two tabs, in rendered order.
+ * The sections above, grouped into the form's tabs, in rendered order.
  *
  * Derived from `STORE_FORM_SECTIONS` rather than declared again, so a section added to the field
  * list appears on its tab without a second list to keep in step.
@@ -479,6 +555,7 @@ export const toStoreFormDraft = (store: Store | null): StoreFormDraft => {
       th: values.th,
       storeCode: values.storeCode ?? "",
       rmsCode: values.rmsCode ?? "",
+      locationCode: values.locationCode ?? "",
       storeFormat: values.storeFormat ?? "",
       address: values.address ?? "",
       openTime: values.openTime ?? "",
@@ -547,6 +624,7 @@ export const fromStoreFormDraft = (draft: StoreFormDraft): StoreFormValues => {
     remark: text.remark.trim(),
     rmsCode: text.rmsCode.trim(),
     storeCode: text.storeCode.trim(),
+    locationCode: text.locationCode.trim(),
     storeEmail: text.storeEmail.trim(),
     // The four CC fields are normalised, not trimmed: trim alone would keep a trailing ";"
     // (an empty entry) and a duplicated address, and both become a second mail target later.

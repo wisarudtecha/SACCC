@@ -1556,6 +1556,8 @@
   "crud": {
     "store": {
       "name": "ร้านค้า",
+      "importLoopEmail": "นำเข้า Loop Email",
+      "importStore": "นำเข้าร้านค้า",
       "list": {
         "header": {
           "name": "ชื่อร้านค้า",
@@ -1585,6 +1587,9 @@
         },
         "rmsCode": {
           "label": "RMS/GMIS"
+        },
+        "locationCode": {
+          "label": "Location Code"
         },
         "storeFormat": {
           "label": "รูปแบบร้าน"
@@ -1652,7 +1657,13 @@
         },
         "tab": {
           "general": "ข้อมูลทั่วไป",
-          "additional": "ข้อมูลเพิ่มเติม"
+          "additional": "ข้อมูลเพิ่มเติม",
+          "loopEmail": "Loop Email"
+        },
+        "location": {
+          "level1": "Level 1",
+          "level2": "Level 2",
+          "level3": "Level 3"
         },
         "section": {
           "identity": "ข้อมูลร้านค้า",
@@ -1666,7 +1677,7 @@
         "district_autofilled_hint": "ระบบพื้นที่ไม่มีชื่อภาษาไทยของอำเภอ/เขตนี้ กรุณากรอกชื่อภาษาไทยเอง",
         "district_name_mismatch": "ชื่อนี้ไม่ตรงกับชื่ออำเภอ/เขตที่ระบบพื้นที่บันทึกไว้",
         "district_loading": "กำลังโหลดรายการอำเภอ/เขต…",
-        "district_filter_empty": "ไม่มี Store List ที่ตรงกับประเทศ/จังหวัดที่เลือกไว้",
+        "district_filter_empty": "ไม่มี Level 3 ที่ตรงกับ Level 1 / Level 2 ที่เลือกไว้",
         "district_load_failed": "โหลดรายการอำเภอ/เขตไม่สำเร็จ จึงยังตรวจสอบอำเภอ/เขตของร้านนี้กับระบบพื้นที่ไม่ได้ ระบบจะเก็บพื้นที่เดิมไว้ให้เมื่อบันทึก",
         "email_list": {
           "placeholder": "name@example.com; other@example.com"

@@ -17,7 +17,7 @@ import Button from "@/core/components/ui/button/Button";
 import Select from "@/core/components/form/Select";
 import CustomizableSelect from "@/core/components/form/CustomizableSelect";
 import ConfirmModal from "@/cms/components/crm/ConfirmModal";
-import DetailModal from "@/cms/components/crm/DetailModal";
+import DetailModal, { type DetailExtraTab } from "@/cms/components/crm/DetailModal";
 import ImagePreviewModal from "@/cms/components/crm/ImagePreviewModal";
 import type { Column, ViewFilterConfig } from "@/cms/types/product";
 
@@ -93,6 +93,21 @@ export interface ViewProps<T> {
   detailExtraTabLabel?: string;
   /** Tab label for the column grid when tabs are in use. */
   detailTabLabel?: string;
+  /**
+   * Further read-only tabs of the detail modal, each with its own label.
+   *
+   * Same reason as `detailExtra`, one block further: a screen can hold more than one block of
+   * detail that the list columns do not carry (the CRM Store's attributes and its Loop Email).
+   * Leaving it out leaves every existing screen exactly as it was.
+   */
+  detailExtraTabs?: DetailExtraTab<T>[];
+  /**
+   * Buttons for the list header, rendered next to Create.
+   *
+   * The list is the right place for actions that operate on MANY rows at once (imports), and they
+   * are not screen-specific enough to belong inside `View`. Supplying none changes nothing.
+   */
+  headerActions?: ReactNode;
 }
 
 export const Cell = <T,>({ col, item }: CellProps<T>) => {
@@ -302,7 +317,9 @@ const View = <T extends { id?: string | number }>({
   onView,
   detailExtra,
   detailExtraTabLabel,
-  detailTabLabel
+  detailTabLabel,
+  detailExtraTabs,
+  headerActions
 }: ViewProps<T>) => {
   // const permissions = usePermissions();
   const { t } = useTranslation();
@@ -639,14 +656,20 @@ const View = <T extends { id?: string | number }>({
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-xl font-semibold text-black dark:text-white">{title}</h2>
 
-          {onAdd && (
-            <PermissionGate permission={`${permissionModule}.create`}>
-              <Button onClick={onAdd} variant="primary" size="sm">
-                <Plus className="w-4 h-4 mr-2" />
-                {createLabel}
-              </Button>
-            </PermissionGate>
-          )}
+          <div className="flex items-center gap-2">
+            {/* Screen-supplied header actions (bulk actions such as imports) sit beside Create -
+                they act on many rows, which is what this header is for. */}
+            {headerActions}
+
+            {onAdd && (
+              <PermissionGate permission={`${permissionModule}.create`}>
+                <Button onClick={onAdd} variant="primary" size="sm">
+                  <Plus className="w-4 h-4 mr-2" />
+                  {createLabel}
+                </Button>
+              </PermissionGate>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-col gap-3">
@@ -1008,6 +1031,7 @@ const View = <T extends { id?: string | number }>({
         renderExtra={detailExtra}
         extraTabLabel={detailExtraTabLabel}
         columnsTabLabel={detailTabLabel}
+        extraTabs={detailExtraTabs}
         onClose={() => setViewDetail(null)}
         onDelete={onDelete ? () => {
           if (!viewDetail) {

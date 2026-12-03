@@ -1556,6 +1556,8 @@
   "crud": {
     "store": {
       "name": "Stores",
+      "importLoopEmail": "Import Loop Email",
+      "importStore": "Import Store",
       "list": {
         "header": {
           "name": "Store Name",
@@ -1585,6 +1587,9 @@
         },
         "rmsCode": {
           "label": "RMS/GMIS"
+        },
+        "locationCode": {
+          "label": "Location Code"
         },
         "storeFormat": {
           "label": "Store Format"
@@ -1652,7 +1657,13 @@
         },
         "tab": {
           "general": "General",
-          "additional": "Additional Info"
+          "additional": "Additional Info",
+          "loopEmail": "Loop Email"
+        },
+        "location": {
+          "level1": "Level 1",
+          "level2": "Level 2",
+          "level3": "Level 3"
         },
         "section": {
           "identity": "Identity",
@@ -1666,7 +1677,7 @@
         "district_autofilled_hint": "Area Management has no Thai name for this district, so enter the Thai name yourself.",
         "district_name_mismatch": "This name differs from the name Area Management holds for this district.",
         "district_loading": "Loading the district list…",
-        "district_filter_empty": "No store list matches the country/province selected above.",
+        "district_filter_empty": "No Level 3 record matches the Level 1 / Level 2 selected above.",
         "district_load_failed": "The district list could not be loaded, so this store's district cannot be checked against Area Management. Its stored area is kept when you save.",
         "email_list": {
           "placeholder": "name@example.com; other@example.com"

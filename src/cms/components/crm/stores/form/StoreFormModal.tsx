@@ -40,6 +40,7 @@ import { hasInvalidEmail, isValidEmail } from "@/cms/utils/storeEmailList";
 import type { StoreFormValues } from "@/cms/utils/storePayload";
 import StoreDistrictSelect from "./StoreDistrictSelect";
 import StoreOpeningHoursField, { type StoreOpeningHoursPatch } from "./StoreOpeningHoursField";
+import StoreSearchSelect from "./StoreSearchSelect";
 import {
   buildStoreFormLookupOptions,
   findStoreFormTabForField,
@@ -121,6 +122,14 @@ const fieldBoxId = (key: string): string => `${FIELD_ID_PREFIX}${key}-field`;
 /** One id per field's error message, so a message can be tied to the field that owns it. */
 const fieldErrorId = (key: string): string => `${FIELD_ID_PREFIX}${key}-error`;
 const sectionTitleId = (sectionId: string): string => `${FIELD_ID_PREFIX}section-${sectionId}`;
+/**
+ * The section ELEMENT's own id, distinct from its heading's.
+ *
+ * A section without a heading (`STORE_FORM_UNTITLED_SECTIONS`) has no `section-<id>` element to
+ * point at, and tests/anchors still need one stable handle per section - so the box carries its
+ * own id whatever the heading situation is.
+ */
+const sectionBoxId = (sectionId: string): string => `${FIELD_ID_PREFIX}section-${sectionId}-box`;
 
 /** The district code inside a packed `${countryId}|${provId}|${distId}` key. */
 const districtCodeOf = (value: string): string => value.split("|")[2] ?? "";
@@ -292,6 +301,47 @@ export const StoreFormModal = ({
       ? provinceOptions
       : provinceOptions.filter(option => option.countryId === area.countryId)),
     [provinceOptions, area.countryId]
+  );
+
+  /**
+   * The "no filter" row's text, memoised against the LANGUAGE rather than against `t`.
+   *
+   * `t` comes from `useTranslation` and is a new function identity on every render, so listing it
+   * as a dependency of the two lists below would rebuild them on every render - and
+   * `CustomizableSelect` writes state from an effect keyed on its `options` prop, which turns that
+   * into a render loop. The catalog per language is what actually changes a label, so that is the
+   * dependency; `t` is read here, never depended on.
+   */
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const allParentsLabel = useMemo(() => t("common.all"), [language]);
+
+  /**
+   * The two parent pickers' options, in the shape `StoreSearchSelect` renders.
+   *
+   * Searchable, because the requirement is that every Location level can be typed into; the native
+   * `Select` that used to be here could only be scrolled. `ALL_PARENTS` is a REAL option rather
+   * than a placeholder hack, because `CustomizableSelect` has no disabled placeholder row and the
+   * "not filtered" state has to stay reachable after a parent was chosen.
+   *
+   * Both arrays are memoised on purpose - see `allParentsLabel`.
+   */
+  const countryChoices = useMemo(
+    () => [
+      { value: ALL_PARENTS, label: allParentsLabel },
+      ...countryOptions.map(option => ({ value: option.value, label: option.label }))
+    ],
+    [countryOptions, allParentsLabel]
+  );
+
+  const provinceSelectOptions = useMemo(
+    () => [
+      { value: ALL_PARENTS, label: allParentsLabel },
+      ...provinceChoices.map(option => ({
+        value: `${option.countryId}|${option.value}`,
+        label: option.label
+      }))
+    ],
+    [provinceChoices, allParentsLabel]
   );
 
   /**
@@ -594,8 +644,9 @@ export const StoreFormModal = ({
 
   /**
    * Per-field access, from the descriptor's own flags (see `resolveStoreFieldAccess`):
-   * Store Code is editable while creating and locked while editing, Go-live Date is read-only in
-   * both, and everything else is editable.
+   * Store Code is editable while creating and locked while editing, Go-live Date is editable while
+   * creating (a real date picker) and read-only once the store exists, and everything else is
+   * editable.
    */
   const accessOf = (key: StoreFormFieldKey): StoreFieldAccess => {
     const descriptor = FIELD_BY_KEY.get(key);
@@ -671,15 +722,9 @@ export const StoreFormModal = ({
     switch (field.type) {
       case "area-country":
         return (
-          <Select
+          <StoreSearchSelect
             value={area.countryId === "" ? ALL_PARENTS : area.countryId}
-            options={[
-              { value: ALL_PARENTS, label: t("common.all") },
-              ...countryOptions.map(option => ({ value: option.value, label: option.label }))
-            ]}
-            // `Select` always renders a disabled placeholder row. Leaving its text empty keeps
-            // "all" a single, selectable entry instead of two rows reading the same word.
-            placeholder=""
+            options={countryChoices}
             disabled={isDisabled(field.key)}
             onChange={value => handleCountryChange(value === ALL_PARENTS ? "" : value)}
           />
@@ -692,16 +737,9 @@ export const StoreFormModal = ({
         const selectedProvince = area.provId === "" ? ALL_PARENTS : `${area.countryId}|${area.provId}`;
 
         return (
-          <Select
+          <StoreSearchSelect
             value={selectedProvince}
-            options={[
-              { value: ALL_PARENTS, label: t("common.all") },
-              ...provinceChoices.map(option => ({
-                value: `${option.countryId}|${option.value}`,
-                label: option.label
-              }))
-            ]}
-            placeholder=""
+            options={provinceSelectOptions}
             disabled={isDisabled(field.key)}
             onChange={value => {
               if (value === ALL_PARENTS) {
@@ -950,10 +988,17 @@ export const StoreFormModal = ({
               hidden={form.tab !== tab.id}
               className="space-y-6 p-6"
             >
+              {/* No import affordance on this tab: the team's decision (2026-12-03) is that
+                  importing Loop Email lives on the LIST screen only, not inside create/edit. */}
+
               {tab.sections.map((section, index) => (
                 <section
                   key={section.id}
-                  aria-labelledby={sectionTitleId(section.id)}
+                  id={sectionBoxId(section.id)}
+                  // A section without its own heading is labelled by its TAB instead of a heading
+                  // that is not there - the General tab's Identity block is the whole tab, so its
+                  // title only repeated the tab's own label.
+                  aria-labelledby={section.showTitle ? sectionTitleId(section.id) : tabId(tab.id)}
                   // A separator between sections - the first one needs none, because the tab strip
                   // already closes the block above it.
                   className={
@@ -962,12 +1007,14 @@ export const StoreFormModal = ({
                       : "space-y-3 border-t border-gray-200 pt-6 dark:border-gray-700"
                   }
                 >
-                  <h3
-                    id={sectionTitleId(section.id)}
-                    className="text-sm font-semibold text-gray-800 dark:text-white/90"
-                  >
-                    {t(section.title)}
-                  </h3>
+                  {section.showTitle && (
+                    <h3
+                      id={sectionTitleId(section.id)}
+                      className="text-sm font-semibold text-gray-800 dark:text-white/90"
+                    >
+                      {t(section.title)}
+                    </h3>
+                  )}
 
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                   {section.fields.map(field => (

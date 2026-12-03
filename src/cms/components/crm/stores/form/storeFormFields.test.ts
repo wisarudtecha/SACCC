@@ -2,10 +2,15 @@ import { describe, expect, it } from "vitest";
 import type { Store } from "@/cms/types/store";
 import {
   emptyStoreAreaSelection,
+  findStoreFormTabForField,
   fromStoreFormDraft,
+  resolveStoreFieldAccess,
   selectStoreCountry,
   selectStoreDistrict,
   selectStoreProvince,
+  STORE_FORM_FIELDS,
+  STORE_FORM_SECTIONS,
+  STORE_FORM_TABS,
   toStoreFormDraft,
   validateStoreFormDraft,
   type StoreFormAreaSelection
@@ -138,5 +143,79 @@ describe("fromStoreFormDraft", () => {
     expect(values.countryId).toBeUndefined();
     expect(values.provId).toBeUndefined();
     expect(values.distId).toBeUndefined();
+  });
+});
+
+// The team's rulings about the shape of the form itself: three tabs, four attribute sections in a
+// fixed order, no heading on the legacy block, and two fields that are not freely editable.
+describe("STORE_FORM_TABS", () => {
+  const tabSections = (id: string): string[] =>
+    STORE_FORM_TABS.find(tab => tab.id === id)?.sections.map(section => section.id) ?? [];
+
+  it("มีสามแท็บ เรียงตามที่กำหนด", () => {
+    expect(STORE_FORM_TABS.map(tab => tab.id)).toEqual(["general", "additional", "loopEmail"]);
+  });
+
+  it("Additional Info เรียง Store Codes & Format -> Location -> Contact -> Operation", () => {
+    expect(tabSections("additional")).toEqual(["storeCodes", "location", "contact", "operation"]);
+  });
+
+  it("Loop Email แยกไปแท็บของตัวเอง ไม่ปนกับ Additional Info", () => {
+    expect(tabSections("loopEmail")).toEqual(["loopEmail"]);
+    expect(tabSections("additional")).not.toContain("loopEmail");
+  });
+
+  it("General มี section เดียว และ section นั้นไม่มีหัวข้อของตัวเอง", () => {
+    expect(tabSections("general")).toEqual(["identity"]);
+
+    const identity = STORE_FORM_SECTIONS.find(section => section.id === "identity");
+
+    expect(identity?.showTitle).toBe(false);
+    expect(STORE_FORM_SECTIONS.filter(section => section.showTitle).map(section => section.id))
+      .toEqual(["storeCodes", "location", "contact", "operation", "loopEmail"]);
+  });
+});
+
+describe("STORE_FORM_FIELDS", () => {
+  const fieldOf = (key: string) => {
+    const field = STORE_FORM_FIELDS.find(entry => entry.key === key);
+
+    if (!field) {
+      throw new Error(`no field ${key}`);
+    }
+
+    return field;
+  };
+
+  it("Location ใช้ label Level 1 / 2 / 3 แทนชื่อระดับของ Area", () => {
+    expect(fieldOf("areaCountry").label).toBe("crud.store.form.location.level1");
+    expect(fieldOf("areaProvince").label).toBe("crud.store.form.location.level2");
+    expect(fieldOf("district").label).toBe("crud.store.form.location.level3");
+  });
+
+  it("Go-live Date เป็น date picker ที่แก้ได้ตอนสร้าง และล็อกตอนแก้ไข", () => {
+    const goLive = fieldOf("goLiveDate");
+
+    expect(goLive.type).toBe("date");
+    expect(resolveStoreFieldAccess(goLive, { isCreating: true })).toBe("editable");
+    expect(resolveStoreFieldAccess(goLive, { isCreating: false })).toBe("readonly");
+  });
+
+  it("Store Code แสดงอย่างเดียวทั้งสองโหมด (backend generate ให้)", () => {
+    const storeCode = fieldOf("storeCode");
+
+    expect(resolveStoreFieldAccess(storeCode, { isCreating: true })).toBe("readonly");
+    expect(resolveStoreFieldAccess(storeCode, { isCreating: false })).toBe("readonly");
+  });
+});
+
+describe("findStoreFormTabForField", () => {
+  it("ชี้แท็บที่เก็บ field นั้นจริง เพื่อพาไปหา error ที่มองไม่เห็น", () => {
+    expect(findStoreFormTabForField("th")).toBe("general");
+    expect(findStoreFormTabForField("storeCode")).toBe("additional");
+    expect(findStoreFormTabForField("district")).toBe("additional");
+    expect(findStoreFormTabForField("storeEmail")).toBe("loopEmail");
+    expect(findStoreFormTabForField("agmEmails")).toBe("loopEmail");
+    expect(findStoreFormTabForField("goLiveDate")).toBe("additional");
   });
 });

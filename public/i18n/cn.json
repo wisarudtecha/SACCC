@@ -1448,6 +1448,8 @@
   "crud": {
     "store": {
       "name": "门店",
+      "importLoopEmail": "导入 Loop Email",
+      "importStore": "导入门店",
       "list": {
         "header": {
           "name": "门店名称",
@@ -1477,6 +1479,9 @@
         },
         "rmsCode": {
           "label": "RMS/GMIS"
+        },
+        "locationCode": {
+          "label": "Location Code"
         },
         "storeFormat": {
           "label": "门店类型"
@@ -1544,7 +1549,13 @@
         },
         "tab": {
           "general": "常规信息",
-          "additional": "附加信息"
+          "additional": "附加信息",
+          "loopEmail": "Loop Email"
+        },
+        "location": {
+          "level1": "Level 1",
+          "level2": "Level 2",
+          "level3": "Level 3"
         },
         "section": {
           "identity": "基本信息",
@@ -1558,7 +1569,7 @@
         "district_autofilled_hint": "区域管理中没有该区/县的泰文名称，请自行填写泰文名称。",
         "district_name_mismatch": "该名称与区域管理中记录的区/县名称不一致。",
         "district_loading": "正在加载区/县列表…",
-        "district_filter_empty": "没有与上方所选国家/省份匹配的门店列表。",
+        "district_filter_empty": "没有与上方所选 Level 1 / Level 2 匹配的 Level 3。",
         "district_load_failed": "无法加载区/县列表，暂时无法与区域管理核对该门店的区/县。保存时会保留原有区域信息。",
         "email_list": {
           "placeholder": "name@example.com; other@example.com"

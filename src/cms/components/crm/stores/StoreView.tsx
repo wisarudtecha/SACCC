@@ -2,7 +2,7 @@
 "use client"
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Upload } from "lucide-react";
 import { ToastContainer } from "@/core/components/crud/ToastContainer";
 import { usePermissions } from "@/core/hooks/usePermissions";
 import { useToast, type UseToastResult } from "@/core/hooks/useToast";
@@ -33,10 +33,13 @@ import { storeDistrictValue } from "@/cms/utils/storeDistrictOptions";
 import { buildStoreCountryOptions, buildStoreProvinceOptions } from "@/cms/utils/storeAreaOptions";
 import { toStoreAreaCreateRequest, type StoreAreaDraft, type StoreAreaLevel } from "@/cms/utils/storeAreaCreate";
 import Badge from "@/core/components/ui/badge/Badge";
+import Button from "@/core/components/ui/button/Button";
+import type { DetailExtraTab } from "@/cms/components/crm/DetailModal";
 import StoreFormModal from "@/cms/components/crm/stores/form/StoreFormModal";
 import StoreAreaCreateModal, { type StoreAreaCreateSeed } from "@/cms/components/crm/stores/form/StoreAreaCreateModal";
 import StoreStockModal, { StoreStockTab } from "@/cms/components/crm/stores/StoreStockModal";
 import StoreDetailExtension from "@/cms/components/crm/stores/StoreDetailExtension";
+import StoreLoopEmailExtension from "@/cms/components/crm/stores/StoreLoopEmailExtension";
 import View from "@/cms/components/crm/View";
 
 // GetListStore's response type carries no record count (no totalRecords/totalFiltered), and
@@ -79,6 +82,14 @@ const EMPTY_TOTALS: StoreStockTotals = { productUnits: 0, partUnits: 0 };
  * do not carry is rendered below them by `StoreDetailExtension`.
  */
 const renderStoreDetailExtra = (store: Store) => <StoreDetailExtension store={store} />;
+
+/**
+ * The detail modal's third tab, as a module-level function so its identity never changes.
+ *
+ * Loop Email is its own tab here for the same reason it is its own tab in the form: it is a
+ * mail-routing block, not an attribute of the store.
+ */
+const renderStoreLoopEmailDetail = (store: Store) => <StoreLoopEmailExtension store={store} />;
 
 /**
  * Everything the store form needs that is not a store row.
@@ -557,6 +568,34 @@ const StoreView = () => {
     setShowForm(true);
   };
 
+  /**
+   * The two import actions the team asked to see on the list.
+   *
+   * They are placed and labelled on purpose and are deliberately INERT: the import processes
+   * themselves are not part of this change. A click does nothing rather than pretending to start
+   * something and leaving the operator waiting for a file picker that never opens.
+   */
+  const importActions = (
+    <>
+      <Button variant="outline" size="sm" startIcon={<Upload className="w-4 h-4" />}>
+        {t("crud.store.importLoopEmail")}
+      </Button>
+
+      <Button variant="outline" size="sm" startIcon={<Upload className="w-4 h-4" />}>
+        {t("crud.store.importStore")}
+      </Button>
+    </>
+  );
+
+  /** The detail modal's tabs: the column grid, the attribute sections, then Loop Email. */
+  const detailTabs: DetailExtraTab<Store>[] = [
+    {
+      id: "loopEmail",
+      label: t("crud.store.form.tab.loopEmail"),
+      render: renderStoreLoopEmailDetail
+    }
+  ];
+
   return (
     <>
       <View
@@ -565,7 +604,9 @@ const StoreView = () => {
         data={stores}
         detailExtra={renderStoreDetailExtra}
         detailExtraTabLabel={t("crud.store.form.tab.additional")}
+        detailExtraTabs={detailTabs}
         detailTabLabel={t("crud.store.form.tab.general")}
+        headerActions={importActions}
         // No browser-side filtering on this screen, so both counts are the same set View pages
         // through.
         filtered={allStores.length}
