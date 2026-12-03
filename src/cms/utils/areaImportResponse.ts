@@ -184,9 +184,12 @@ export const pickAreaImportSuccessMessage = (
  * shared by hundreds of rows, so those are record counts, not row counts, and
  * adding them would inflate the total by an arbitrary multiple.
  *
- * There is no "updated" row. The operation inserts or skips; a record already on
- * record is never edited, which is why the panel says so instead of printing an
- * update count of 0.
+ * There is no "updated" row in the wire response. The operation inserts or skips;
+ * a record already on record is never edited. The panel nevertheless labels the
+ * skipped-existing figure "Updated" - that is the vocabulary an import summary is
+ * read in - so the hint and the note under the tiles say plainly that nothing is
+ * overwritten. If a real update path is ever added, this function is not the place
+ * to fold it in: it would need its own counter, because a skip is not a write.
  */
 export const deriveAreaImportRowTotals = (counts: AreaImportSummary): AreaImportRowTotals => {
   const created = counts.districtsCreated;

@@ -82,7 +82,15 @@ export type AreaImportSummary = Partial<Record<AreaImportSummaryField, number>>;
 export interface AreaImportRowTotals {
   /** Rows that inserted a new district. */
   created?: number;
-  /** Rows whose district was already on record - nothing was written. */
+  /**
+   * Rows whose district was already on record - nothing was written.
+   *
+   * The panel labels this "Updated" by product decision (an import summary is read
+   * in Create / Update / Failed terms). The number itself is still the server's
+   * `districtsSkipped`: a record that already existed and was left untouched. The
+   * label must never be taken to mean this feature overwrites data - it has no
+   * update path at all.
+   */
   existing?: number;
   /** Rows the server skipped: district id malformed, or repeated within the file. */
   failed?: number;

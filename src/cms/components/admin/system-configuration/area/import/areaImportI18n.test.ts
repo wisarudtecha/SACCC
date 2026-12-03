@@ -80,7 +80,7 @@ describe("area import dialog i18n coverage", () => {
       "crud.area.import.report.rows_existing_hint",
       "crud.area.import.report.rows_failed",
       "crud.area.import.report.rows_failed_hint",
-      "crud.area.import.report.no_update",
+      "crud.area.import.report.update_note",
       "crud.area.import.report.details_show",
       "crud.area.import.report.details_hide",
       "crud.area.import.report.not_reported",

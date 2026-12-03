@@ -103,6 +103,11 @@ const AreaImportResultPanel: React.FC<AreaImportResultPanelProps> = ({
     },
     {
       key: "existing",
+      // Labelled "Update" by product decision: an import summary is read in
+      // Create / Update / Failed terms. The count is still the server's
+      // `districtsSkipped` - records that were already there - so the hint below it
+      // says plainly that nothing was overwritten, and the note under the tiles
+      // repeats it. Renaming the label must not turn a skip into a claim of a write.
       label: t("crud.area.import.report.rows_existing"),
       hint: t("crud.area.import.report.rows_existing_hint"),
       value: rows?.existing,
@@ -192,7 +197,7 @@ const AreaImportResultPanel: React.FC<AreaImportResultPanelProps> = ({
 
       {hasPrimary && (
         <p className="mt-2 text-xs text-gray-600 dark:text-gray-400">
-          {t("crud.area.import.report.no_update")}
+          {t("crud.area.import.report.update_note")}
         </p>
       )}
 
