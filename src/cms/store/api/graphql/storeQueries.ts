@@ -22,15 +22,18 @@ const GET_STORE_BY_ID_QUERY = {
 // builder documents `""` as a deliberate clear (an emptied remark/address/storeEmail) and `null`
 // as an absent coordinate (see @/cms/utils/storePayload). The mapper's default empty-value strip
 // would drop both, so a cleared field would send nothing and the store would keep its old value -
-// a save that reports success and changes nothing. Scoped to the two write mutations: list and
+// a save that reports success and changes nothing. Scoped to the UPDATE mutation: list and
 // read mappings keep the strip, and so does every other entity.
+//
+// CREATE needs no exemption: `toStoreCreateInput` omits an empty value itself (a create has
+// nothing to clear), and it sends the BFF's own field names rather than the form's - see
+// `StoreCreateInput` in @/cms/types/store.
 const CREATE_STORE_MUTATION = {
   operationName: "CreateStore",
   root: "Store",
   inputType: "StoreInput!",
   fields: `status msg data desc`,
   mutation: true,
-  preserveInputFields: [...STORE_ATTRIBUTE_KEYS],
 };
 
 const UPDATE_STORE_MUTATION = {
@@ -39,7 +42,7 @@ const UPDATE_STORE_MUTATION = {
   inputType: "StoreInput!",
   fields: `status msg data desc`,
   mutation: true,
-  // Same exemption as create, and the case it exists for: an edit is where a field is cleared.
+  // Same exemption as before, and the case it exists for: an edit is where a field is cleared.
   preserveInputFields: [...STORE_ATTRIBUTE_KEYS],
 };
 

@@ -4,7 +4,11 @@
 // src/cms/store/api/graphql/deviceIoTQueries.ts. Expected shapes come from
 // src/cms/mocks/deviceCURL.sh and src/cms/mocks/placeCURL.sh.
 import { describe, expect, test } from "vitest";
-import { toStoreWritePayloadWithMode, type StoreFormValues } from "@/cms/utils/storePayload";
+import {
+  toStoreCreateInput,
+  toStoreWritePayloadWithMode,
+  type StoreFormValues
+} from "@/cms/utils/storePayload";
 import { buildGraphQLQuery } from "./gqlMapper";
 
 describe("buildGraphQLQuery - Place", () => {
@@ -512,19 +516,21 @@ describe("buildGraphQLQuery - Attachment delete", () => {
   });
 });
 
-// The Store write contract does not survive the trip to the BFF through the payload builder alone:
-// `@/cms/utils/storePayload` deliberately emits `""` for a cleared field and `null` for an absent
+// The Store write contract does not survive the trip to the BFF through the payload builder alone.
+// The UPDATE builder deliberately emits `""` for a cleared field and `null` for an absent
 // coordinate, and this mapper's default strip (v5.0) deletes both. So a cleared remark, address or
 // storeEmail - and a null latitude/longitude - silently vanished, and the PATCH that was supposed
-// to clear a field sent nothing at all. It is invisible in the payload unit test (which asserts the
-// body the builder produced, not what left the browser), and the browser click-through that would
-// have caught it in Network is waived (ruling R18: it needs a login no implementer has). Hence this
-// test: it is the only place the two halves - builder output and mapper input - meet.
+// to clear a field sent nothing at all. Hence this test: it is the only place the two halves -
+// builder output and mapper input - meet.
 //
-// What must hold, per config.preserveInputFields on CREATE_STORE_MUTATION / UPDATE_STORE_MUTATION:
+// What must hold, per config.preserveInputFields on UPDATE_STORE_MUTATION:
 //   "" survives (a clear), null survives (no coordinate), an unfilled attribute stays absent (it is
 //   not a clear), and a 24-hour store carries no times. And nothing else changes: an endpoint that
 //   does not declare the exemption still drops "" and null exactly as before.
+//
+// CREATE (2026-12-03) is the other way round: its body is built in the BFF's own vocabulary with
+// empties omitted, so the mapping carries no exemption and the assertion is that nothing is
+// rewritten.
 describe("buildGraphQLQuery - Store attribute write contract", () => {
   const CLEARED: StoreFormValues = {
     en: "HYPERMARKET_SEACON",
@@ -592,8 +598,25 @@ describe("buildGraphQLQuery - Store attribute write contract", () => {
     expect(input).toHaveProperty("remark", "");
   });
 
-  test("POST gets the same treatment as PUT (create can clear nothing, but sends the same keys)", () => {
-    const input = storeInput("POST", CLEARED, "/store");
+  test("POST/CreateStore needs no exemption: the create body is already the BFF's own shape", () => {
+    // Since 2026-12-03 a create is built by `toStoreCreateInput`, in the BFF's vocabulary and with
+    // empties OMITTED (a create has nothing to clear). So this mapping carries no
+    // `preserveInputFields`, and the assertion that matters is that the mapper leaves the body
+    // exactly as the builder made it - nothing stripped, nothing renamed.
+    const body = toStoreCreateInput(CLEARED);
+    const result = buildGraphQLQuery({ url: "/store", method: "POST", body });
+
+    expect(result).not.toBeNull();
+    expect(result!.query).toContain("CreateStore");
+    expect(result!.variables.input).toEqual(body);
+
+    // The clear-shaped values are not in it in the first place, which is why the strip is harmless.
+    expect(result!.variables.input).not.toHaveProperty("remark");
+    expect(result!.variables.input).not.toHaveProperty("latitude");
+  });
+
+  test("the UPDATE mapping keeps its exemption (an edit is where a field is cleared)", () => {
+    const input = storeInput("PUT", CLEARED, "/store/ST-0001");
 
     expect(input).toHaveProperty("remark", "");
     expect(input).toHaveProperty("latitude", null);

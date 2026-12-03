@@ -28,7 +28,7 @@ import { useStoreLookups } from "@/cms/hooks/useStoreLookups";
 import type { Column, ViewFilterConfig } from "@/cms/types/product";
 import type { Store, StoreQueryParams } from "@/cms/types/store";
 import type { StoreFormValues } from "@/cms/utils/storePayload";
-import { toStoreWritePayload } from "@/cms/utils/storePayload";
+import { toStoreWritePayload, toStoreCreateInput } from "@/cms/utils/storePayload";
 import { storeDistrictValue } from "@/cms/utils/storeDistrictOptions";
 import { buildStoreCountryOptions, buildStoreProvinceOptions } from "@/cms/utils/storeAreaOptions";
 import { toStoreAreaCreateRequest, type StoreAreaDraft, type StoreAreaLevel } from "@/cms/utils/storeAreaCreate";
@@ -491,17 +491,14 @@ const StoreView = () => {
   // Handle form submission (Create or Update)
   const handleSubmit = async (values: StoreFormValues) => {
     try {
-      // The modal hands over form values; the request body is the payload builder's job, so the
-      // four legacy keys stay the only thing sent while STORE_WRITE_MODE is "pending-backend".
-      const payload = toStoreWritePayload(values);
-
       let response;
 
       if (editingStore) {
-        // Update existing store
+        // Update keeps the four legacy keys: the backend has not confirmed UpdateStore's shape yet,
+        // so `toStoreWritePayload` stays the gate it has always been.
         response = await updateStore({
           storeId: editingStore.storeId,
-          data: payload
+          data: toStoreWritePayload(values)
         }).unwrap();
 
         if (response?.status) {
@@ -515,8 +512,9 @@ const StoreView = () => {
         }
       }
       else {
-        // Create new store
-        response = await createStore(payload).unwrap();
+        // Create sends the BFF's own field names: StoreInput accepts them now (verified against the
+        // live schema on 2026-12-03) - see `toStoreCreateInput`.
+        response = await createStore(toStoreCreateInput(values)).unwrap();
 
         if (response?.status) {
           addToast("success", response?.message || t("crud.common.form.action.create.success").replace("_ENTITY_", t("crud.store.name")));

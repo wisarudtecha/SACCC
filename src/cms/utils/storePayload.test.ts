@@ -1,12 +1,19 @@
-// Guards the Store write contract: the BFF's StoreInput accepts only
-// {active, discount, en, id, th}, and every environment runs VITE_USE_GRAPHQL="true",
-// so ONE unknown key fails the whole save with BAD_USER_INPUT. While
-// STORE_WRITE_MODE is "pending-backend" the outgoing body must stay byte-for-byte
-// what the app sends today.
+// Guards the Store write contract, which is now TWO contracts:
+//
+//   create  CreateStore's `StoreInput` accepts the customer's own field names (`format`, `email`,
+//           `goDate`, `openTime`, `latLong`, ...) - verified against the live schema on
+//           2026-12-03 - so `toStoreCreateInput` builds that body. A key the schema does not
+//           define fails the whole save with BAD_USER_INPUT (no REST fallback in GraphQL mode).
+//   update  UpdateStore is NOT confirmed yet, so its body stays byte-for-byte what the app sends
+//           today and stays gated by STORE_WRITE_MODE.
 import { describe, expect, it } from "vitest";
 import { STORE_ATTRIBUTE_KEYS, STORE_WRITE_MODE } from "./storeAttributeContract";
 import {
+  composeStoreLatLong,
+  composeStoreOpenTime,
+  formatStoreGoDate,
   parseCoordinate,
+  toStoreCreateInput,
   toStoreFormValues,
   toStoreWritePayload,
   toStoreWritePayloadWithMode,
@@ -16,7 +23,8 @@ import {
 const FULL: StoreFormValues = {
   en: "HYPERMARKET_SEACON", th: "ไฮเปอร์มาร์เก็ต_ซีคอนสแควร์", discount: 5, active: true,
   countryId: "REG-HS", provId: "BKK", distId: "SEACON",
-  storeFormat: "Hypermarket", storeCode: "5001", rmsCode: "5001", address: "99 ถนนพระราม 1",
+  storeFormat: "Hypermarket", storeCode: "5001", rmsCode: "5001", locationCode: "TH15000001",
+  address: "99 ถนนพระราม 1",
   storeEmail: "store001@lotuss.com",
   // The four Loop Email CC fields, in the customer's own `;`-separated format.
   agmEmails: "agm11@lotuss.com; agm12@lotuss.com",
@@ -108,6 +116,144 @@ describe("parseCoordinate", () => {
     expect(parseCoordinate("  ")).toBeNull();
     expect(parseCoordinate(NaN)).toBeNull();
     expect(parseCoordinate("100.6485545 ")).toBe(100.6485545);
+  });
+});
+
+// CreateStore's vocabulary. The mapping table lives on `StoreCreateInput`; these tests pin the
+// parts that are easy to get silently wrong: renamed keys, the two folded fields, and the keys that
+// must NOT travel because `StoreInput` has no field for them.
+describe("toStoreCreateInput", () => {
+  it("ส่งชื่อ field ตาม StoreInput ไม่ใช่ชื่อ field ของฟอร์ม", () => {
+    const input = toStoreCreateInput(FULL);
+
+    expect(input).toMatchObject({
+      active: true,
+      discount: 5,
+      en: "HYPERMARKET_SEACON",
+      th: "ไฮเปอร์มาร์เก็ต_ซีคอนสแควร์",
+      // renamed
+      format: "Hypermarket",
+      email: "store001@lotuss.com",
+      storeMgrName: "Chatchada Sukcharoen",
+      storeMgrTel: "095-459-2068",
+      // the CC lists keep their `;` format (decision 2026-12-03: send the list, not only entry 1)
+      agmMail: "agm11@lotuss.com; agm12@lotuss.com",
+      gpmMail: "gpm37@lotuss.com",
+      sfcMail: "sfc.bkk2@lotuss.com; sfc.bkk3@lotuss.com",
+      // the fourth CC list, under the name agreed with the backend on 2026-12-03
+      ohoMail: "ho.ops@lotuss.com",
+      // unchanged names
+      locationCode: "TH15000001",
+      countryId: "REG-HS",
+      provId: "BKK",
+      distId: "SEACON",
+      address: "99 ถนนพระราม 1",
+      storeTel: "27219088",
+      tel2: "0",
+    });
+  });
+
+  it("ไม่มี key ที่ StoreInput ไม่มี field รองรับ", () => {
+    const input = toStoreCreateInput(FULL);
+    const keys = Object.keys(input);
+
+    // `storeCode`/`rmsCode` have no StoreInput field at all (the backend generates the store code),
+    // the form's own names must never reach the wire, and `is24Hours` travels inside `openTime`.
+    for (const absent of [
+      "storeCode", "rmsCode", "is24Hours",
+      "storeFormat", "storeEmail", "storeManagerName", "storeManagerTel",
+      "goLiveDate", "agmEmails", "gpmEmails", "sfcEmails", "operationHoEmails",
+      "closeTime", "latitude", "longitude",
+    ]) {
+      expect(keys, `${absent} must not be on the create body`).not.toContain(absent);
+    }
+
+    // The folded/renamed fields are present instead.
+    expect(keys).toContain("openTime");
+    expect(keys).toContain("latLong");
+    expect(keys).toContain("goDate");
+    expect(keys).toContain("ohoMail");
+  });
+
+  it("ค่าที่ว่างไม่ถูกส่งไป (create ไม่มีอะไรต้องล้าง)", () => {
+    const input = toStoreCreateInput({ ...FULL, remark: "   ", storeEmail: "", locationCode: "" });
+
+    expect(Object.keys(input)).not.toContain("remark");
+    expect(Object.keys(input)).not.toContain("email");
+    expect(Object.keys(input)).not.toContain("locationCode");
+  });
+
+  it("เปิด 24 ชั่วโมง -> openTime เป็น '24 Hrs' ค่าเดียว", () => {
+    const input = toStoreCreateInput({ ...FULL, is24Hours: true });
+
+    expect(input.openTime).toBe("24 Hrs");
+  });
+
+  it("ส่ง goDate และ latLong ที่ประกอบแล้ว", () => {
+    const input = toStoreCreateInput(FULL);
+
+    expect(input.goDate).toBe("Friday, October 28, 1994");
+    expect(input.latLong).toBe("13.6924626,100.6485545");
+  });
+});
+
+describe("formatStoreGoDate", () => {
+  it("ISO จาก date picker -> รูปแบบที่ backend เก็บ", () => {
+    expect(formatStoreGoDate("1994-10-28")).toBe("Friday, October 28, 1994");
+    expect(formatStoreGoDate("2026-01-15")).toBe("Thursday, January 15, 2026");
+  });
+
+  it("รูปแบบใน roster (28-Oct-94) ก็แปลงได้", () => {
+    expect(formatStoreGoDate("28-Oct-94")).toBe("Friday, October 28, 1994");
+    expect(formatStoreGoDate("15-Jan-26")).toBe("Thursday, January 15, 2026");
+  });
+
+  it("ค่าที่แปลงแล้วต้องไม่ถูกแปลงซ้ำให้เพี้ยน", () => {
+    expect(formatStoreGoDate("Friday, October 28, 1994")).toBe("Friday, October 28, 1994");
+  });
+
+  it("ค่าที่อ่านไม่ออกถูกส่งต่อไปตามเดิม ไม่ถูกเขียนทับ", () => {
+    expect(formatStoreGoDate("TBC")).toBe("TBC");
+    expect(formatStoreGoDate("  ")).toBeUndefined();
+    expect(formatStoreGoDate(undefined)).toBeUndefined();
+  });
+});
+
+describe("composeStoreOpenTime", () => {
+  const hours = (openTime: string, closeTime: string) =>
+    composeStoreOpenTime({ is24Hours: false, openTime, closeTime });
+
+  it("ประกอบเป็นช่วงเวลาเดียวตามรูปแบบของลูกค้า", () => {
+    expect(hours("09:00", "21:00")).toBe("09.00-21.00 (12Hrs)");
+    // The roster's own end-of-day closing time, which is a real value rather than an invalid hour.
+    expect(hours("06:00", "24:00")).toBe("06.00-24.00 (18Hrs)");
+  });
+
+  it("คำนวณชั่วโมงได้ รวมกรณีครึ่งชั่วโมง", () => {
+    expect(hours("08:30", "21:00")).toBe("08.30-21.00 (12.5Hrs)");
+  });
+
+  it("ช่วงที่ข้ามเที่ยงคืนนับผ่าน 24:00 ไม่ติดลบ", () => {
+    expect(hours("22:00", "06:00")).toBe("22.00-06.00 (8Hrs)");
+  });
+
+  it("มีแต่เวลาเปิด -> ส่งเวลาเปิดเดี่ยว", () => {
+    expect(hours("09:00", "")).toBe("09.00");
+    expect(hours("", "")).toBeUndefined();
+  });
+});
+
+describe("composeStoreLatLong", () => {
+  it("ประกอบเป็น 'lat,lng' เมื่อมีครบทั้งคู่", () => {
+    expect(composeStoreLatLong(13.6924626, 100.6485545)).toBe("13.6924626,100.6485545");
+    expect(composeStoreLatLong(0, 0)).toBe("0,0");
+  });
+
+  it("ขาดข้างใดข้างหนึ่ง -> ไม่ส่งเลย (ไม่ใส่ครึ่งพิกัด)", () => {
+    expect(composeStoreLatLong(13.69, null)).toBeUndefined();
+    expect(composeStoreLatLong(null, 100.6)).toBeUndefined();
+    expect(composeStoreLatLong(undefined, undefined)).toBeUndefined();
+    expect(composeStoreLatLong(NaN, 100.6)).toBeUndefined();
   });
 });
 

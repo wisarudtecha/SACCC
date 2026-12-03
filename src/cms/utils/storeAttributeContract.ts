@@ -36,6 +36,7 @@ const STORE_ATTRIBUTE_KEY_LIST = [
   "storeFormat",
   "storeCode",
   "rmsCode",
+  "locationCode",
   "address",
   "storeEmail",
   "agmEmails",

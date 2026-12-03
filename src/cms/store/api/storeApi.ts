@@ -5,14 +5,15 @@
  */
 import { baseApiCrm } from "@/core/store/api/baseApi";
 import type { ApiResponse } from "@/core/types";
-import type { Store, StoreCreateData, StoreQueryParams, StoreUpdateData } from "@/cms/types/store";
+import type { Store, StoreCreateInput, StoreQueryParams, StoreUpdateData } from "@/cms/types/store";
 
 export const storeApi = baseApiCrm.injectEndpoints({
   endpoints: builder => ({
     // POST api/v1/store
-    // Body is plain JSON, not FormData: Store carries no attachment, StoreCreateData already
-    // described this shape, and the GraphQL mapping types create and update alike as StoreInput!.
-    createStore: builder.mutation<ApiResponse<string>, StoreCreateData>({
+    // Body is plain JSON, not FormData: Store carries no attachment. The body is
+    // `StoreCreateInput` - the BFF's own field names - which `toStoreCreateInput` builds; update
+    // keeps `StoreUpdateData` until the backend confirms UpdateStore's shape.
+    createStore: builder.mutation<ApiResponse<string>, StoreCreateInput>({
       query: data => ({
         url: "/store",
         method: "POST",

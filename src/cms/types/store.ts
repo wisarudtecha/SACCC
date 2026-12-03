@@ -30,6 +30,14 @@ export interface StoreAttributeFields {
   storeFormat?: StoreFormat;
   storeCode?: string;
   rmsCode?: string;
+  /**
+   * The customer's own location code (the roster's "Location Code" column, e.g. "TH15000001").
+   *
+   * Distinct from `storeCode` (the 4-digit store number) and from the three Area ids: the source
+   * roster keeps all three apart, so this is its own field rather than a rename of one of them.
+   * Added when CreateStore began accepting the new payload - see `StoreCreateInput`.
+   */
+  locationCode?: string;
   address?: string;
   /** Loop Email, TO half: the store's own mailbox. One address, not a list. */
   storeEmail?: string;
@@ -73,6 +81,11 @@ export interface Store extends BaseEntity, StoreAttributeFields {
  * The body both write endpoints accept. Create and update send the identical shape -
  * the GraphQL mapping types both as `StoreInput!` - so the two names below are kept
  * only because call sites import them separately.
+ *
+ * NOTE (2026-12-03): this is now the UPDATE shape only. CreateStore's `StoreInput` gained the
+ * customer's own field names (`format`, `email`, `goDate`, ...), so a create is built by
+ * `toStoreCreateInput` instead - see `StoreCreateInput`. UpdateStore has not been confirmed by the
+ * backend yet, so its body deliberately stays exactly what it is here.
  */
 export interface StoreWriteData extends StoreAttributeFields {
   active: boolean;
@@ -84,6 +97,76 @@ export interface StoreWriteData extends StoreAttributeFields {
 export type StoreCreateData = StoreWriteData;
 
 export type StoreUpdateData = StoreWriteData;
+
+/**
+ * The CREATE body, in the BFF's own vocabulary.
+ *
+ * Verified against the live schema (GraphQL introspection of `StoreInput`,
+ * `cc-bff-stg.one-sky.ai`, 2026-12-03) and against the customer's sample request in
+ * `src/cms/mocks/storeCURL.sh`. The names differ from `StoreAttributeFields` on purpose - the
+ * backend is the contract here, and the form's own model is not:
+ *
+ * | form field        | wire field    | note                                        |
+ * |-------------------|---------------|---------------------------------------------|
+ * | `storeFormat`     | `format`      |                                             |
+ * | `storeEmail`      | `email`       |                                             |
+ * | `agmEmails`       | `agmMail`     | sent as the stored `;`-separated list        |
+ * | `gpmEmails`       | `gpmMail`     |                                             |
+ * | `sfcEmails`       | `sfcMail`     |                                             |
+ * | `operationHoEmails` | `ohoMail`   | agreed with the backend 2026-12-03, who are ADDING it to `StoreInput` |
+ * | `storeManagerName`| `storeMgrName`|                                             |
+ * | `storeManagerTel` | `storeMgrTel` |                                             |
+ * | `goLiveDate`      | `goDate`      | formatted `Friday, October 28, 1994`         |
+ * | `openTime`+`closeTime`+`is24Hours` | `openTime` | one range string          |
+ * | `latitude`+`longitude` | `latLong` | one `"lat,lng"` string                    |
+ * | `countryId`/`provId`/`distId` | same names | the Area codes, as the form holds them |
+ * | `locationCode`    | `locationCode`|                                             |
+ *
+ * Deliberately ABSENT, because `StoreInput` has no field for them: `storeCode` (the backend
+ * GENERATES it, confirmed 2026-12-03 - the form only displays it), `rmsCode`, `is24Hours`, and the
+ * separate `openTime`/`closeTime`/`latitude`/`longitude` (the last two travel folded into
+ * `openTime`/`latLong`).
+ *
+ * Also absent: the optional `StoreInput` fields the form does not collect (`agmZone`, `rd`, `agmNo`,
+ * `agmName`, `gpm`, `sfcAssignment`, `sfc`, `sfcTel`, `zone`). They are sent by the customer's
+ * import from their roster CSV; this screen has no source for them, and inventing one would write
+ * a value nobody entered.
+ */
+export interface StoreCreateInput {
+  active: boolean;
+  en: string;
+  th: string;
+  discount: number;
+  locationCode?: string;
+  countryId?: string;
+  provId?: string;
+  distId?: string;
+  format?: string;
+  email?: string;
+  agmMail?: string;
+  gpmMail?: string;
+  sfcMail?: string;
+  /**
+   * The Loop Email operation-HO CC list.
+   *
+   * NOT on the live `StoreInput` yet: the backend agreed to add `ohoMail` on 2026-12-03, and the
+   * team's decision is that the frontend sends it already. Until their deploy lands, a create
+   * carrying a non-empty value is rejected with
+   * `Field "ohoMail" is not defined by type "StoreInput"` - the payload is correct, the schema is
+   * behind. It is omitted entirely while the form's field is empty, so a create without that CC
+   * list keeps working in the meantime.
+   */
+  ohoMail?: string;
+  storeMgrName?: string;
+  storeMgrTel?: string;
+  goDate?: string;
+  openTime?: string;
+  address?: string;
+  storeTel?: string;
+  tel2?: string;
+  latLong?: string;
+  remark?: string;
+}
 
 export interface StoreQueryParams {
   start: number;
