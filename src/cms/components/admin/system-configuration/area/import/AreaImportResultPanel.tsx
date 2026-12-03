@@ -17,7 +17,8 @@ import React, { useMemo, useState } from "react";
 import { CheckCircle2, ChevronDown, TriangleAlert } from "lucide-react";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import Button from "@/core/components/ui/button/Button";
-import { AREA_IMPORT_DETAIL_GROUP_KEYS } from "./areaImportConfig";
+import type { ImportResultRenderProps } from "@/core/components/import/types";
+import { AREA_IMPORT_DETAIL_GROUP_KEYS } from "./areaImportI18nKeys";
 import type {
   AreaImportReport,
   AreaImportSummaryField
@@ -64,16 +65,16 @@ const VALUE_TONE_CLASSES: Record<PrimaryTile["tone"], string> = {
   failed: "text-red-700 dark:text-red-300"
 };
 
-interface AreaImportResultPanelProps {
-  /** The derived report, or null when the response carried nothing usable. */
-  report: AreaImportReport | null;
-  /** The success sentence from the response, or the dialog's default. */
-  message: string;
-  onStartNew: () => void;
-}
+/**
+ * Area's result panel.
+ *
+ * Its props ARE the shared dialog's render props, so this component is handed
+ * straight to `renderResult` - no adapter layer between them.
+ */
+type AreaImportResultPanelProps = ImportResultRenderProps<AreaImportReport | null>;
 
 const AreaImportResultPanel: React.FC<AreaImportResultPanelProps> = ({
-  report,
+  result,
   message,
   onStartNew
 }) => {
@@ -92,7 +93,7 @@ const AreaImportResultPanel: React.FC<AreaImportResultPanelProps> = ({
   const format = (value: number | undefined): string =>
     value === undefined ? "—" : numberFormat.format(value);
 
-  const rows = report?.rows;
+  const rows = result?.rows;
   const primaryTiles: PrimaryTile[] = [
     {
       key: "created",
@@ -130,7 +131,7 @@ const AreaImportResultPanel: React.FC<AreaImportResultPanelProps> = ({
 
   const detailGroups = DETAIL_GROUPS.map(group => ({
     ...group,
-    reported: group.fields.filter(field => report?.counts[field] !== undefined)
+    reported: group.fields.filter(field => result?.counts[field] !== undefined)
   })).filter(group => group.reported.length > 0);
 
   const hasDetail = detailGroups.length > 0;
@@ -156,7 +157,7 @@ const AreaImportResultPanel: React.FC<AreaImportResultPanelProps> = ({
 
       {/* A simulated run must never read as a completed import: the flag comes from
           the server and is only shown when it actually says "dry run". */}
-      {report?.dryRun === true && (
+      {result?.dryRun === true && (
         <div className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 dark:border-amber-500/40 dark:bg-amber-500/10">
           <TriangleAlert
             className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400"
@@ -236,7 +237,7 @@ const AreaImportResultPanel: React.FC<AreaImportResultPanelProps> = ({
                           {t(`crud.area.import.summary.${field}`)}
                         </dt>
                         <dd className="text-sm font-semibold text-gray-800 dark:text-gray-100">
-                          {format(report?.counts[field])}
+                          {format(result?.counts[field])}
                         </dd>
                       </div>
                     ))}
@@ -250,7 +251,7 @@ const AreaImportResultPanel: React.FC<AreaImportResultPanelProps> = ({
 
       <div className="mt-4 flex justify-end">
         <Button size="sm" variant="outline" onClick={onStartNew}>
-          {t("crud.area.import.action.start_new")}
+          {t("common.file_import.action.start_new")}
         </Button>
       </div>
     </div>

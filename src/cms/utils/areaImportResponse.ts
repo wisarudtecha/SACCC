@@ -12,7 +12,7 @@
  *             rowsParsed, rowsSkippedBadDist, rowsSkippedDupDist } } } }
  *
  * `hybridBaseQuery` hands the caller the inner `{ status, msg, data, desc }`, so
- * the counts are read from `response.data` (`useAreaImport` already does that).
+ * the counts are read from `response.data` (`useAreaImportDefinition` + `mapResult` already hand it over).
  * Nine counters, one per number the server sends: a summary that merged them
  * would have to invent an aggregate.
  *

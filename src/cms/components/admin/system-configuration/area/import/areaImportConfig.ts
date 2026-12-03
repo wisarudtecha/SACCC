@@ -2,13 +2,12 @@
 /**
  * Area's half of the import feature: what is sent, and how the answer is phrased.
  *
- * The flow itself (file checks, upload states, messages plumbing) lives in
- * `@/core/components/import/useFileImport`; this module supplies the
- * `ImportDefinition` it runs on. Nothing here is re-implemented in core, and
- * nothing in core knows what an Area counter is.
+ * The flow and the dialog itself live in `@/core/components/import`; this module
+ * supplies the `ImportDialogDefinition` they run on. Nothing generic is
+ * re-implemented here, and nothing in core knows what an Area counter is.
  */
 import { useMemo } from "react";
-import type { ImportDefinition } from "@/core/types/import";
+import type { ImportDialogDefinition } from "@/core/components/import/types";
 import { readGraphQLErrorMessage } from "@/core/utils/apiResponseStatus";
 import { resolveOptionalPublicAssetUrl } from "@/core/utils/importTemplate";
 import { useTranslation } from "@/core/hooks/useTranslation";
@@ -16,21 +15,7 @@ import { isAreaImportConfigured, useImportAreaFileMutation } from "@/cms/store/a
 import { resolveApiError, resolveApiMessage } from "@/cms/utils/apiResponse";
 import { buildAreaImportReport, pickAreaImportSuccessMessage } from "@/cms/utils/areaImportResponse";
 import type { AreaImportReport } from "@/cms/types/areaImport";
-
-/**
- * Heading keys for the collapsed detail sections of the result panel.
- *
- * Whole key strings, not `report.group.${key}` at the call site: a template literal
- * is invisible to every source scan, so a typo would render a dotted path inside
- * the success panel. Kept in this React-free module so areaImportI18n.test.ts can
- * assert every one of them against the real catalogs.
- */
-export const AREA_IMPORT_DETAIL_GROUP_KEYS = {
-  rows: "crud.area.import.report.group.rows",
-  countries: "crud.area.import.report.group.countries",
-  provinces: "crud.area.import.report.group.provinces",
-  districts: "crud.area.import.report.group.districts"
-} as const;
+import AreaImportResultPanel from "./AreaImportResultPanel";
 
 /**
  * Where the downloadable import template lives, relative to `public/`.
@@ -56,7 +41,7 @@ export const getAreaImportTemplateUrl = (): string | null =>
   resolveOptionalPublicAssetUrl(AREA_IMPORT_TEMPLATE_PUBLIC_PATH);
 
 /**
- * Everything the shared import flow needs from Area.
+ * Everything the shared import dialog needs from Area.
  *
  * A hook, not a constant: `upload` has to close over the RTK Query mutation, which
  * only exists inside a component. The result type is the report the panel renders,
@@ -67,14 +52,21 @@ export const getAreaImportTemplateUrl = (): string | null =>
  * bare payload. The adapter ignores keys it was not told to read, so passing the
  * wrong one is harmless rather than wrong.
  */
-export const useAreaImportDefinition = (): ImportDefinition<AreaImportReport | null> => {
+export const useAreaImportDefinition = (): ImportDialogDefinition<AreaImportReport | null> => {
   const { t } = useTranslation();
   const [importAreaFile, { reset: resetTransport }] = useImportAreaFileMutation();
+  // The path is a module constant, so the URL is computed once per mount rather
+  // than on every render of the dialog.
+  const templateUrl = useMemo(() => getAreaImportTemplateUrl(), []);
 
   return useMemo(
     () => ({
+      title: t("crud.area.import.title"),
+      description: t("crud.area.import.description"),
+      templateUrl,
+
       isConfigured: isAreaImportConfigured(),
-      notConfiguredMessage: t("crud.area.import.error.not_configured"),
+      notConfiguredMessage: t("common.file_import.error.not_configured"),
 
       upload: (file: File) => importAreaFile({ file }).unwrap(),
 
@@ -97,10 +89,14 @@ export const useAreaImportDefinition = (): ImportDefinition<AreaImportReport | n
       // generic sentence (it is how a wrong input-type name becomes visible).
       getErrorMessage: (error: unknown) =>
         resolveApiError(error) || readGraphQLErrorMessage(error) || null,
-      unknownErrorMessage: t("crud.area.import.error.unknown"),
+      unknownErrorMessage: t("common.file_import.error.unknown"),
 
-      onResetTransport: resetTransport
+      onResetTransport: resetTransport,
+
+      // The panel is Area's: core knows nothing about rows, countries or dry runs.
+      // Its props are the dialog's render props, so no adapter is needed.
+      renderResult: AreaImportResultPanel
     }),
-    [importAreaFile, resetTransport, t]
+    [importAreaFile, resetTransport, t, templateUrl]
   );
 };

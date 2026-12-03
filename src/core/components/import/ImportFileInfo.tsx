@@ -1,9 +1,9 @@
-// /src/cms/components/admin/system-configuration/area/import/AreaImportFileInfo.tsx
+// /src/core/components/import/ImportFileInfo.tsx
 /**
- * The selected file: what it is called, how big it is, where it stands, and the
- * two actions a user needs - replace it, or remove it.
+ * The selected file: what it is called, how big it is, where it stands, and the two
+ * actions a user needs - replace it, or remove it.
  *
- * Presentation only. The status text and tone are computed by the modal, because
+ * Presentation only. The status text and tone are computed by the dialog, because
  * they depend on the upload phase, which this card has no business knowing.
  */
 import React from "react";
@@ -13,13 +13,13 @@ import Button from "@/core/components/ui/button/Button";
 import { formatFileSize } from "@/core/utils/formatFileSize";
 import { getFileExtension } from "@/core/utils/importFile";
 
-export type AreaImportFileStatusTone = "ready" | "invalid" | "uploading" | "success" | "failed";
+export type ImportFileStatusTone = "ready" | "invalid" | "uploading" | "success" | "failed";
 
 /**
  * Tone classes written out in full: Tailwind scans the source for literal class
  * names, so an interpolated `bg-${tone}-50` would never be generated.
  */
-const TONE_CLASSES: Record<AreaImportFileStatusTone, string> = {
+const TONE_CLASSES: Record<ImportFileStatusTone, string> = {
   ready: "bg-blue-50 text-blue-700 dark:bg-blue-500/10 dark:text-blue-400",
   invalid: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400",
   uploading: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
@@ -27,17 +27,17 @@ const TONE_CLASSES: Record<AreaImportFileStatusTone, string> = {
   failed: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400"
 };
 
-interface AreaImportFileInfoProps {
+interface ImportFileInfoProps {
   file: File;
   statusLabel: string;
-  statusTone: AreaImportFileStatusTone;
+  statusTone: ImportFileStatusTone;
   /** Both actions are held while an upload is in flight. */
   disabled?: boolean;
   onReplace: () => void;
   onRemove: () => void;
 }
 
-const AreaImportFileInfo: React.FC<AreaImportFileInfoProps> = ({
+const ImportFileInfo: React.FC<ImportFileInfoProps> = ({
   file,
   statusLabel,
   statusTone,
@@ -46,6 +46,8 @@ const AreaImportFileInfo: React.FC<AreaImportFileInfoProps> = ({
   onRemove
 }) => {
   const { t } = useTranslation();
+  // The spreadsheet icon follows the extension, not a module name: every importer
+  // here takes a tabular file.
   const isSpreadsheet = getFileExtension(file.name) === ".xlsx";
   const FileIcon = isSpreadsheet ? FileSpreadsheet : FileText;
 
@@ -86,15 +88,15 @@ const AreaImportFileInfo: React.FC<AreaImportFileInfoProps> = ({
             disabled={disabled}
             startIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
           >
-            {t("crud.area.import.field.file.replace")}
+            {t("common.file_import.file.replace")}
           </Button>
           <Button
             size="xs"
             variant="ghost-error"
             onClick={onRemove}
             disabled={disabled}
-            ariaLabel={t("crud.area.import.field.file.remove")}
-            title={t("crud.area.import.field.file.remove")}
+            ariaLabel={t("common.file_import.file.remove")}
+            title={t("common.file_import.file.remove")}
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>
@@ -104,4 +106,4 @@ const AreaImportFileInfo: React.FC<AreaImportFileInfoProps> = ({
   );
 };
 
-export default AreaImportFileInfo;
+export default ImportFileInfo;

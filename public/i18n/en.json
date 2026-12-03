@@ -696,6 +696,46 @@
     }
   },
   "common": {
+    "file_import": {
+      "formats": "Supported formats: {{formats}}",
+      "size_limit": "Maximum file size: {{size}}",
+      "file": {
+        "browse": "Browse file",
+        "replace": "Replace file",
+        "remove": "Remove file",
+        "hint": "One file at a time ({{formats}})"
+      },
+      "status": {
+        "ready": "Ready to upload",
+        "invalid": "Cannot be uploaded",
+        "uploading": "Uploading…",
+        "success": "Imported",
+        "failed": "Upload failed"
+      },
+      "template": {
+        "download": "Download template",
+        "unavailable": "Template not available yet"
+      },
+      "action": {
+        "upload": "Upload",
+        "uploading": "Uploading…",
+        "retry": "Try again",
+        "start_new": "Import another file",
+        "close": "Close"
+      },
+      "success": {
+        "title": "Import finished"
+      },
+      "error": {
+        "title": "Import failed",
+        "empty": "This file is empty. Choose a file that has rows in it.",
+        "extension": "Only {{formats}} files can be imported.",
+        "mime": "This file is not a supported import file.",
+        "size": "The file is larger than the {{size}} limit.",
+        "not_configured": "The import endpoint is not configured yet, so the file cannot be uploaded. Upload stays disabled until it is.",
+        "unknown": "The file could not be imported. Check your connection and try again."
+      }
+    },
     "welcome": "Welcome",
     "hello": "Hello",
     "goodbye": "Goodbye",
@@ -3050,30 +3090,6 @@
         },
         "title": "Import Area",
         "description": "Upload an Excel (.xlsx) or CSV file to create the areas it contains. This screen checks the file's format and size only; whether its rows are valid is decided by the server.",
-        "formats": "Supported formats: .xlsx, .csv",
-        "size_limit": "Maximum file size: {{size}}",
-        "hint": {
-          "not_configured": "The import endpoint is not configured yet, so the file cannot be uploaded. Upload stays disabled until it is."
-        },
-        "field": {
-          "file": {
-            "browse": "Browse file",
-            "replace": "Replace file",
-            "remove": "Remove file",
-            "hint": "Choose an .xlsx or .csv file. One file at a time."
-          }
-        },
-        "status": {
-          "ready": "Ready to upload",
-          "invalid": "Cannot be uploaded",
-          "uploading": "Uploading…",
-          "success": "Imported",
-          "failed": "Upload failed"
-        },
-        "template": {
-          "label": "Download template",
-          "unavailable": "Template not available yet"
-        },
         "summary": {
           "rowsParsed": "Rows read from the file",
           "countriesCreated": "Countries added",
@@ -3108,22 +3124,6 @@
         "success": {
           "title": "Import finished",
           "message": "The file was uploaded and processed."
-        },
-        "error": {
-          "title": "Import failed",
-          "empty": "This file is empty. Choose a file that has rows in it.",
-          "extension": "Only .xlsx and .csv files can be imported.",
-          "mime": "This file is not an Excel or CSV file.",
-          "size": "The file is larger than the {{size}} limit.",
-          "not_configured": "The import endpoint is not configured yet, so nothing was uploaded.",
-          "unknown": "The file could not be imported. Check your connection and try again."
-        },
-        "action": {
-          "upload": "Upload",
-          "uploading": "Uploading…",
-          "retry": "Try again",
-          "start_new": "Import another file",
-          "close": "Close"
         }
       },
       "tree": {

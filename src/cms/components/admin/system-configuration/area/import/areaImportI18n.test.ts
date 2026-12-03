@@ -13,7 +13,7 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { ImportFileValidationErrorCode } from "@/core/types/import";
 import { AREA_IMPORT_SUMMARY_FIELD_ORDER } from "@/cms/utils/areaImportResponse";
-import { AREA_IMPORT_DETAIL_GROUP_KEYS } from "./areaImportConfig";
+import { AREA_IMPORT_DETAIL_GROUP_KEYS } from "./areaImportI18nKeys";
 
 /**
  * Every code the dialog can pass into the error key.
@@ -64,10 +64,17 @@ describe("area import dialog i18n coverage", () => {
     expect(missingLabels(keys)).toEqual([]);
   });
 
-  it("labels every file-check failure the dialog can report", () => {
-    const keys = Object.keys(VALIDATION_CODES).map(code => `crud.area.import.error.${code}`);
+  it("leaves no Area key behind for a label the shared dialog now owns", () => {
+    // The four codes and the rest of the generic copy moved to
+    // `common.file_import.*` (guarded by core's importI18n.test.ts). A leftover
+    // duplicate here would be dead text that looks maintained.
+    const staleKeys = Object.keys(VALIDATION_CODES).map(code => `crud.area.import.error.${code}`);
 
-    expect(missingLabels(keys)).toEqual([]);
+    // `missingLabels` reports one entry per catalog that lacks the key, so a key
+    // gone from all three is the expected (and passing) case.
+    const stillDefined = staleKeys.filter(key => missingLabels([key]).length !== CATALOGS.length);
+
+    expect(stillDefined).toEqual([]);
   });
 
   it("labels the row totals, the disclosure and the dry-run notice", () => {
