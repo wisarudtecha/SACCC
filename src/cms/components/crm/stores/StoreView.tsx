@@ -41,6 +41,7 @@ import StoreStockModal, { StoreStockTab } from "@/cms/components/crm/stores/Stor
 import StoreDetailExtension from "@/cms/components/crm/stores/StoreDetailExtension";
 import StoreLoopEmailExtension from "@/cms/components/crm/stores/StoreLoopEmailExtension";
 import StoreImportModal from "@/cms/components/crm/stores/import/StoreImportModal";
+import LoopEmailImportModal from "@/cms/components/crm/stores/import/LoopEmailImportModal";
 import View from "@/cms/components/crm/View";
 
 // GetListStore's response type carries no record count (no totalRecords/totalFiltered), and
@@ -327,6 +328,9 @@ const StoreView = () => {
   const [stockDetail, setStockDetail] = useState<{ store: Store; tab: StoreStockTab } | null>(null);
   // Bulk import from an .xlsx/.csv file - see ./import/StoreImportModal.
   const [showImportStore, setShowImportStore] = useState(false);
+  // The Loop Email upload - a different endpoint and a different result panel, so its
+  // own dialog rather than a mode of the one above.
+  const [showImportLoopEmail, setShowImportLoopEmail] = useState(false);
 
   // API hooks
   const initialQuery: StoreQueryParams = {
@@ -574,17 +578,24 @@ const StoreView = () => {
   /**
    * The two import actions the team asked to see on the list.
    *
-   * "Import Store" opens the shared file-import dialog (`./import/StoreImportModal`):
-   * pick an .xlsx/.csv, upload it to `POST /store/bulk_import`, and the mutation's
-   * `"Store"` tag invalidation refetches this list by itself.
+   * They are DIFFERENT operations, not two ways into one:
+   *   - "Import Loop Email" uploads the TO/CC addresses to `BulkUpdateStoreEmail`. It only
+   *     touches stores that already exist and reports the districts it could not match;
+   *   - "Import Store" uploads the store roster to `ImportStore`, which creates and
+   *     updates stores themselves.
    *
-   * "Import Loop Email" is a different process and is still deliberately INERT - it is
-   * outside this change's scope. A click does nothing rather than pretending to start
-   * something and leaving the operator waiting for a file picker that never opens.
+   * Each opens its own dialog (`./import/LoopEmailImportModal`,
+   * `./import/StoreImportModal`), and both mutations invalidate the "Store" tag, so the
+   * list refreshes by itself after either one.
    */
   const importActions = (
     <>
-      <Button variant="outline" size="sm" startIcon={<Upload className="w-4 h-4" />}>
+      <Button
+        variant="outline"
+        size="sm"
+        startIcon={<Upload className="w-4 h-4" />}
+        onClick={() => setShowImportLoopEmail(true)}
+      >
         {t("crud.store.importLoopEmail")}
       </Button>
 
@@ -683,6 +694,14 @@ const StoreView = () => {
       <StoreImportModal
         isOpen={showImportStore}
         onClose={() => setShowImportStore(false)}
+        onSuccess={message => addToast("success", message)}
+        onError={message => addToast("error", message)}
+      />
+
+      {/* The Loop Email upload: same shared dialog, different endpoint and result. */}
+      <LoopEmailImportModal
+        isOpen={showImportLoopEmail}
+        onClose={() => setShowImportLoopEmail(false)}
         onSuccess={message => addToast("success", message)}
         onError={message => addToast("error", message)}
       />

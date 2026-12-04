@@ -1516,6 +1516,29 @@
           "not_reported": "服务器未返回该数字"
         }
       },
+      "loopEmailImport": {
+        "title": "导入 Loop Email",
+        "description": "上传包含每个区域 TO/CC 邮箱的文件（每行一个 District ID）。只会更新已存在的门店，不会新建。本页只校验文件的格式与大小。",
+        "success": {
+          "message": "文件已上传并处理完成。"
+        },
+        "summary": {
+          "total": "文件中的行数",
+          "updated": "已更新邮箱",
+          "notFound": "找不到对应的 District ID",
+          "failed": "失败"
+        },
+        "report": {
+          "dry_run_title": "模拟模式 — 尚未写入数据",
+          "dry_run_message": "服务器只处理文件，未写入数据库。",
+          "not_reported": "服务器未返回该数字",
+          "issues_title": "需要检查的行（{{count}}）",
+          "issues_empty": "服务器未返回需要检查的行。",
+          "issues_more": "另有 {{count}} 条未显示",
+          "issues_partial": "服务器只返回了 {{shown}} 条，涉及 {{total}} 行未更新。",
+          "issue_row": "第 {{row}} 行"
+        }
+      },
       "list": {
         "header": {
           "name": "门店名称",

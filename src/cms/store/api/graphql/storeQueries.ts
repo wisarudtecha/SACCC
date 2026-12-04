@@ -7,6 +7,12 @@ import {
   STORE_IMPORT_GQL_OPERATION,
   STORE_IMPORT_GQL_ROOT
 } from "@/cms/utils/storeImportContract";
+import {
+  LOOP_EMAIL_IMPORT_ENDPOINT,
+  LOOP_EMAIL_IMPORT_GQL_INPUT_TYPE,
+  LOOP_EMAIL_IMPORT_GQL_OPERATION,
+  LOOP_EMAIL_IMPORT_GQL_ROOT
+} from "@/cms/utils/storeLoopEmailImportContract";
 
 const GET_LIST_STORE_QUERY = {
   operationName: "GetListStore",
@@ -62,7 +68,7 @@ const DELETE_STORE_MUTATION = {
 };
 
 /**
- * Bulk import from an uploaded file (`POST /store/bulk_import`).
+ * Bulk import of the store roster (`POST /store/bulk_import`).
  *
  * Mandatory, not optional: every `.env` here sets `VITE_USE_GRAPHQL="true"`, and
  * that transport has NO REST fallback. Without this entry the upload fails with
@@ -76,8 +82,8 @@ const DELETE_STORE_MUTATION = {
  *
  * Confirmed 2026-12-04 by read-only introspection (see
  * @/cms/utils/storeImportContract): `Store.ImportStore(input: ImportStoreInput!)`
- * returns `ApiResponse { status msg data desc }`, and `data` is the JSON scalar -
- * so its contents stay opaque and the dialog shows its default success block.
+ * returns `ApiResponse { status msg data desc }`; the counters in `data` come from a
+ * real response and are read by @/cms/utils/storeImportResponse.
  */
 const IMPORT_STORE_MUTATION: GqlMapConfig = {
   operationName: STORE_IMPORT_GQL_OPERATION,
@@ -88,14 +94,37 @@ const IMPORT_STORE_MUTATION: GqlMapConfig = {
 };
 
 /**
- * The import key, built from the contract constant rather than spelled out again.
+ * Bulk update of the Loop Email addresses (`POST /store/bulk_update_email`).
  *
- * `matchUrl` looks a request up by this exact string, so a second hand-written copy
- * of "/store/bulk_import" here is precisely how the two drift apart. Typed per
- * method (the shape `GQL_MAP` accepts for a url that answers more than one verb).
+ * Confirmed 2026-12-04 by read-only introspection (see
+ * @/cms/utils/storeLoopEmailImportContract):
+ * `Store.BulkUpdateStoreEmail(input: BulkUpdateStoreEmailInput!)` where the input is
+ * `{ file: Upload! }`, returning the same `ApiResponse`. It only touches stores that
+ * already exist - a district with no store is answered as `notFound`, never created.
  */
-const STORE_IMPORT_MAP: Record<string, Record<string, GqlMapConfig>> = {
-  [STORE_IMPORT_ENDPOINT]: { POST: IMPORT_STORE_MUTATION }
+const BULK_UPDATE_STORE_EMAIL_MUTATION: GqlMapConfig = {
+  operationName: LOOP_EMAIL_IMPORT_GQL_OPERATION,
+  root: LOOP_EMAIL_IMPORT_GQL_ROOT,
+  inputType: LOOP_EMAIL_IMPORT_GQL_INPUT_TYPE,
+  fields: `status msg data desc`,
+  mutation: true,
+};
+
+/**
+ * The stores' two bulk uploads, built from the contract constants rather than spelled
+ * out again.
+ *
+ * `matchUrl` looks a request up by this exact string, so a second hand-written copy of
+ * either path here is precisely how the two drift apart. Typed per method (the shape
+ * `GQL_MAP` accepts for a url that answers more than one verb).
+ *
+ * `/store/bulk_import` imports the store roster; `/store/bulk_update_email` only writes
+ * the Loop Email addresses of stores that already exist. One segment apart, and
+ * completely different operations.
+ */
+const STORE_BULK_UPLOADS: Record<string, Record<string, GqlMapConfig>> = {
+  [STORE_IMPORT_ENDPOINT]: { POST: IMPORT_STORE_MUTATION },
+  [LOOP_EMAIL_IMPORT_ENDPOINT]: { POST: BULK_UPDATE_STORE_EMAIL_MUTATION }
 };
 
 export const GQL_STORE = {
@@ -116,11 +145,11 @@ export const GQL_STORE = {
     PATCH: UPDATE_STORE_MUTATION,
     DELETE: DELETE_STORE_MUTATION,
   },
-  // "/store/bulk_import" - must be spread AFTER "/store/:id": that key's regex also
-  // matches this path, and matchUrl walks the map in declaration order, skipping any
-  // candidate that does not define the request's method. Declared first, the import
-  // POST would still resolve (the :id key has no POST), so the order is for clarity
-  // rather than correctness - but a future POST added to "/store/:id" would silently
-  // shadow this entry if it came first.
-  ...STORE_IMPORT_MAP,
+  // The two bulk uploads ("/store/bulk_import", "/store/bulk_update_email") - spread
+  // AFTER "/store/:id": that key's regex also matches both paths, and matchUrl walks the
+  // map in declaration order, skipping any candidate that does not define the request's
+  // method. Declared first, the uploads would still resolve (the :id key has no POST),
+  // so the order is for clarity rather than correctness - but a future POST added to
+  // "/store/:id" would silently shadow these entries if it came first.
+  ...STORE_BULK_UPLOADS,
 };

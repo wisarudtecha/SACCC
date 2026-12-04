@@ -17,13 +17,17 @@
  */
 import { useMemo } from "react";
 import type { ImportDialogDefinition } from "@/core/components/import/types";
-import { readGraphQLErrorMessage } from "@/core/utils/apiResponseStatus";
 import { resolveOptionalPublicAssetUrl } from "@/core/utils/importTemplate";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import { useImportStoreFileMutation } from "@/cms/store/api/storeApi";
 import { isStoreImportConfigured } from "@/cms/utils/storeImportContract";
 import { buildStoreImportReport } from "@/cms/utils/storeImportResponse";
-import { resolveApiError, resolveApiMessage } from "@/cms/utils/apiResponse";
+import { unwrapStoreImportPayload } from "@/cms/utils/storeImportPayload";
+import {
+  pickStoreImportSuccessMessage,
+  resolveStoreImportErrorMessage
+} from "@/cms/utils/storeImportMessages";
+import { resolveApiMessage } from "@/cms/utils/apiResponse";
 import type { StoreImportReport } from "@/cms/types/storeImport";
 import StoreImportResultPanel from "./StoreImportResultPanel";
 
@@ -58,90 +62,6 @@ export const getStoreImportTemplateUrl = (): string | null =>
   resolveOptionalPublicAssetUrl(STORE_IMPORT_TEMPLATE_PUBLIC_PATH);
 
 /**
- * What a successful import hands to a result panel - the payload, not the envelope.
- *
- * `Record<string, unknown>` rather than a named interface on purpose: the shape is
- * genuinely unknown (JSON scalar), and a guessed interface would be a claim nobody
- * verified. It is `null` when the response carried no object at all.
- */
-export type StoreImportPayload = Record<string, unknown> | null;
-
-/**
- * Unwraps `data` from whichever shape the transport returned.
- *
- * GraphQL hands over the whole `{ status, msg, data, desc }` envelope; REST hands
- * over the bare payload (hybridBaseQuery's `normalizeToApiResponse` already unwrapped
- * it). `?? response` is what makes one expression cover both, and taking `data` when
- * it is absent simply yields the payload itself.
- */
-export const unwrapStoreImportPayload = (response: unknown): StoreImportPayload => {
-  const payload = (response as { data?: unknown } | null)?.data ?? response;
-
-  return payload && typeof payload === "object"
-    ? payload as Record<string, unknown>
-    : null;
-};
-
-/**
- * A bare acknowledgement is not a sentence.
- *
- * The BFF answers a successful import with `msg: "Success"`. Printed under a Thai
- * heading it reads like an unfinished screen, so the module's own sentence is used
- * instead.
- *
- * Returns `fallback`, NOT `null`. That is the whole point, and it was learnt in a
- * browser: `useFileImport` reads a falsy `getSuccessMessage` as "this module has no
- * wording" and then tries `readImportSuccessMessage(response)` - the envelope's own
- * `msg`, which is exactly the "Success" this function is trying to suppress. So
- * returning `null` left the ack on screen; only returning the sentence replaces it.
- *
- * The token list is a guess about wording, not a verified contract - **OPEN QUESTION**
- * for the owner, recorded in docs/superpowers/plans/2026-12-04-store-import-adoption.md:
- * once a real ImportStore response says something else, extend this list from it.
- */
-const ACKNOWLEDGEMENT_MESSAGES = new Set(["success", "ok", "done", "completed", "finished"]);
-
-/**
- * The success sentence: the server's own wording when it says something, the module's
- * localized sentence when it only acknowledges (or says nothing at all).
- */
-export const pickStoreImportSuccessMessage = (
-  serverMessage: string,
-  fallback: string
-): string => {
-  const message = (serverMessage ?? "").trim();
-
-  if (!message || ACKNOWLEDGEMENT_MESSAGES.has(message.toLowerCase())) {
-    return fallback;
-  }
-
-  return serverMessage;
-};
-
-/**
- * The sentence to show for a rejected import, from the envelope the BFF sent.
- *
- * `msg` is the human sentence and `desc` is supplementary detail - a real rejection
- * carried `msg: "District ID 9999 does not exist in this organisation"` with
- * `desc: "row 2"`. `resolveApiError` looks for `desc` before `msg`, so the panel showed
- * only "row 2" and the actionable line disappeared (seen in a browser, not in a test).
- *
- * So: `msg` first, with `desc` appended in brackets when it adds something. Returning
- * `null` leaves the decision to the shared chain, which still covers the shapes this
- * does not (`{message}` on the REST path, a GraphQL `errors[]` array).
- */
-export const readStoreImportFailureMessage = (error: unknown): string | null => {
-  const envelope = (error as { data?: { msg?: unknown; desc?: unknown } | null } | null)?.data;
-  const msg = typeof envelope?.msg === "string" ? envelope.msg.trim() : "";
-  const desc = typeof envelope?.desc === "string" ? envelope.desc.trim() : "";
-
-  if (msg && desc && desc !== msg) {
-    return `${msg} (${desc})`;
-  }
-
-  return msg || desc || null;
-};
-
 /**
  * Everything the shared import dialog needs from Stores.
  *
@@ -185,16 +105,10 @@ export const useStoreImportDefinition = (): ImportDialogDefinition<StoreImportRe
         ),
       successFallbackMessage: t("crud.store.import.success.message"),
 
-      // GraphQL rejections carry their wording in `errors[]`, which resolveApiError
-      // does not read; without this the one actionable line (e.g. a wrong input-type
-      // name, or "Cannot query field ImportStore" on a BFF that has not shipped it) is
-      // replaced by the generic sentence. The envelope itself is read first, because
-      // `resolveApiError` prefers `desc` over `msg` and would show the detail alone.
-      getErrorMessage: (error: unknown) =>
-        readStoreImportFailureMessage(error)
-        || resolveApiError(error)
-        || readGraphQLErrorMessage(error)
-        || null,
+      // The whole failure chain (envelope msg before desc, then the shared helpers that
+      // still cover `errors[]`) lives in @/cms/utils/storeImportMessages, so both store
+      // uploads phrase a rejection the same way.
+      getErrorMessage: (error: unknown) => resolveStoreImportErrorMessage(error),
       unknownErrorMessage: t("common.file_import.error.unknown"),
 
       onResetTransport: resetTransport,

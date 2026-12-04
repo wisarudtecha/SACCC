@@ -1624,6 +1624,29 @@
           "not_reported": "The server did not send this number"
         }
       },
+      "loopEmailImport": {
+        "title": "Import Loop Email",
+        "description": "Upload the file that lists each district's TO/CC email addresses (one row per District ID). Only stores that already exist are updated - nothing is created. This screen checks the file's format and size only.",
+        "success": {
+          "message": "The file was uploaded and processed."
+        },
+        "summary": {
+          "total": "Rows in the file",
+          "updated": "Emails updated",
+          "notFound": "No store with that District ID",
+          "failed": "Failed"
+        },
+        "report": {
+          "dry_run_title": "Simulation - nothing was saved",
+          "dry_run_message": "The server processed the file without writing to the database.",
+          "not_reported": "The server did not send this number",
+          "issues_title": "Rows to check ({{count}})",
+          "issues_empty": "The server reported no rows to check.",
+          "issues_more": "and {{count}} more not shown",
+          "issues_partial": "The server listed {{shown}} of the {{total}} rows it did not apply.",
+          "issue_row": "Row {{row}}"
+        }
+      },
       "list": {
         "header": {
           "name": "Store Name",

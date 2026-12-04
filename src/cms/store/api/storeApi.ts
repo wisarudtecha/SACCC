@@ -17,6 +17,11 @@ import {
   STORE_IMPORT_ENDPOINT,
   STORE_IMPORT_FILE_FIELD
 } from "@/cms/utils/storeImportContract";
+import {
+  isLoopEmailImportConfigured,
+  LOOP_EMAIL_IMPORT_ENDPOINT,
+  LOOP_EMAIL_IMPORT_FILE_FIELD
+} from "@/cms/utils/storeLoopEmailImportContract";
 
 export const storeApi = baseApiCrm.injectEndpoints({
   endpoints: builder => ({
@@ -96,6 +101,34 @@ export const storeApi = baseApiCrm.injectEndpoints({
       },
       invalidatesTags: ["Store"],
     }),
+
+    // POST api/v1/store/bulk_update_email - multipart/form-data
+    //
+    // The Loop Email import: it writes the TO/CC addresses of stores that ALREADY exist
+    // and never creates one (a district with no store comes back as `notFound`). That is
+    // why it is a different endpoint from `importStoreFile` above, one path segment away.
+    //
+    // Same rules as the roster import: the path and the multipart field come from
+    // @/cms/utils/storeLoopEmailImportContract (the GraphQL map key must be this exact
+    // url), no Content-Type header is set, and the "Store" tag invalidation is what
+    // refreshes the list afterwards.
+    importStoreLoopEmailFile: builder.mutation<ApiResponse<unknown>, StoreImportFilePayload>({
+      query: ({ file }) => {
+        if (!isLoopEmailImportConfigured()) {
+          throw new Error("The loop email import endpoint is not configured.");
+        }
+
+        const formData = new FormData();
+        formData.append(LOOP_EMAIL_IMPORT_FILE_FIELD, file);
+
+        return {
+          url: LOOP_EMAIL_IMPORT_ENDPOINT,
+          method: "POST",
+          body: formData,
+        };
+      },
+      invalidatesTags: ["Store"],
+    }),
   }),
   // Vite HMR re-runs this module without a full page reload, which calls injectEndpoints a
   // second time. Without this, RTK Query keeps the definitions registered by the previous
@@ -108,5 +141,6 @@ export const {
   useCreateStoreMutation,
   useUpdateStoreMutation,
   useDeleteStoreMutation,
-  useImportStoreFileMutation
+  useImportStoreFileMutation,
+  useImportStoreLoopEmailFileMutation
 } = storeApi;
