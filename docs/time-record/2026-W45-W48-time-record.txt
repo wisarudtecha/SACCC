@@ -1,149 +1,203 @@
-TIME RECORD — พฤศจิกายน 2026
-11 Tech Tasks · งาน 138.50 ชม. + ประชุม 21.50 ชม. = 160.00 ชม.
-20 วันทำการ (2026-11-02 – 2026-11-27) · เว้นเสาร์–อาทิตย์ · ไม่รวม 2026-11-30
+TIME RECORD — TECH TASK & DESCRIPTION (พฤษจิกายน 2026 · CONFIRMED)
+10 Tech Tasks + 1 Weekly Meeting + 1 Sale Support = 12 รายการ
+งาน 138.50 ชม. + ประชุม 21.50 ชม. = 160.00 ชม. | 20 วันทำการ (2026-11-02 – 2026-11-27)
 
-หลักการที่ใช้
-1. ทุกวันทำการถูกบันทึก 8.00 ชั่วโมงเต็ม รวม 20 วัน = 160.00 ชั่วโมง
-2. วันที่มีประชุม ให้นับชั่วโมงประชุมอยู่ใน 8 ชั่วโมงของวันนั้น และไม่นับประชุมเป็น Tech Task
-3. เพราะวันประชุมกินเวลาไป 21.50 ชม. จึงเหลือเวลาให้งาน 138.50 ชม. — ชั่วโมงของแต่ละ
-   task ถูกปรับจากที่ให้มา (146 ชม.) แบบสัดส่วน ดูตารางเทียบในหัวข้อ 4
-4. งานแต่ละ task ถูกเกลี่ยให้วันต่อเนื่องกัน (เว้นเสาร์–อาทิตย์) และบางวันมีงาน 2–3 task
-   เมื่อ task หนึ่งจบกลางวันและอีก task เริ่มต่อ
+Source : docs/work-log/2026-W45.md … 2026-W48.md (ไฟล์เดิมไม่ถูกแก้ไข)
+ที่มา   : ชื่อ Tech Task, Estimate Milestone, Estimate Operation Hour(s) และ Description
+          คัดจากรายการที่ยืนยันมาแล้วตามตัวอักษร; "วันที่ทำ (Time Record)" คือวันที่เกลี่ย
+          ให้ทุกวันทำการเต็ม 8 ชั่วโมง (รายละเอียดรายวันอยู่ใน §4)
 
-
-================================================================
-1. TECH TASKS
-================================================================
-
-Settings & Map Platform
-- วันที่ทำ: 2026-11-02 - 2026-11-06
-- ชั่วโมง: 32.5
-- Description: Boundary Geometry from Object Storage | Map Settings Page Fix | Organization Hierarchy Refresh After Writes | Map Add-On Enforcement Across GIS Surfaces | Organization Settings Storage Foundation | Map Settings Applied to the Live Map | Staff Tracking Refresh Cadence | Assignment Mode per Case Sub-Type | Map Provider Feasibility Studies
-
-Customer Privacy (PII)
-- วันที่ทำ: 2026-11-06 - 2026-11-09
-- ชั่วโมง: 4.5
-- Description: Customer Photo Display | Customer Privacy Enforcement and Contact Records
-
-Product Scope Analysis (Ticketing & Campaign)
-- วันที่ทำ: 2026-11-09 - 2026-11-10
-- ชั่วโมง: 6.5
-- Description: Feature Checklist Audit for Ticketing and Campaign
-
-Tenant Onboarding Program (SKYICT & SKYCC)
-- วันที่ทำ: 2026-11-10 - 2026-11-16
-- ชั่วโมง: 33.5
-- Description: SKYICT Onboarding Scope Draft | Tenant Onboarding Template and User Diagnosis Script | SKYICT Organization and User Seed Scripts | SKYICT Onboarding Runbook and Prototype Baseline | SKYICT Prototype v3 and Runbook v2 | Pre-Config Payload Verification Script | SKYICT Pre-Config JSON Payload Package | SKYCC Onboarding Set | Tenant Entitlement Fixtures for SKYICT and SKYCC | Tenant Entitlement Fixtures: GIS Add-On Removed
-
-CC SuperApp Program
-- วันที่ทำ: 2026-11-16 - 2026-11-17
-- ชั่วโมง: 12.5
-- Description: CC SuperApp Preparation Plan | CC SuperApp Meeting Notes and Missing-Feature Survey | CC SuperApp Action Item Verification
-
-Identity & Platform Security
-- วันที่ทำ: 2026-11-17 - 2026-11-19
-- ชั่วโมง: 11.5
-- Description: Explicit Tenant Selection at Login | Admin Password Reset and Account Identity | Per-Tenant Report Sign-In | WebSocket Access-Token Authentication
-
-Entitlements
-- วันที่ทำ: 2026-11-19 - 2026-11-23
-- ชั่วโมง: 6.5
-- Description: Presentation Flags for IoT and Entitlement Upsell | Entitlement Provisioning Contract
-- หมายเหตุ: 2026-11-20 เป็นวันประชุมเต็มวัน ไม่มีชั่วโมงงานของ task นี้
-
-API Layer & Engineering Guidelines
-- วันที่ทำ: 2026-11-23
-- ชั่วโมง: 4.5
-- Description: API Coverage for the Newer API Layer | Engineering Guidelines
-
-i18n & Form Controls
-- วันที่ทำ: 2026-11-23 - 2026-11-24
-- ชั่วโมง: 4.0
-- Description: Translation Catalog Completion | Bound Form Controls
-
-Case Management Defects
-- วันที่ทำ: 2026-11-24 - 2026-11-26
-- ชั่วโมง: 15.0
-- Description: Per-Unit Case Close | Case Assignment Consistency | Case Attachment Deletion | Consistent Officer Identity | Case Attachment Upload | Boundary Levels Loaded Only When Shown | Case Preview Map Startup | Case Update Payload Safety
-
-Case Close, Dashboard & Assignment
-- วันที่ทำ: 2026-11-26 - 2026-11-27
-- ชั่วโมง: 7.5
-- Description: Assignment Target | Custom Dashboard Layout | Case Close
+การ fold งานตามที่ระบุ
+  i18n & Form Controls (4.0 ชม.)                        -> ไม่มี Task ของตัวเอง กระจายเข้า #9/#10
+  Case Close, Dashboard & Assignment (7.5 ชม.)           -> ถือเป็นการ Fix เข้า #8
+  CC SuperApp Program (12.5 ชม.)                         -> เข้า #11 AICC Weekly Meeting
+  Product Scope Analysis (Ticketing & Campaign) (6.5 ชม.) -> เข้า #12 Sale Support
 
 
 ================================================================
-2. งานประชุม (ไม่นับเป็น Tech Task)
+1. TECH TASKS (10 รายการ)
 ================================================================
 
-2026-11-03 | 5.00
-2026-11-20 | 8.00
-2026-11-24 | 4.50
-2026-11-26 | 1.50
-2026-11-27 | 2.50
-รวม | 21.50
+Title: CAD: migrate polygon boundary from static project to using minIO json file
+Estimate Milestone: 2026-11-02 - 2026-11-02
+Estimate Operation Hour(s): 8 Hrs
+วันที่ทำ (Time Record): 2026-11-02
+Description: CAD: migrate polygon boundary from static project to using minIO json file
+
+Title: CAD: FE Polygon area response-render data from JSON Data (MinIO)- Change Source data
+Estimate Milestone: 2026-11-02 - 2026-11-06
+Estimate Operation Hour(s): 16 Hrs
+วันที่ทำ (Time Record): 2026-11-03 - 2026-11-05
+Description: CAD: FE Polygon area response-render data from JSON Data (MinIO)- Change Source data
+  Boundary Geometry from Object Storage
+  Map Add-On Enforcement Across GIS Surfaces --> Test 4 GIS OSM, ArcGIS, Logdo
+
+Title: CAD: FE Create Settings & Map Platform by Organization
+Estimate Milestone: 2026-11-02 - 2026-11-06
+Estimate Operation Hour(s): 16 Hrs
+วันที่ทำ (Time Record): 2026-11-05 - 2026-11-09
+Description: CAD: FE Create Settings & Map Platform by Organization
+  Organization Hierarchy Refresh After Writes -> Organization Tree UI must change relate with Configuration
+  Map Settings Applied to the Live Map --> When Change MAP Provider then change on Live MAP
+  Staff Tracking Refresh --> Because different function on each MAP
+  Assignment Mode per Case Sub-Type --> Setting Assignment Mode for each Sub Type
+
+Title: Create CC Super Apps: Incident Management system for SKYICT
+Estimate Milestone: 2026-11-03 - 2026-11-17
+Estimate Operation Hour(s): 24 Hrs
+วันที่ทำ (Time Record): 2026-11-10 - 2026-11-13
+Description: Create CC Super Apps: Incident Management system for SKYICT
+
+Title: CRM: FE Implement Masking field such as Citizen ID, passport, credit card, photo working with API
+Estimate Milestone: 2026-11-06 - 2026-11-09
+Estimate Operation Hour(s): 4.5 Hrs
+วันที่ทำ (Time Record): 2026-11-09 - 2026-11-10
+Description: CRM: FE Implement Masking field such as Citizen ID, passport, credit card, photo working with API
+  Mark with an X to hide sensitive customer information (such as phone number, ID card number, credit card number)
+  Customer Photo Display เป็นแบบ Default ไม่ซ่อนรูป
+  Customer Privacy Enforcement and Contact Records
+
+Title: Create CC Super Apps: Call Center Incident Management system for SKYCC
+Estimate Milestone: 2026-11-09 - 2026-11-17
+Estimate Operation Hour(s): 24 Hrs
+วันที่ทำ (Time Record): 2026-11-13 - 2026-11-18
+Description: Create CC Super Apps: Call Center Incident Management system for SKYCC
+
+Title: CAD: FE Multi-Tenant - Identity & Platform Security
+Estimate Milestone: 2026-11-17 - 2026-11-19
+Estimate Operation Hour(s): 12 Hrs
+วันที่ทำ (Time Record): 2026-11-18 - 2026-11-19
+Description: CAD: FE Multi-Tenant - Identity & Platform Security
+  1. Explicit Tenant Selection at Login
+  2. Admin Password Reset and Account Identity
+  3. Per-Tenant Report Sign-In
+  4. WebSocket Access-Token Authentication
+  5. Dashboard Organization by tenant
+
+Title: CAD: System Unit Test & Fixed Defect
+Estimate Milestone: 2026-11-23 - 2026-11-23
+Estimate Operation Hour(s): 4.5 Hrs
+วันที่ทำ (Time Record): 2026-11-23
+Description: API Layer & Engineering Guidelines
+  API Coverage for the Newer API Layer | Engineering Guidelines
+  Case Close, Dashboard & Assignment (Assignment Target | Custom Dashboard Layout | Case Close)
+
+Title: CAD: FE Multi-Tenant Template Configuration
+Estimate Milestone: 2026-11-23 - 2026-11-24
+Estimate Operation Hour(s): 6 Hrs
+วันที่ทำ (Time Record): 2026-11-23 - 2026-11-24
+Description: CAD: FE Multi-Tenant Template Configuration
+  Presentation Flags for IoT and Entitlement Upsell
+  Entitlement Provisioning Contract
+  i18n & Form Controls (Translation Catalog Completion)
+
+Title: CAD: FE Create Case Assignment details support delete Event Attachment and Delete Closing Attachment
+Estimate Milestone: 2026-11-24 - 2026-11-26
+Estimate Operation Hour(s): 15 Hrs
+วันที่ทำ (Time Record): 2026-11-24 - 2026-11-26
+Description: CAD: FE Create Case Assignment details support delete Event Attachment and Delete Closing Attachment
+  Case Attachment Deletion
+  Case Management Defects (Per-Unit Case Close | Case Assignment Consistency | Consistent Officer Identity | Case Attachment Upload | Boundary Levels | Case Preview Map Startup | Case Update Payload Safety)
+  i18n & Form Controls (Bound Form Controls)
 
 
 ================================================================
-3. ตารางรายวัน (8.00 ชม./วัน)
+2. WEEKLY MEETING (1 รายการ)
+================================================================
+
+Title: AICC CC SuperApp Product Team Meeting (Weekly Meeting)
+Estimate Milestone: 2026-11-03, 2026-11-20, 2026-11-24, 2026-11-26, 2026-11-27
+Estimate Operation Hour(s): 21.5 Hrs
+วันที่ทำ (Time Record): 2026-11-03, 2026-11-20, 2026-11-24, 2026-11-26, 2026-11-27
+Description: Agenda
+  1. AICC Team Resource Utilization.
+     What product team resource ?, What's due?
+     What project team resource ?, What's due?
+  2. AICC road map & release product update
+     What new release product ?, What's due?
+     What new road map ?, What's due?
+  3. What projects has the product team been involved in?
+  4. What is complete in this week?
+  5. What issue/request happened this week?
+  6. What task plan to next week?
+  รวมงาน CC SuperApp Program (QA Test Preparation Plan | Meeting Notes and Missing-Feature Survey | Action Item Verification) ซึ่งถูกกรอกใน task นี้ตามที่ระบุ
+
+
+================================================================
+3. SALE SUPPORT (1 รายการ)
+================================================================
+
+Title: Sale Support : CIMB THAI Cloud Contact Center 2027
+Estimate Milestone: 2026-11-19, 2026-11-26 - 2026-11-27
+Estimate Operation Hour(s): 8.5 Hrs
+วันที่ทำ (Time Record): 2026-11-19, 2026-11-26 - 2026-11-27
+Description: Sale Support : CIMB THAI Cloud Contact Center 2027
+  Existing System and Scope Analysis
+  งาน Product Scope Analysis (Feature Checklist Audit 94 รายการ: Ticket/CAI 61 + Campaign 33) ถูกกรอกใน task นี้
+
+
+================================================================
+4. ตารางรายวัน (8.00 ชม./วัน · 20 วันทำการ)
 ================================================================
 รูปแบบ: วันที่ | งาน (ชม.) | ประชุม (ชม.) | รวม (ชม.)
 
-2026-11-02 | Settings & Map Platform 8.00 | 0.00 | 8.00
-2026-11-03 | Settings & Map Platform 3.00 | 5.00 | 8.00
-2026-11-04 | Settings & Map Platform 8.00 | 0.00 | 8.00
-2026-11-05 | Settings & Map Platform 8.00 | 0.00 | 8.00
-2026-11-06 | Settings & Map Platform 5.50 + Customer Privacy (PII) 2.50 | 0.00 | 8.00
-2026-11-09 | Customer Privacy (PII) 2.00 + Product Scope Analysis (Ticketing & Campaign) 6.00 | 0.00 | 8.00
-2026-11-10 | Product Scope Analysis (Ticketing & Campaign) 0.50 + Tenant Onboarding Program (SKYICT & SKYCC) 7.50 | 0.00 | 8.00
-2026-11-11 | Tenant Onboarding Program (SKYICT & SKYCC) 8.00 | 0.00 | 8.00
-2026-11-12 | Tenant Onboarding Program (SKYICT & SKYCC) 8.00 | 0.00 | 8.00
-2026-11-13 | Tenant Onboarding Program (SKYICT & SKYCC) 8.00 | 0.00 | 8.00
-2026-11-16 | Tenant Onboarding Program (SKYICT & SKYCC) 2.00 + CC SuperApp Program 6.00 | 0.00 | 8.00
-2026-11-17 | CC SuperApp Program 6.50 + Identity & Platform Security 1.50 | 0.00 | 8.00
-2026-11-18 | Identity & Platform Security 8.00 | 0.00 | 8.00
-2026-11-19 | Identity & Platform Security 2.00 + Entitlements 6.00 | 0.00 | 8.00
+2026-11-02 | CAD: migrate polygon boundary from static project to using minIO json file 8.00 | 0.00 | 8.00
+2026-11-03 | CAD: FE Polygon area response-render data from JSON Data (MinIO)- Change Source data 3.00 | 5.00 | 8.00
+2026-11-04 | CAD: FE Polygon area response-render data from JSON Data (MinIO)- Change Source data 8.00 | 0.00 | 8.00
+2026-11-05 | CAD: FE Polygon area response-render data from JSON Data (MinIO)- Change Source data 5.00 + CAD: FE Create Settings & Map Platform by Organization 3.00 | 0.00 | 8.00
+2026-11-06 | CAD: FE Create Settings & Map Platform by Organization 8.00 | 0.00 | 8.00
+2026-11-09 | CAD: FE Create Settings & Map Platform by Organization 5.00 + CRM: FE Implement Masking field such as Citizen ID, passport, credit card, photo working with API 3.00 | 0.00 | 8.00
+2026-11-10 | CRM: FE Implement Masking field such as Citizen ID, passport, credit card, photo working with API 1.50 + Create CC Super Apps: Incident Management system for SKYICT 6.50 | 0.00 | 8.00
+2026-11-11 | Create CC Super Apps: Incident Management system for SKYICT 8.00 | 0.00 | 8.00
+2026-11-12 | Create CC Super Apps: Incident Management system for SKYICT 8.00 | 0.00 | 8.00
+2026-11-13 | Create CC Super Apps: Incident Management system for SKYICT 1.50 + Create CC Super Apps: Call Center Incident Management system for SKYCC 6.50 | 0.00 | 8.00
+2026-11-16 | Create CC Super Apps: Call Center Incident Management system for SKYCC 8.00 | 0.00 | 8.00
+2026-11-17 | Create CC Super Apps: Call Center Incident Management system for SKYCC 8.00 | 0.00 | 8.00
+2026-11-18 | Create CC Super Apps: Call Center Incident Management system for SKYCC 1.50 + CAD: FE Multi-Tenant - Identity & Platform Security 6.50 | 0.00 | 8.00
+2026-11-19 | CAD: FE Multi-Tenant - Identity & Platform Security 5.50 + Sale Support : CIMB THAI Cloud Contact Center 2027 2.50 | 0.00 | 8.00
 2026-11-20 | - | 8.00 | 8.00
-2026-11-23 | Entitlements 0.50 + API Layer & Engineering Guidelines 4.50 + i18n & Form Controls 3.00 | 0.00 | 8.00
-2026-11-24 | i18n & Form Controls 1.00 + Case Management Defects 2.50 | 4.50 | 8.00
-2026-11-25 | Case Management Defects 8.00 | 0.00 | 8.00
-2026-11-26 | Case Management Defects 4.50 + Case Close, Dashboard & Assignment 2.00 | 1.50 | 8.00
-2026-11-27 | Case Close, Dashboard & Assignment 5.50 | 2.50 | 8.00
+2026-11-23 | CAD: System Unit Test & Fixed Defect 4.50 + CAD: FE Multi-Tenant Template Configuration 3.50 | 0.00 | 8.00
+2026-11-24 | CAD: FE Multi-Tenant Template Configuration 2.50 + CAD: FE Create Case Assignment details support delete Event Attachment and Delete Closing Attachment 1.00 | 4.50 | 8.00
+2026-11-25 | CAD: FE Create Case Assignment details support delete Event Attachment and Delete Closing Attachment 8.00 | 0.00 | 8.00
+2026-11-26 | CAD: FE Create Case Assignment details support delete Event Attachment and Delete Closing Attachment 6.00 + Sale Support : CIMB THAI Cloud Contact Center 2027 0.50 | 1.50 | 8.00
+2026-11-27 | Sale Support : CIMB THAI Cloud Contact Center 2027 5.50 | 2.50 | 8.00
 รวมงาน | 138.50
 รวมประชุม | 21.50
 รวมทั้งเดือน | 160.00
 
 
 ================================================================
-4. เทียบชั่วโมงที่ให้มา กับที่ปรับให้พอดี 160 ชม.
+5. เทียบ Estimate Milestone ที่ยืนยัน กับวันที่ทำใน Time Record
 ================================================================
-รูปแบบ: ที่ให้มา -> ที่ใช้ | Tech Task
+รูปแบบ: Title | confirmed milestone | recorded
 
-34.00 -> 32.50 | Settings & Map Platform
-5.00 -> 4.50 | Customer Privacy (PII)
-7.00 -> 6.50 | Product Scope Analysis (Ticketing & Campaign)
-35.00 -> 33.50 | Tenant Onboarding Program (SKYICT & SKYCC)
-13.00 -> 12.50 | CC SuperApp Program
-12.00 -> 11.50 | Identity & Platform Security
-7.00 -> 6.50 | Entitlements
-5.00 -> 4.50 | API Layer & Engineering Guidelines
-4.00 -> 4.00 | i18n & Form Controls
-16.00 -> 15.00 | Case Management Defects
-8.00 -> 7.50 | Case Close, Dashboard & Assignment
-รวม | 146.00 -> 138.50
+CAD: migrate polygon boundary from static project to using minIO json file | 2026-11-02 - 2026-11-02 | 2026-11-02
+CAD: FE Polygon area response-render data from JSON Data (MinIO)- Change Source data | 2026-11-02 - 2026-11-06 | 2026-11-03 - 2026-11-05
+CAD: FE Create Settings & Map Platform by Organization | 2026-11-02 - 2026-11-06 | 2026-11-05 - 2026-11-09
+Create CC Super Apps: Incident Management system for SKYICT | 2026-11-03 - 2026-11-17 | 2026-11-10 - 2026-11-13
+CRM: FE Implement Masking field such as Citizen ID, passport, credit card, photo working with API | 2026-11-06 - 2026-11-09 | 2026-11-09 - 2026-11-10
+Create CC Super Apps: Call Center Incident Management system for SKYCC | 2026-11-09 - 2026-11-17 | 2026-11-13 - 2026-11-18
+CAD: FE Multi-Tenant - Identity & Platform Security | 2026-11-17 - 2026-11-19 | 2026-11-18 - 2026-11-19
+CAD: System Unit Test & Fixed Defect | 2026-11-23 - 2026-11-23 | 2026-11-23
+CAD: FE Multi-Tenant Template Configuration | 2026-11-23 - 2026-11-24 | 2026-11-23 - 2026-11-24
+CAD: FE Create Case Assignment details support delete Event Attachment and Delete Closing Attachment | 2026-11-24 - 2026-11-26 | 2026-11-24 - 2026-11-26
+AICC CC SuperApp Product Team Meeting (Weekly Meeting) | 5 meeting days | 2026-11-03, 2026-11-20, 2026-11-24, 2026-11-26, 2026-11-27
+Sale Support : CIMB THAI Cloud Contact Center 2027 | - | 2026-11-19, 2026-11-26, 2026-11-27
 
 
 ================================================================
-5. หมายเหตุ
+6. หมายเหตุ
 ================================================================
-1. 20 วันทำการ × 8 ชม. = 160 ชม. และวันประชุมกินไป 21.50 ชม. จึงเหลือชั่วโมงงาน 138.50 ชม.
-   ถ้าคงชั่วโมงตามที่ให้มาทั้งหมด (146 ชม.) ยอดเดือนจะเป็น 167.50 ชม. หรือ 8.38 ชม./วัน
-   ซึ่งเกิน 160 ชม. ที่กำหนด
-2. วันที่ 30 พ.ย. 2026 ไม่ถูกรวมตามที่ระบุ
-3. วันที่ 20 พ.ย. เป็นวันประชุมเต็มวัน จึงไม่มีชั่วโมงงานในวันนั้น
-4. งาน 2–3 task สามารถอยู่ร่วมวันเดียวกันได้ เมื่อ task หนึ่งจบกลางวันและอีก task เริ่มต่อ
-   (เช่น 6 พ.ย. = Settings 5.50 + Customer Privacy 2.50)
-5. รายการ "Subscription Provenance UI" (1.50 ชม. ใน work log) ไม่ได้อยู่ในรายการที่ให้มา
-   จึงไม่ถูกนับในเอกสารนี้
-6. ชื่อ Description ใช้ตามที่ให้มา ซึ่งบางรายการเป็นชื่อย่อของหัวข้อใน work log
-   (เช่น Case Close = Case Close Reliability, Case Attachment Upload = Case Attachment Upload Reliability)
+1. ผลรวมทั้งเดือน 160.00 ชม. = 20 วันทำการ × 8 ชม. โดยงาน 138.50 ชม. และประชุม 21.50 ชม.
+2. ชั่วโมงตามรายการที่ยืนยันมารวม 130.00 ชม. (10 task) จึงเหลือ 8.50 ชม. ให้ Sale Support
+   เพื่อให้ผลรวมทั้งเดือนเท่ากับ 160.00 ชม. ถ้าต้องการตัวเลขอื่นแจ้งได้ จะปรับให้
+3. งานที่ไม่มี Task ของตัวเอง (i18n & Form Controls, Case Close/Dashboard/Assignment,
+   CC SuperApp Program, Product Scope Analysis) ถูก fold เข้า task ปลายทางตามที่ระบุ
+   โดยไม่บวกชั่วโมงซ้ำ — รายละเอียดอยู่ใน Description ของ task ปลายทาง
+4. วันที่ทำใน Time Record ต่างจาก Estimate Milestone บางรายการ เพราะการเกลี่ยให้เต็ม
+   8 ชม./วันทำการ และวันประชุมกินเวลาไปแล้ว 21.50 ชม. (ดูตารางเทียบใน §5)
+   Task ที่ยื่นออกนอก milestone 1 วันทำการ: CAD: FE Create Settings & Map Platform by
+   Organization (5 ชม. ไปวันที่ 11-09), CRM: FE Implement Masking (1.5 ชม. ไปวันที่ 11-10),
+   Create CC Super Apps: SKYCC (1.5 ชม. ไปวันที่ 11-18)
+5. วันที่ 20 พ.ย. เป็นวันประชุมเต็มวัน ไม่มีชั่วโมงงาน; ไม่รวมวันที่ 30 พ.ย. ตามที่กำหนด
+6. งานประชุมบันทึกเฉพาะชั่วโมงและ Agenda ที่ให้มา ไม่ได้ระบุข้อสรุปการประชุม
