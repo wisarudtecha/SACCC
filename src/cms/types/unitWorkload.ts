@@ -32,6 +32,23 @@
 // (`src/core/utils/gqlMapper.ts`) — there is no REST fallback once GraphQL is
 // enabled. See CLAUDE.md → "Hybrid REST/GraphQL query layer".
 // ─────────────────────────────────────────────────────────────────────────────
+// ACTUAL CONTRACT (verified 2026-11-20 against a live /dispatch/{caseId}/units
+// response) — everything above describes a PROPOSED bulk endpoint and is not what
+// the backend shipped. Workload rides the per-case roster response instead:
+//
+//   GET /dispatch/{caseId}/units  →  UnitWithWorkload[]   (types/dispatch.ts)
+//     unit.workloadCount : number            — how many cases the unit holds
+//     unit.workloadCases : (string | UnitWorkloadCase)[]
+//                          ^^^^^^^^^^^^^^^^^^ on the wire this is an array of
+//                          bare caseId STRINGS, e.g. ["D261117-00001"].
+//
+// This is why the FE once showed a count with a list that never opened: the
+// validator accepted only the object form, dropped every string entry, and left
+// `cases` empty while `workloadCount` still rendered. Normalising happens in
+// unitWorkloadAdapter.ts, which accepts BOTH forms — the object form stays valid
+// in case the backend starts sending display fields with the ids.
+// The bulk endpoint below (POST /units/workload) is disconnected, not removed.
+// ─────────────────────────────────────────────────────────────────────────────
 
 /** One active/open case a unit currently holds. */
 export interface UnitWorkloadCase {
@@ -49,6 +66,13 @@ export interface UnitWorkloadCase {
   /** ISO timestamp the case was created, if available. Display-only. */
   createdDate?: string;
 }
+
+/**
+ * One entry of the wire `workloadCases` array: a bare case identifier (what the
+ * backend sends today) or the richer object form. Always normalise before use —
+ * never read this array directly (see sanitizeCases in unitWorkloadAdapter.ts).
+ */
+export type UnitWorkloadCaseWire = UnitWorkloadCase | string;
 
 /** Workload snapshot for a single unit at fetch time. */
 export interface UnitWorkload {

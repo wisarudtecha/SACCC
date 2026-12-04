@@ -671,7 +671,7 @@ export default function CasesView() {
           <h3 className="min-h-10 font-medium dark:text-gray-50 text-base leading-tight pr-2 text-gray-700">{matchingSubTypesNames(caseItem.caseTypeId, caseItem.caseSTypeId, caseTypeSupTypeData)}</h3>
 
         </div>
-        <p className="text-sm text-gray-400 leading-relaxed line-clamp-2 min-h-10">{caseItem.caseLocAddr}</p>
+        <p className="text-sm text-gray-400 leading-relaxed line-clamp-2 min-h-10">{caseItem.caseLocAddr || caseItem.caselocAddrDecs || caseItem.caseDetail || '-'}</p>
         <div className="flex items-center justify-between mb-3 text-xs text-gray-500 dark:text-gray-400">
           {caseItem.createdBy ? (
             <div className="flex items-center space-x-2">
@@ -837,7 +837,7 @@ export default function CasesView() {
       <div className="space-y-3  ">
         <div className="hidden md:grid grid-cols-14 gap-4 px-4 py-3 text-xs font-semibold text-gray-600 uppercase tracking-wider bg-gray-50 border border-gray-200 rounded-lg dark:bg-gray-800/50 dark:border-gray-700 dark:text-gray-300">
           <div className="col-span-3">{t("case.assignment.case_type")}</div>
-          <div className="col-span-2">{t("case.assignment.area")}</div>
+          <div className="col-span-2">{t("case.assignment.area")} / {t("common.detail")}</div>
           <div className="col-span-2">{t("case.assignment.status")}</div>
           <div className="col-span-2">SLA</div>
           <div className="col-span-2">{t("case.assignment.piority")}</div>
@@ -866,7 +866,7 @@ export default function CasesView() {
                 <div className="col-span-2 flex items-center">
                   <div className="flex items-center space-x-2">
                     <span className="text-sm text-gray-600 dark:text-gray-300 ">
-                      {caseItem.caseLocAddr || '-'}
+                      {caseItem.caseLocAddr || caseItem.caselocAddrDecs || caseItem.caseDetail || '-'}
                     </span>
                   </div>
                 </div>

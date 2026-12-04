@@ -1,6 +1,6 @@
 import { FormFieldWithNode } from "@/cms/components/interface/FormField";
 import { Attachment } from "./case";
-import type { UnitWorkloadCase } from "./unitWorkload";
+import type { UnitWorkloadCaseWire } from "./unitWorkload";
 
 export interface Commands {
     id: string;
@@ -289,7 +289,11 @@ export interface Unit {
  * unitWorkloadAdapter.ts.
  */
 export interface UnitWorkloadFields {
-    workloadCases?: UnitWorkloadCase[];
+    /**
+     * Bare caseId strings on the live response (`["D261117-00001"]`); the object
+     * form is still accepted. Normalise in unitWorkloadAdapter.ts before use.
+     */
+    workloadCases?: UnitWorkloadCaseWire[];
     workloadCount?: number;
 }
 

@@ -116,6 +116,9 @@ describe("toUnitWorkload", () => {
     });
 
     expect(toUnitWorkload(unit)?.cases).toEqual([{ caseId: "c1" }]);
+    // The count follows what is actually listed, so the number and the expanded
+    // list can never disagree.
+    expect(toUnitWorkload(unit)?.activeCaseCount).toBe(1);
   });
 
   it("rejects a negative count as unusable but still counts valid cases", () => {
@@ -126,6 +129,70 @@ describe("toUnitWorkload", () => {
       activeCaseCount: 1,
       cases: [{ caseId: "c1" }]
     });
+  });
+});
+
+describe("toUnitWorkload — live wire shape (caseId strings)", () => {
+  // Captured from GET /dispatch/{caseId}/units on 2026-11-20. The regression this
+  // guards: the validator accepted only objects, so every string entry was
+  // silently dropped while workloadCount still rendered — the column showed a
+  // number whose list could never open.
+  it("normalises the captured UNIT-0986 payload, collapsing the duplicate case", () => {
+    const unit = makeUnit({
+      unitId: "UNIT-0986",
+      workloadCount: 2,
+      workloadCases: ["D261117-00001", "D261117-00001"]
+    });
+
+    expect(toUnitWorkload(unit)).toEqual({
+      unitId: "UNIT-0986",
+      activeCaseCount: 1,
+      cases: [{ caseId: "D261117-00001" }]
+    });
+  });
+
+  it("distinct cases are each kept, in the order the backend sent them", () => {
+    const unit = makeUnit({
+      workloadCount: 2,
+      workloadCases: ["D261117-00001", "D261118-00003"]
+    });
+
+    expect(toUnitWorkload(unit)?.cases).toEqual([
+      { caseId: "D261117-00001" },
+      { caseId: "D261118-00003" }
+    ]);
+    expect(toUnitWorkload(unit)?.activeCaseCount).toBe(2);
+  });
+
+  it("accepts both forms in one array, keeping an object's display fields", () => {
+    const unit = makeUnit({
+      workloadCases: ["D261117-00001", { caseId: "c2", caseNumber: "WO-2", priority: 3 }]
+    });
+
+    expect(toUnitWorkload(unit)?.cases).toEqual([
+      { caseId: "D261117-00001" },
+      { caseId: "c2", caseNumber: "WO-2", priority: 3 }
+    ]);
+  });
+
+  it("trims string ids and drops blank or non-string garbage", () => {
+    const unit = makeUnit({
+      workloadCases: ["  D261117-00001  ", "", "   ", 42, null, undefined, { caseId: "   " }]
+    });
+
+    expect(toUnitWorkload(unit)?.cases).toEqual([{ caseId: "D261117-00001" }]);
+  });
+
+  it("prefers the distinct list over a larger reported count", () => {
+    const unit = makeUnit({ workloadCount: 9, workloadCases: ["D261117-00001", "D261117-00002"] });
+
+    expect(toUnitWorkload(unit)?.activeCaseCount).toBe(2);
+  });
+
+  it("keeps the reported count when the list carries no ids at all", () => {
+    const unit = makeUnit({ workloadCount: 4, workloadCases: [] });
+
+    expect(toUnitWorkload(unit)).toEqual({ unitId: "unit-1", activeCaseCount: 4, cases: [] });
   });
 });
 

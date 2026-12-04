@@ -11,6 +11,10 @@
 // A missing or invalid field degrades to "no workload data" (undefined) and
 // never throws — the roster keeps rendering whatever the units response says
 // about workload, one officer at a time.
+//
+// `workloadCases` holds bare caseId STRINGS on the live response; the object
+// form is accepted too (see normalizeCase). Both are normalised here so nothing
+// downstream has to know which one the backend sent.
 import type { UnitWithWorkload } from "@/cms/types/dispatch";
 import type { UnitWorkload, UnitWorkloadCase } from "@/cms/types/unitWorkload";
 
@@ -35,35 +39,71 @@ export interface CasePreviewFields {
   createdDate?: string;
 }
 
-function isUnitWorkloadCase(value: unknown): value is UnitWorkloadCase {
-  if (typeof value !== "object" || value === null) {
-    return false;
+/**
+ * One wire entry, normalised. A bare string IS the live shape —
+ * `workloadCases: ["D261117-00001"]` — while the object form keeps whatever
+ * display fields it carries. Anything else is unusable and returns null.
+ */
+function normalizeCase(value: unknown): UnitWorkloadCase | null {
+  if (typeof value === "string") {
+    const caseId = value.trim();
+    return caseId.length > 0 ? { caseId } : null;
   }
-  const candidate = value as Record<string, unknown>;
-  return typeof candidate.caseId === "string" && candidate.caseId.length > 0;
+  if (typeof value === "object" && value !== null) {
+    const candidate = value as Record<string, unknown>;
+    if (typeof candidate.caseId === "string" && candidate.caseId.trim().length > 0) {
+      return value as UnitWorkloadCase;
+    }
+  }
+  return null;
 }
 
-/** Invalid entries are dropped, not fatal: one bad element must not hide the rest. */
+/**
+ * Invalid entries are dropped, not fatal (one bad element must not hide the
+ * rest) and duplicates collapse: the units response can repeat the same caseId
+ * — observed live as `workloadCount: 2` with the same id twice — which would
+ * otherwise duplicate React keys in the expanded list. First occurrence wins and
+ * the original order is kept.
+ */
 function sanitizeCases(value: unknown): UnitWorkloadCase[] {
-  return Array.isArray(value) ? value.filter(isUnitWorkloadCase) : [];
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const cases: UnitWorkloadCase[] = [];
+  for (const entry of value) {
+    const normalized = normalizeCase(entry);
+    if (!normalized || seen.has(normalized.caseId)) {
+      continue;
+    }
+    seen.add(normalized.caseId);
+    cases.push(normalized);
+  }
+  return cases;
 }
 
 /**
  * One unit's embedded workload, or undefined when neither field is usable.
  *
- * A valid `workloadCases` array is enough on its own (count falls back to its
- * sanitized length); a `workloadCount` alone also stands (empty case list). Only
- * a missing count AND a non-array `workloadCases` read as "no data".
+ * The case LIST is authoritative for the count as soon as it carries at least
+ * one entry: the number shown is then the number of DISTINCT cases, so it always
+ * matches what expanding the cell reveals. `workloadCount` is only the fallback
+ * — when the response omits the list (or sends it empty), a bare count is still
+ * better than hiding the unit's load, and the cell then renders the number with
+ * no expand affordance rather than a button that cannot open.
+ *
+ * Tradeoff, deliberate: if the backend ever caps `workloadCases` at N while the
+ * unit holds more, the cell reports N. A capped list is not distinguishable from
+ * a complete one on the wire, so the UI states only what it can actually show.
  */
 export function toUnitWorkload(unit: UnitWithWorkload): UnitWorkload | undefined {
   const hasCasesArray = Array.isArray(unit.workloadCases);
   const cases = sanitizeCases(unit.workloadCases);
-  const count =
+  const reportedCount =
     typeof unit.workloadCount === "number" && Number.isFinite(unit.workloadCount) && unit.workloadCount >= 0
       ? unit.workloadCount
-      : hasCasesArray
-        ? cases.length
-        : undefined;
+      : undefined;
+  const count = cases.length > 0 ? cases.length : reportedCount ?? (hasCasesArray ? 0 : undefined);
   if (count === undefined) {
     return undefined;
   }
