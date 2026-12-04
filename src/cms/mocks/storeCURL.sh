@@ -4,7 +4,7 @@
 
 ### GetListStore
 
-### REST API Endpoint: GET /api/v1/store
+#### REST API Endpoint: GET /api/v1/store
 
 postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
   --header 'Content-Type: application/json' \
@@ -25,7 +25,7 @@ postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
 
 ### CreateStore
 
-### REST API Endpoint: POST /api/v1/store
+#### REST API Endpoint: POST /api/v1/store
 
 postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
   --header 'Content-Type: application/json' \
@@ -73,9 +73,9 @@ postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
 
 ### UpdateStore
 
-### REST API Endpoint: PUT /api/v1/store/{storeId}
+#### REST API Endpoint: PUT /api/v1/store/{storeId}
 
-postman request POST 'http://localhost:3000/graphql' \
+postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
   --header 'Content-Type: application/json' \
   --header 'Authorization: Bearer {{bearer_token_graphql}}' \
   --body '{
@@ -95,9 +95,9 @@ postman request POST 'http://localhost:3000/graphql' \
 
 ### DeleteStore
 
-### REST API Endpoint: DELETE /api/v1/store/{storeId}
+#### REST API Endpoint: DELETE /api/v1/store/{storeId}
 
-postman request POST 'http://localhost:3000/graphql' \
+postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
   --header 'Content-Type: application/json' \
   --header 'Authorization: Bearer {{bearer_token_graphql}}' \
   --body '{
@@ -109,9 +109,9 @@ postman request POST 'http://localhost:3000/graphql' \
   }
 }'
 
-# ImportStore
+### ImportStore
 
-### REST API Endpoint: POST /api/v1/store/bulk_import
+#### REST API Endpoint: POST /api/v1/store/bulk_import
 
 postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
   --header 'Authorization: Bearer {{bearer_token_graphql}}' \
@@ -122,3 +122,47 @@ postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
   }' \
   --form 'map={ \"0\": [\"variables.input.file\"] }' \
   --form '0=@Wk3onmII3/StoreListTemplate.csv'
+
+### BulkUpdateStoreEmail
+
+#### REST API Endpoint: POST /api/v1/store/bulk_update_email
+
+postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
+  --header 'Authorization: Bearer {{bearer_token_graphql}}' \
+  --header 'apollo-require-preflight: true' \
+  --form 'operations={
+    \"query\": \"mutation BulkUpdateStoreEmail(\$input: BulkUpdateStoreEmailInput\!) { Store { BulkUpdateStoreEmail(input: \$input) { status msg desc data } } }\",
+    \"variables\": { \"input\": { \"file\": null } }
+  }' \
+  --form 'map={ \"0\": [\"variables.input.file\"] }' \
+  --form '0=@KuiN4b96J/LoopMail.csv'
+  --data '"data": {
+    "Store": {
+      "BulkUpdateStoreEmail": {
+        "status": "0",
+        "msg": "Success",
+        "desc": "",
+        "data": {
+          "total": 2492,
+          "updated": 2371,
+          "notFound": 121,
+          "failed": 0,
+          "dryRun": false,
+          "issues": [
+            {
+              "row": 2264,
+              "distId": "110035",
+              "status": "notFound",
+              "error": "no existing store with this District ID"
+            },
+            {
+              "row": 2271,
+              "distId": "110159",
+              "status": "notFound",
+              "error": "no existing store with this District ID"
+            }
+          ]
+        }
+      }
+    }
+  }'
