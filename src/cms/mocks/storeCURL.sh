@@ -108,3 +108,17 @@ postman request POST 'http://localhost:3000/graphql' \
     }
   }
 }'
+
+# ImportStore
+
+### REST API Endpoint: POST /api/v1/store/bulk_import
+
+postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
+  --header 'Authorization: Bearer {{bearer_token_graphql}}' \
+  --header 'apollo-require-preflight: true' \
+  --form 'operations={
+    \"query\": \"mutation ImportStore(\$input: ImportStoreInput\!) { Store { ImportStore(input: \$input) { status msg desc data } } }\",
+    \"variables\": { \"input\": { \"file\": null } }
+  }' \
+  --form 'map={ \"0\": [\"variables.input.file\"] }' \
+  --form '0=@Wk3onmII3/StoreListTemplate.csv'
