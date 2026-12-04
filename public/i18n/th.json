@@ -696,6 +696,10 @@
     }
   },
   "common": {
+    "hierarchy": {
+      "child_items": "รายการย่อย",
+      "delete_blocked": "ลบไม่ได้: มี{{childLabel}}อยู่ {{count}} รายการ กรุณาลบ{{childLabel}}ทั้งหมดก่อน"
+    },
     "file_import": {
       "formats": "รูปแบบที่รองรับ: {{formats}}",
       "size_limit": "ขนาดไฟล์สูงสุด: {{size}}",

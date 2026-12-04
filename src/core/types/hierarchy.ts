@@ -1,5 +1,13 @@
 // /src/types/hierarchy.ts
 export interface HierarchyAction {
+  /**
+   * Stable identifier for the action, independent of the UI language.
+   *
+   * Set it for "delete": the delete-with-children rule (disabled button + the
+   * explanation tooltip) matches on this key, because the label is translated and
+   * `label.includes("delete")` is false in every non-English catalogue. The label is
+   * still checked as a fallback for actions configured without a key.
+   */
   key?: string;
   label: string;
   /** Rendered in place of `label` inside the button; `label` still backs the title/aria-label. */

@@ -4,6 +4,8 @@ import { AlertCircle, ChevronDown, ChevronRight, Folder, FolderOpen } from "luci
 import type { HierarchyAction, HierarchyAnalytics, HierarchyConfig, HierarchyItem, LevelConfig } from "@/core/types/hierarchy";
 import Badge from "@/core/components/ui/badge/Badge";
 import Button from "@/core/components/ui/button/Button";
+import { useTranslation } from "@/core/hooks/useTranslation";
+import { isDeleteAction } from "@/core/utils/hierarchyAction";
 
 interface HierarchyItemProps {
   analytics?: HierarchyAnalytics;
@@ -53,6 +55,7 @@ export const HierarchyItemComponent: React.FC<HierarchyItemProps> = ({
   onToggleExpansion,
   // onUpdate
 }) => {
+  const { t } = useTranslation();
   const actions = levelConfig.actions || [];
   // const actions = isParent ? config.parentActions : config.childActions;
 
@@ -105,25 +108,24 @@ export const HierarchyItemComponent: React.FC<HierarchyItemProps> = ({
     }
   };
 
-  // Check if action should be disabled (for delete with children)
-  const isActionDisabled = (action: HierarchyAction): boolean => {
-    // Disable delete action if item has children
-    if (action.label.toLowerCase().includes("delete") && canHaveChildren && childCount > 0) {
-      return true;
-    }
-    else if (action.key?.toLowerCase().includes("delete") && canHaveChildren && childCount > 0) {
-      return true;
-    }
-    return false;
-  };
+  /**
+   * Whether an action is the delete one - see `isDeleteAction`: matched on the key,
+   * because the label is translated (see the helper for the bug that caused).
+   */
+  const isActionDisabled = (action: HierarchyAction): boolean =>
+    isDeleteAction(action) && canHaveChildren && childCount > 0;
 
   // Get tooltip message for disabled actions
   const getDisabledTooltip = (action: HierarchyAction): string | undefined => {
-    if (action.label.toLowerCase().includes("delete") && canHaveChildren && childCount > 0) {
-      const childLabel = levelConfig.childCountLabel?.plural || "child items";
-      return `Cannot delete: ${childCount} ${childLabel} exist. Please remove all ${childLabel} first.`;
+    if (!isDeleteAction(action) || !canHaveChildren || childCount <= 0) {
+      return undefined;
     }
-    return undefined;
+
+    // A module that configured its own plural (e.g. "Provinces") gets it verbatim;
+    // otherwise the generic one is translated rather than an English literal.
+    const childLabel = levelConfig.childCountLabel?.plural || t("common.hierarchy.child_items");
+
+    return t("common.hierarchy.delete_blocked", { count: childCount, childLabel });
   };
 
   const customLabel = getDisplayValue(config.displayFields.customLabel);

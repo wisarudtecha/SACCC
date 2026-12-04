@@ -696,6 +696,10 @@
     }
   },
   "common": {
+    "hierarchy": {
+      "child_items": "child items",
+      "delete_blocked": "Cannot delete: {{count}} {{childLabel}} still exist. Remove them first."
+    },
     "file_import": {
       "formats": "Supported formats: {{formats}}",
       "size_limit": "Maximum file size: {{size}}",

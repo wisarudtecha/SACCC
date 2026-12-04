@@ -696,6 +696,10 @@
     }
   },
   "common": {
+    "hierarchy": {
+      "child_items": "子项",
+      "delete_blocked": "无法删除：还有 {{count}} 个{{childLabel}}，请先全部移除。"
+    },
     "file_import": {
       "formats": "支持格式：{{formats}}",
       "size_limit": "文件大小上限：{{size}}",

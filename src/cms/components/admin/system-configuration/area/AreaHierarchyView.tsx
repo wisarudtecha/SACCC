@@ -343,6 +343,8 @@ const AreaHierarchyView: React.FC<AreaHierarchyViewProps> = ({
             onClick: (item) => handleEdit("country", item)
           },
           {
+            // `key` is what the delete-with-children rule matches on; the label is translated.
+            key: "delete",
             label: t("crud.common.delete"),
             variant: "outline",
             showWhen: () => canDelete,
@@ -385,6 +387,8 @@ const AreaHierarchyView: React.FC<AreaHierarchyViewProps> = ({
             onClick: (item) => handleEdit("province", item)
           },
           {
+            // `key` is what the delete-with-children rule matches on; the label is translated.
+            key: "delete",
             label: t("crud.common.delete"),
             variant: "outline",
             showWhen: () => canDelete,
@@ -420,6 +424,8 @@ const AreaHierarchyView: React.FC<AreaHierarchyViewProps> = ({
             onClick: (item) => handleEdit("district", item)
           },
           {
+            // `key` is what the delete-with-children rule matches on; the label is translated.
+            key: "delete",
             label: t("crud.common.delete"),
             variant: "outline",
             showWhen: () => canDelete,
