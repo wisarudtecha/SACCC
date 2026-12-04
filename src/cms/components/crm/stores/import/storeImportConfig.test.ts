@@ -63,6 +63,42 @@ describe("store import template", () => {
     expect(fs.existsSync(`public/${STORE_IMPORT_TEMPLATE_PUBLIC_PATH}`)).toBe(true);
   });
 
+  it("carries the 26-column header the import expects", () => {
+    // The one property of the template that matters for the feature. Asserted as the whole
+    // header line rather than "26 fields": the column NAMES are what the backend maps, and
+    // the file's own header has a space after one comma ("Email - Store, AGM ZONE"), which
+    // a field-count check would happily accept in a different order.
+    const lines = fs
+      .readFileSync(`public/${STORE_IMPORT_TEMPLATE_PUBLIC_PATH}`, "utf8")
+      .replace(/\r\n/g, "\n")
+      .split("\n")
+      .filter(line => line.trim() !== "");
+
+    expect(lines[0]).toBe(
+      "District ID,Location Code,Store Name - EN,Store Name - TH,Email - Store, AGM ZONE,"
+      + "RD,AGM No.,AGM Name,AGM Mail,GPM,GPM Mail,Store Mgr Name,Store manager Tel.,"
+      + "SFC Assignment,SFC,SFC Mail,SFC Tel.,GO Date,Open,Address,Store_Tel.,Tel.2,"
+      + "Lat / Long,ZONE,Remark"
+    );
+    expect(lines[0].split(",").length).toBe(26);
+  });
+
+  it("ships one fabricated example row and no real roster", () => {
+    // A PII guard, not a format rule. The file handed over originally was the customer's own
+    // roster - 2,491 rows of store manager names, emails and mobile numbers - which must not
+    // reach git history. One invented row still shows the expected shape; adding real rows
+    // here should be a deliberate, reviewed decision, so this test has to fail first.
+    const dataLines = fs
+      .readFileSync(`public/${STORE_IMPORT_TEMPLATE_PUBLIC_PATH}`, "utf8")
+      .replace(/\r\n/g, "\n")
+      .split("\n")
+      .filter(line => line.trim() !== "")
+      .slice(1);
+
+    expect(dataLines.length).toBe(1);
+    expect(dataLines[0].startsWith("9999,TH00000000,EXAMPLE_STORE,")).toBe(true);
+  });
+
   it("builds a same-origin public URL", () => {
     expect(getStoreImportTemplateUrl()).toBe(
       `${import.meta.env.BASE_URL}${STORE_IMPORT_TEMPLATE_PUBLIC_PATH}`

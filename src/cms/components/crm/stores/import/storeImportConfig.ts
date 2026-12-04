@@ -29,12 +29,17 @@ import { resolveApiError, resolveApiMessage } from "@/cms/utils/apiResponse";
 /**
  * Where the downloadable import template lives, relative to `public/`.
  *
- * The file is committed at public/import/templates/StoreListTemplate.csv - the
- * customer's own store roster. Measured on 2026-12-04 rather than quoted: 26 header
- * fields, 2,491 data rows, 1,874,466 bytes, served as `text/csv`
- * (District ID, Location Code, Store Name EN/TH, Email-Store, AGM ZONE, RD,
- * AGM No./Name/Mail, GPM / GPM Mail, Store Mgr Name / Tel., SFC Assignment / SFC /
- * Mail / Tel., GO Date, Open, Address, Store_Tel., Tel.2, Lat/Long, ZONE, Remark).
+ * The file is committed at public/import/templates/StoreListTemplate.csv and carries
+ * the import's 26-column header plus ONE fabricated example row (District ID, Location
+ * Code, Store Name EN/TH, Email-Store, AGM ZONE, RD, AGM No./Name/Mail, GPM / GPM Mail,
+ * Store Mgr Name / Tel., SFC Assignment / SFC / Mail / Tel., GO Date, Open, Address,
+ * Store_Tel., Tel.2, Lat/Long, ZONE, Remark).
+ *
+ * The example row is invented on purpose. What the customer handed over was their own
+ * roster - 2,491 rows of real store manager names, emails, mobile numbers and
+ * addresses - which is personal data and is deliberately NOT in this repository. The
+ * "Download template" action therefore gives a fillable template, not their data; a
+ * `storeImportConfig.test.ts` case fails if real rows are added here.
  *
  * The path is relative to `public/` and must not start with "/": the leading slash
  * is added against the deployed base URL by the shared join, so a build served from
