@@ -1,4 +1,10 @@
 {
+  "0.112.0": {
+    "date": "2026-12-04",
+    "segment": "MINOR",
+    "notes": "feat(crm): stores and their contact emails can be imported from a spreadsheet\n- The Stores list now has an Import action that takes a spreadsheet, checks it before anything is sent, uploads it and reports what came back: how many rows were read, updated and not matched, plus the rows the server could not place and why.\n- A second import updates the contact emails held for existing stores, so the people responsible for each store no longer have to be edited one record at a time. It reports the same kind of summary and lists the rows it could not match.\n- Both imports use one shared dialog, so choosing a file, reading the result and the error messages behave the same way everywhere, and a rejected upload shows the server's own reason.\nfeat(cms): each package shows only the settings it pays for\n- The Map and Assignment Rules sections of Organization Settings now follow the subscription: an organization without those add-ons no longer sees or edits them, and a section that is hidden cannot block a save or be the reason a save fails.\n- The Subscription & Entitlements section stays visible to every organization, because it reports what the organization has.\nfix(cms): the assignment list shows which cases an officer holds\n- The assigned-cases column now lists the case numbers themselves instead of only a count, and it reads them from the form the server actually sends.\nfix(core): action tooltips in the area tree\n- The tooltip on a disabled action no longer spills outside the content area, and the delete action is identified by what it does rather than by its label, so its tooltip and behaviour are correct in Thai, English and Chinese.",
+    "author": "Wisarud Techa"
+  },
   "0.111.0": {
     "date": "2026-12-03",
     "segment": "MINOR",
