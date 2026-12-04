@@ -7,15 +7,13 @@
  * supplies the `ImportDialogDefinition` they run on. Nothing generic is
  * re-implemented here, and nothing in core knows what a store is.
  *
- * ── Why there is no result panel ──────────────────────────────────────────────
- * `ImportStore` returns `ApiResponse { status msg data desc }` whose `data` is the
- * **JSON scalar** (confirmed by read-only introspection, 2026-12-04 - see
- * @/cms/utils/storeImportContract). No schema can name the fields inside it, and the
- * team has not supplied them, so `renderResult` is deliberately ABSENT: the dialog
- * then shows its own success block, which states only what is true for certain -
- * that the import finished. Inventing "storesCreated"/"rowsSkipped" counters would
- * put numbers on screen that nobody measured. When the owner supplies the real field
- * names, add a panel here and set `renderResult`; nothing else has to change.
+ * ── The result panel ──────────────────────────────────────────────────────────
+ * `renderResult` is Stores' own `StoreImportResultPanel`, fed by
+ * `buildStoreImportReport`. The counters come from a REAL ImportStore response
+ * (2026-12-04): `total / created / updated / skipped / failed / areaMatched`, plus a
+ * `dryRun` boolean and an `issues` array. `ApiResponse.data` is the JSON scalar, so no
+ * schema could have described those names - they are taken from the response itself,
+ * which is why nothing here is derived or renamed.
  */
 import { useMemo } from "react";
 import type { ImportDialogDefinition } from "@/core/components/import/types";
@@ -24,7 +22,10 @@ import { resolveOptionalPublicAssetUrl } from "@/core/utils/importTemplate";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import { useImportStoreFileMutation } from "@/cms/store/api/storeApi";
 import { isStoreImportConfigured } from "@/cms/utils/storeImportContract";
+import { buildStoreImportReport } from "@/cms/utils/storeImportResponse";
 import { resolveApiError, resolveApiMessage } from "@/cms/utils/apiResponse";
+import type { StoreImportReport } from "@/cms/types/storeImport";
+import StoreImportResultPanel from "./StoreImportResultPanel";
 
 /**
  * Where the downloadable import template lives, relative to `public/`.
@@ -84,31 +85,61 @@ export const unwrapStoreImportPayload = (response: unknown): StoreImportPayload 
 /**
  * A bare acknowledgement is not a sentence.
  *
- * The BFF's usual success answer is `msg: "Success"`. Printing that over a green
- * panel tells the user nothing, so it falls through to the module's own sentence.
- * The list is a guess about wording, not a verified contract - **OPEN QUESTION** for
- * the owner, recorded in docs/superpowers/plans/2026-12-04-store-import-adoption.md:
- * once a real ImportStore response is seen, replace this with whatever that response
- * actually says.
+ * The BFF answers a successful import with `msg: "Success"`. Printed under a Thai
+ * heading it reads like an unfinished screen, so the module's own sentence is used
+ * instead.
+ *
+ * Returns `fallback`, NOT `null`. That is the whole point, and it was learnt in a
+ * browser: `useFileImport` reads a falsy `getSuccessMessage` as "this module has no
+ * wording" and then tries `readImportSuccessMessage(response)` - the envelope's own
+ * `msg`, which is exactly the "Success" this function is trying to suppress. So
+ * returning `null` left the ack on screen; only returning the sentence replaces it.
+ *
+ * The token list is a guess about wording, not a verified contract - **OPEN QUESTION**
+ * for the owner, recorded in docs/superpowers/plans/2026-12-04-store-import-adoption.md:
+ * once a real ImportStore response says something else, extend this list from it.
  */
 const ACKNOWLEDGEMENT_MESSAGES = new Set(["success", "ok", "done", "completed", "finished"]);
 
 /**
- * The success sentence, or `null` to let the shared chain decide.
- *
- * `null` (not "") matters: the hook reads a falsy return as "this module has no
- * wording" and falls back to the envelope's message and then to
- * `successFallbackMessage`. Returning "" would be the same value but reads like a
- * decision the module made.
+ * The success sentence: the server's own wording when it says something, the module's
+ * localized sentence when it only acknowledges (or says nothing at all).
  */
-export const pickStoreImportSuccessMessage = (serverMessage: string): string | null => {
+export const pickStoreImportSuccessMessage = (
+  serverMessage: string,
+  fallback: string
+): string => {
   const message = (serverMessage ?? "").trim();
 
-  if (!message) {
-    return null;
+  if (!message || ACKNOWLEDGEMENT_MESSAGES.has(message.toLowerCase())) {
+    return fallback;
   }
 
-  return ACKNOWLEDGEMENT_MESSAGES.has(message.toLowerCase()) ? null : message;
+  return serverMessage;
+};
+
+/**
+ * The sentence to show for a rejected import, from the envelope the BFF sent.
+ *
+ * `msg` is the human sentence and `desc` is supplementary detail - a real rejection
+ * carried `msg: "District ID 9999 does not exist in this organisation"` with
+ * `desc: "row 2"`. `resolveApiError` looks for `desc` before `msg`, so the panel showed
+ * only "row 2" and the actionable line disappeared (seen in a browser, not in a test).
+ *
+ * So: `msg` first, with `desc` appended in brackets when it adds something. Returning
+ * `null` leaves the decision to the shared chain, which still covers the shapes this
+ * does not (`{message}` on the REST path, a GraphQL `errors[]` array).
+ */
+export const readStoreImportFailureMessage = (error: unknown): string | null => {
+  const envelope = (error as { data?: { msg?: unknown; desc?: unknown } | null } | null)?.data;
+  const msg = typeof envelope?.msg === "string" ? envelope.msg.trim() : "";
+  const desc = typeof envelope?.desc === "string" ? envelope.desc.trim() : "";
+
+  if (msg && desc && desc !== msg) {
+    return `${msg} (${desc})`;
+  }
+
+  return msg || desc || null;
 };
 
 /**
@@ -118,7 +149,7 @@ export const pickStoreImportSuccessMessage = (serverMessage: string): string | n
  * only exists inside a component. Built the same way as
  * `useAreaImportDefinition`.
  */
-export const useStoreImportDefinition = (): ImportDialogDefinition<StoreImportPayload> => {
+export const useStoreImportDefinition = (): ImportDialogDefinition<StoreImportReport | null> => {
   const { t } = useTranslation();
   const [importStoreFile, { reset: resetTransport }] = useImportStoreFileMutation();
   // The path is a module constant, so the URL is computed once per mount rather than
@@ -136,25 +167,41 @@ export const useStoreImportDefinition = (): ImportDialogDefinition<StoreImportPa
 
       upload: (file: File) => importStoreFile({ file }).unwrap(),
 
-      mapResult: (response: unknown) => unwrapStoreImportPayload(response),
+      // Two steps, each with its own reason: the first covers the transport difference
+      // (GraphQL hands over the whole envelope, REST the bare payload), the second reads
+      // the confirmed counters out of that payload and returns `null` when there are none
+      // - which the panel renders as a plain success, never as zeros.
+      mapResult: (response: unknown) =>
+        buildStoreImportReport(unwrapStoreImportPayload(response)),
 
       // Success wording is the module's own: the shared layer must not pretend to know
-      // what an ImportStore response means.
+      // what an ImportStore response means. The localized sentence is passed IN as the
+      // fallback (not returned as null) because the hook would otherwise fall back to the
+      // envelope's `msg` - which is the bare "Success" this call exists to replace.
       getSuccessMessage: (response: unknown) =>
         pickStoreImportSuccessMessage(
-          resolveApiMessage(response as Parameters<typeof resolveApiMessage>[0], "")
+          resolveApiMessage(response as Parameters<typeof resolveApiMessage>[0], ""),
+          t("crud.store.import.success.message")
         ),
       successFallbackMessage: t("crud.store.import.success.message"),
 
       // GraphQL rejections carry their wording in `errors[]`, which resolveApiError
       // does not read; without this the one actionable line (e.g. a wrong input-type
       // name, or "Cannot query field ImportStore" on a BFF that has not shipped it) is
-      // replaced by the generic sentence.
+      // replaced by the generic sentence. The envelope itself is read first, because
+      // `resolveApiError` prefers `desc` over `msg` and would show the detail alone.
       getErrorMessage: (error: unknown) =>
-        resolveApiError(error) || readGraphQLErrorMessage(error) || null,
+        readStoreImportFailureMessage(error)
+        || resolveApiError(error)
+        || readGraphQLErrorMessage(error)
+        || null,
       unknownErrorMessage: t("common.file_import.error.unknown"),
 
       onResetTransport: resetTransport,
+
+      // Stores' panel, over the counters the real response carries. Its props are the
+      // dialog's render props, so no adapter is needed.
+      renderResult: StoreImportResultPanel,
 
       // `rules` is intentionally omitted: the shared default (.xlsx/.csv, 10 MB) is what
       // was agreed for this import, and a second copy of it here would be a place to

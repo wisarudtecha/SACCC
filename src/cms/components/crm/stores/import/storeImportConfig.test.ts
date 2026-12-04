@@ -31,9 +31,11 @@ import {
 import {
   getStoreImportTemplateUrl,
   pickStoreImportSuccessMessage,
+  readStoreImportFailureMessage,
   STORE_IMPORT_TEMPLATE_PUBLIC_PATH,
   unwrapStoreImportPayload
 } from "./storeImportConfig";
+import { STORE_IMPORT_COUNT_FIELD_ORDER } from "@/cms/utils/storeImportResponse";
 
 const CATALOGS = ["en", "th", "cn"] as const;
 
@@ -199,19 +201,54 @@ describe("unwrapStoreImportPayload", () => {
 });
 
 describe("pickStoreImportSuccessMessage", () => {
-  it("treats the server's bare acknowledgement as no sentence", () => {
-    expect(pickStoreImportSuccessMessage("Success")).toBeNull();
-    expect(pickStoreImportSuccessMessage("  OK  ")).toBeNull();
+  const FALLBACK = "อัปโหลดและประมวลผลไฟล์เรียบร้อยแล้ว";
+
+  it("replaces the server's bare acknowledgement with the localized sentence", () => {
+    // NOT null: the hook treats a falsy return as "no module wording" and then reads the
+    // envelope's `msg`, which is the "Success" this is meant to suppress. Verified in a
+    // browser - returning null left "Success" on the panel and in the toast.
+    expect(pickStoreImportSuccessMessage("Success", FALLBACK)).toBe(FALLBACK);
+    expect(pickStoreImportSuccessMessage("  OK  ", FALLBACK)).toBe(FALLBACK);
   });
 
   it("keeps a message the server actually wrote", () => {
-    expect(pickStoreImportSuccessMessage("Imported 2,493 stores")).toBe(
+    expect(pickStoreImportSuccessMessage("Imported 2,493 stores", FALLBACK)).toBe(
       "Imported 2,493 stores"
     );
   });
 
-  it("returns null for an empty message so the shared fallback is used", () => {
-    expect(pickStoreImportSuccessMessage("")).toBeNull();
+  it("uses the localized sentence when the server said nothing", () => {
+    expect(pickStoreImportSuccessMessage("", FALLBACK)).toBe(FALLBACK);
+    expect(pickStoreImportSuccessMessage("   ", FALLBACK)).toBe(FALLBACK);
+  });
+});
+
+describe("readStoreImportFailureMessage", () => {
+  it("leads with the server's sentence and keeps its detail", () => {
+    // The real rejection shape: the sentence lives in `msg`, the location in `desc`.
+    // `resolveApiError` checks `desc` BEFORE `msg`, so reading it first showed only
+    // "row 2" in the browser - the actionable line was gone.
+    expect(
+      readStoreImportFailureMessage({
+        data: { status: "-1", msg: "District ID 9999 does not exist", desc: "row 2" }
+      })
+    ).toBe("District ID 9999 does not exist (row 2)");
+  });
+
+  it("does not repeat itself when only one field carries text", () => {
+    expect(readStoreImportFailureMessage({ data: { msg: "Something failed" } })).toBe(
+      "Something failed"
+    );
+    expect(readStoreImportFailureMessage({ data: { desc: "row 2" } })).toBe("row 2");
+    expect(readStoreImportFailureMessage({ data: { msg: "Same", desc: "Same" } })).toBe("Same");
+  });
+
+  it("returns null so the shared chain decides for anything else", () => {
+    // A GraphQL `errors[]` rejection has no envelope data; `readGraphQLErrorMessage`
+    // handles it, and returning "" here would mask that.
+    expect(readStoreImportFailureMessage(null)).toBeNull();
+    expect(readStoreImportFailureMessage({ data: {} })).toBeNull();
+    expect(readStoreImportFailureMessage({ message: "REST shape" })).toBeNull();
   });
 });
 
@@ -221,6 +258,47 @@ describe("store import dialog i18n", () => {
       "crud.store.import.title",
       "crud.store.import.description",
       "crud.store.import.success.message"
+    ];
+
+    const missing = CATALOGS.flatMap(language => {
+      const catalog = readCatalog(language);
+      return keys
+        .filter(key => typeof readKey(catalog, key) !== "string")
+        .map(key => `${language}: ${key}`);
+    });
+
+    expect(missing).toEqual([]);
+  });
+
+  it("labels every counter the result panel can render", () => {
+    // The panel builds these keys from a template literal
+    // (`crud.store.import.summary.${field}`), which no source scan can see: a missing
+    // label renders a dotted path over the green panel - the moment the reader is least
+    // likely to doubt the screen. The list comes from the real field order, and the
+    // length assertion keeps it from passing by checking nothing.
+    expect(STORE_IMPORT_COUNT_FIELD_ORDER.length).toBe(6);
+
+    const keys = STORE_IMPORT_COUNT_FIELD_ORDER.map(field => `crud.store.import.summary.${field}`);
+
+    const missing = CATALOGS.flatMap(language => {
+      const catalog = readCatalog(language);
+      return keys
+        .filter(key => typeof readKey(catalog, key) !== "string")
+        .map(key => `${language}: ${key}`);
+    });
+
+    expect(missing).toEqual([]);
+  });
+
+  it("labels the panel's own wording", () => {
+    // Whole key strings: these are literals at the call site, so a typo reaches the
+    // panel as a dotted path with nothing else to catch it.
+    const keys = [
+      "crud.store.import.report.issues",
+      "crud.store.import.report.issues_detail_pending",
+      "crud.store.import.report.dry_run_title",
+      "crud.store.import.report.dry_run_message",
+      "crud.store.import.report.not_reported"
     ];
 
     const missing = CATALOGS.flatMap(language => {

@@ -1495,6 +1495,21 @@
         "description": "上传门店清单的 Excel（.xlsx）或 CSV 文件。本页只校验文件的格式与大小，每一行的数据是否正确由服务器判断。",
         "success": {
           "message": "文件已上传并处理完成。"
+        },
+        "summary": {
+          "total": "文件中的行数",
+          "created": "新增",
+          "updated": "更新",
+          "skipped": "跳过",
+          "failed": "失败",
+          "areaMatched": "匹配到区域"
+        },
+        "report": {
+          "issues": "需要检查的问题：{{count}}",
+          "issues_detail_pending": "服务器返回了 {{count}} 条问题，本页暂不显示明细。",
+          "dry_run_title": "模拟模式 — 尚未写入数据",
+          "dry_run_message": "服务器只处理文件，未写入数据库。",
+          "not_reported": "服务器未返回该数字"
         }
       },
       "list": {

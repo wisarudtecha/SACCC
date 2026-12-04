@@ -12,7 +12,8 @@
  */
 import React from "react";
 import ImportDialog from "@/core/components/import/ImportDialog";
-import { useStoreImportDefinition, type StoreImportPayload } from "./storeImportConfig";
+import type { StoreImportReport } from "@/cms/types/storeImport";
+import { useStoreImportDefinition } from "./storeImportConfig";
 
 interface StoreImportModalProps {
   isOpen: boolean;
@@ -32,7 +33,7 @@ const StoreImportModal: React.FC<StoreImportModalProps> = ({
   const definition = useStoreImportDefinition();
 
   return (
-    <ImportDialog<StoreImportPayload>
+    <ImportDialog<StoreImportReport | null>
       isOpen={isOpen}
       onClose={onClose}
       definition={definition}

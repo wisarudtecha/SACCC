@@ -75,12 +75,27 @@
 
 | ข้อ | คำตอบ | ผลในโค้ด |
 |---|---|---|
-| 1 | ใช้ default success block ไปก่อน | ไม่มี `renderResult`; `mapResult` ยัง unwrap `data ?? response` ไว้ให้ panel ในอนาคต |
-| 2 | ไม่เพิ่ม permission gate | ปุ่มเปิดได้สำหรับคนที่เข้าเมนูนี้ได้ (พฤติกรรมเดิม) |
-| 3 | ใช่ `StoreListTemplate.csv` | `STORE_IMPORT_TEMPLATE_PUBLIC_PATH` + test กันไฟล์หาย |
+| 1 | ใช้ default success block ไปก่อน → **ต่อมาส่ง response จริงมา** | มี `StoreImportResultPanel` แล้ว — ดูหัวข้อ "Response จริง" ด้านล่าง |
+| 2 | ไม่เพิ่ม permission gate | ปุ่มเปิดได้สำหรับคนที่เข้าเมนูนี้ได้ (หน้าจอเดิม gate ด้วย `product.view` อยู่แล้ว) |
+| 3 | ใช่ `StoreListTemplate.csv` | commit แบบ header + 1 แถวตัวอย่าง (roster จริงเป็น PII) |
 | 4 | ใช้ default ของ core | ไม่ประกาศ `rules` ใน definition |
 
-**ยังค้าง:** ชื่อ counter จริงใน `data` — ต้องรอตัวอย่าง response จาก backend ก่อนทำ panel (schema บอกไม่ได้: `ApiResponse.data` เป็น scalar `JSON`)
+### Response จริงของ `ImportStore` (2026-12-04) — ยืนยันโดยเจ้าของงาน
+
+```json
+{ "data": { "Store": { "ImportStore": {
+  "status": "0", "msg": "Success", "desc": "",
+  "data": { "total": 1, "created": 0, "updated": 1, "skipped": 0,
+            "failed": 0, "areaMatched": 1, "dryRun": false, "issues": [] }
+} } } }
+```
+
+ตัดสินใจจาก payload นี้:
+- **6 counters + `dryRun` + `issues[]`** — ต่างจาก Area (9 counters per level) ตรงที่ทุกตัวเป็นตัวเลขระดับแถวอยู่แล้ว จึงไม่ต้อง derive อะไร
+- **`issues` แสดงเป็นจำนวนเท่านั้น** — ตัวอย่างส่งมาเป็น array ว่าง รูปร่าง element ยังไม่ยืนยัน จึงไม่เดา field ข้างใน (เพิ่มข้อความ "ยังไม่แสดงรายละเอียด" เมื่อมีของ)
+- **`total` เป็นตัวตั้ง, `areaMatched` แยกไว้ท้าย** เพราะตอบคำถามคนละเรื่องกับอีก 5 ตัว
+- ไม่มี "updated" แบบ Area (Area ไม่มี write path; Stores มี `updated` จริงจาก server)
+
 
 
 ## Tasks
@@ -115,12 +130,14 @@
 - [x] `src/cms/components/crm/stores/import/storeImportConfig.ts` → `useStoreImportDefinition()`
   - `title` / `description` / `success.message` — i18n ของ Stores (`crud.store.import.*`)
   - `upload` — mutation `.unwrap()`
-  - `mapResult` — `unwrapStoreImportPayload` = `data ?? response`, คืน `null` ถ้าไม่ใช่ object
-  - `getSuccessMessage` — `pickStoreImportSuccessMessage` (คำว่า "Success" เดี่ยว ๆ ถือเป็น ack ไม่ใช่ประโยค) / `successFallbackMessage` / `unknownErrorMessage`
+  - `mapResult` — `buildStoreImportReport(unwrapStoreImportPayload(response))`: ชั้นแรกแก้ความต่างของ transport, ชั้นที่สองอ่าน counter (คืน `null` เมื่อไม่มีอะไรให้แสดง)
+  - `getSuccessMessage` — `pickStoreImportSuccessMessage(msg, fallback)` คืน **ประโยค localized ไม่ใช่ null** เพราะ hook จะ fallback ไปที่ `msg` ของ envelope (คือคำว่า "Success" ที่ต้องการแทน)
+  - `getErrorMessage` — `readStoreImportFailureMessage` อ่าน `msg` ก่อน `desc` (เพราะ `resolveApiError` ให้ `desc` มาก่อน ทำให้เหลือแค่ "row 2")
   - `isConfigured` — จาก `isStoreImportConfigured()`
   - `templateUrl` — `resolveOptionalPublicAssetUrl`
-  - `renderResult` — ยังไม่ใส่ (เหตุผลในไฟล์)
-- [x] `src/cms/components/crm/stores/import/StoreImportModal.tsx` — adapter ส่ง `definition` เข้า `ImportDialog`
+  - `renderResult` — `StoreImportResultPanel`
+- [x] **สร้าง result panel** (หลังได้ response จริง): `types/storeImport.ts`, `utils/storeImportResponse.ts` (+10 tests), `StoreImportResultPanel.tsx` (+8 jsdom tests), i18n `crud.store.import.summary.*` + `report.*`
+- [x] **สร้าง `StoreImportModal.tsx`** — adapter ส่ง `definition` เข้า `ImportDialog`
 
 ### Task 4 — ต่อปุ่มในหน้าจอ
 
@@ -130,42 +147,53 @@
 ### Task 5 — i18n
 
 - [x] `crud.store.import.title` / `.description` / `.success.message` ครบ `en`/`th`/`cn`
+- [x] `crud.store.import.summary.*` 6 keys (สำหรับ `t(\`...summary.${field}\`)`) + `report.*` 5 keys ครบ 3 ภาษา
 - [x] ไม่มี key ใหม่ที่ซ้ำกับ `common.file_import.*` (มี test กัน)
 
 ### Task 6 — Tests
 
-- [x] `storeImportConfig.test.ts` — 14 tests: template (คงที่ + ไฟล์มีจริง + URL), GQL map wiring, contract constants, `unwrapStoreImportPayload` ทั้ง 2 transport, `pickStoreImportSuccessMessage`, i18n coverage
-- [x] ยืนยันว่า test จับ regression ได้จริง: ลบ spread ของ import map และเปลี่ยนชื่อ template ชั่วคราว → 3 tests แดง แล้วคืนค่า
-- [x] ไม่มี key จาก template literal ⇒ ไม่ต้องมี guard แบบ `areaImportI18n.test.ts` (ใส่ i18n coverage test ไว้ในไฟล์เดียวแทน)
+- [x] `storeImportConfig.test.ts` — 22 tests: template (ค่าคงที่ + ไฟล์มีจริง + header 26 คอลัมน์ + จำนวนแถวข้อมูล = 1 กัน PII), GQL map wiring, contract constants, `unwrapStoreImportPayload` ทั้ง 2 transport, `pickStoreImportSuccessMessage` (fallback ไม่ใช่ null), `readStoreImportFailureMessage` (msg ก่อน desc), i18n coverage รวม key จาก template literal
+- [x] `storeImportResponse.test.ts` — 10 tests จาก payload จริง: 0 ที่ server ส่งมาต้องอยู่, field ที่ไม่ส่งต้องหาย (ไม่ใช่ 0), numeric string, `dryRun`/`issues` เป็นสามสถานะ
+- [x] `StoreImportResultPanel.test.tsx` — 8 jsdom tests: เลขครบ 6 ช่อง, dash ไม่ใช่ 0, dry-run notice, issues 0 vs ไม่มี array, ปุ่ม "นำเข้าไฟล์อื่น"
+- [x] ยืนยันว่า test จับ regression ได้จริง (ทุกครั้งเห็นแดงก่อน แล้วคืนค่า): ลบ GQL map entry, เปลี่ยนชื่อ template, เปลี่ยน multipart field เป็น `theFile`, ใส่ roster จริงทับ template, `dryRun` ที่หายไปกลายเป็น `false`, dash กลายเป็น `0`
+- [x] i18n key จาก template literal มี guard แล้ว (`summary.${field}`) — ตามแบบ `areaImportI18n.test.ts`
 
 ### Task 7 — Verification
 
-- [x] `npx tsc -b` — ผ่าน (ไม่มี output)
+- [x] `npx tsc -b` — ผ่าน
 - [x] `npx eslint <ไฟล์ที่แก้>` — ผ่าน
-- [x] `pnpm build` — ผ่าน (exit 0, ~1m54s)
-- [x] `pnpm test` — 129 files / 1455 tests ผ่าน
+- [x] `pnpm build` — ผ่าน (exit 0)
+- [x] `pnpm test` — 130 ไฟล์ / 1481 tests ผ่าน
 - [x] เปิดเบราว์เซอร์จริง (Chromium, dev server :5173, BFF = `cc-bff-stg.one-sky.ai`) — ตรวจแล้ว:
   - ปุ่ม "นำเข้าร้านค้า" เปิด dialog ได้: heading/description ไทย, `รูปแบบที่รองรับ: .xlsx, .csv`, `ขนาดไฟล์สูงสุด: 10 MB`, ลิงก์ `ดาวน์โหลดไฟล์ต้นแบบ` → `/import/templates/StoreListTemplate.csv` (ยิงจริง 200 `text/csv`), ปุ่ม Upload disabled ตอนยังไม่เลือกไฟล์
   - `stores.txt` → `อัปโหลดไม่ได้` + `รองรับเฉพาะไฟล์ .xlsx, .csv เท่านั้น` + Upload disabled
   - `empty.csv` (0 byte) → `ไฟล์นี้ว่างเปล่า กรุณาเลือกไฟล์ที่มีข้อมูล` + Upload disabled
   - `oversized.csv` (11 MB) → `ไฟล์มีขนาดใหญ่เกินกำหนด 10 MB` + Upload disabled
-  - ไฟล์ .csv ปกติ → `พร้อมอัปโหลด` + Upload enabled (ไม่ได้กด — ดูข้อถัดไป)
-  - responsive 390×844: dialog box x=24 w=342 right=366 (อยู่ใน viewport), `document.scrollWidth = 390` ⇒ ไม่มี horizontal overflow, ทั้งสถานะ ready และ invalid อ่านได้ครบ (ดู screenshot)
+  - ไฟล์ .csv ปกติ → `พร้อมอัปโหลด` + Upload enabled
+  - **success state** — mock ที่ขอบ network (Playwright route intercept คืน payload จริงที่เจ้าของงานให้มา): panel แสดง 6 tiles 1/0/1/0/0/1, `รายการที่ต้องตรวจสอบ: 0`, ประโยคไทย + toast ไทย
+  - **failure state** — mock คืน envelope `status: "-1"` + `msg` + `desc`: แสดง `District ID … (row 2)` + ปุ่ม `ลองใหม่`; กด retry แล้วยิงซ้ำจริง (นับ request ได้ 2 ครั้ง) และสำเร็จในครั้งที่สอง
+  - **dry run + issues** — mock `dryRun: true`, `issues: [2 รายการ]`: ขึ้นกรอบ amber "โหมดจำลอง — ยังไม่บันทึกข้อมูล" + `รายการที่ต้องตรวจสอบ: 2` + ข้อความว่าไม่แสดงรายละเอียด; tile `ไม่สำเร็จ` แดงเมื่อ > 0 และเทาเมื่อ 0
+  - responsive 390×844 (ทั้งตอนว่างและตอนมี panel): dialog อยู่ใน viewport, `document.scrollWidth = 390` ⇒ ไม่มี horizontal overflow, tiles เรียงเป็นคอลัมน์เดียว
   - ปุ่ม "นำเข้า Loop Email" ยัง inert: คลิกแล้วไม่มี dialog/file input เกิดขึ้น
-- [ ] **สถานะ success / failure ของการ upload ยังไม่ทดสอบกับ staging** — ต้องเขียนข้อมูลจริง และเจ้าของงานยังไม่อนุญาต (เลือก "ไม่ยิง upload จริง") ⇒ ยืนยันได้จาก unit test (`storeImportConfig.test.ts` ครอบ mapping/document/message) + `ImportDialog` ที่ core ทดสอบไว้เท่านั้น
+- [ ] **ยิง import จริงบน staging ยังไม่ได้ทำ** — เจ้าของงานจะทดสอบเอง (การยิงจริงเขียนข้อมูล) ⇒ mock ที่ขอบ network พิสูจน์เฉพาะ UI/การอ่าน payload ไม่ได้พิสูจน์ว่า backend รับไฟล์นี้
 - [x] ไม่มี `src/core/*` ถูกแก้เลย ⇒ ไม่มี `core → cms` import เพิ่ม
+
+### บทเรียนจากการตรวจในเบราว์เซอร์ (แก้แล้วทั้งคู่)
+
+1. `getSuccessMessage` ที่คืน `null` **ไม่ได้** ระงับคำว่า "Success" — hook จะไปอ่าน `msg` ของ envelope ต่อ; ต้องคืนประโยค localized เป็น fallback
+2. `resolveApiError` เรียง `desc` ก่อน `msg` ⇒ ข้อความล้มเหลวเหลือแค่ "row 2"; ต้องอ่าน `msg` ก่อนแล้วต่อ `desc` ในวงเล็บ
 
 
 ## Acceptance criteria
 
-- [ ] ปุ่ม "Import Store" เปิด dialog ได้ และ **ปุ่ม "Import Loop Email" ไม่ถูกแตะ**
-- [ ] เลือก `.xlsx`/`.csv` ได้; ไฟล์ผิดนามสกุล/ว่าง/ใหญ่เกิน ถูกปฏิเสธด้วยข้อความจาก `common.file_import.error.*`
-- [ ] ส่งไฟล์เป็น `multipart/form-data` ผ่าน transport ที่โปรเจกต์ใช้ (GraphQL + `apollo-require-preflight`)
-- [ ] มี progress, กันกดซ้ำระหว่าง request, ปิด dialog ไม่ได้ระหว่างอัปโหลด
-- [ ] สำเร็จ → แสดงผลลัพธ์ (panel ของ Stores ถ้ามี ไม่งั้น default block), ล้มเหลว → แสดงข้อความจริงจาก server และกด "ลองใหม่" ได้
-- [ ] ไม่มีข้อความ generic ถูกก๊อปไว้ใต้ `crud.store.*`
-- [ ] `tsc -b` / ESLint / `pnpm build` / `pnpm test` ผ่าน
-- [ ] commit มี trailer ครบ 2 บรรทัด และไม่ได้ใช้ `--no-verify`
+- [x] ปุ่ม "Import Store" เปิด dialog ได้ และ **ปุ่ม "Import Loop Email" ไม่ถูกแตะ**
+- [x] เลือก `.xlsx`/`.csv` ได้; ไฟล์ผิดนามสกุล/ว่าง/ใหญ่เกิน ถูกปฏิเสธด้วยข้อความจาก `common.file_import.error.*`
+- [x] ส่งไฟล์เป็น `multipart/form-data` ผ่าน transport ที่โปรเจกต์ใช้ (GraphQL) — พิสูจน์ด้วย test ที่ประกอบ document จาก FormData (`input.file`) และ `containsFile`
+- [ ] มี progress, กันกดซ้ำระหว่าง request, ปิด dialog ไม่ได้ระหว่างอัปโหลด — เป็นของ `core/components/import` ซึ่งทดสอบไว้แล้ว (`useFileImport`/`ImportDialog.test.tsx`); ไม่ได้วัดซ้ำในรอบนี้
+- [x] สำเร็จ → panel ของ Stores, ล้มเหลว → ข้อความจาก server + กด "ลองใหม่" ได้
+- [x] ไม่มีข้อความ generic ถูกก๊อปไว้ใต้ `crud.store.*`
+- [x] `tsc -b` / ESLint / `pnpm build` / `pnpm test` ผ่าน
+- [x] commit มี trailer ครบ 2 บรรทัด และไม่ได้ใช้ `--no-verify`
 
 ## Out of scope (ห้ามขยาย)
 

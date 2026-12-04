@@ -1603,6 +1603,21 @@
         "description": "Upload the store roster as an Excel (.xlsx) or CSV file. This screen checks the file's format and size only; whether each row is correct is the server's answer.",
         "success": {
           "message": "The file was uploaded and processed."
+        },
+        "summary": {
+          "total": "Rows in the file",
+          "created": "Created",
+          "updated": "Updated",
+          "skipped": "Skipped",
+          "failed": "Failed",
+          "areaMatched": "Matched to an area"
+        },
+        "report": {
+          "issues": "Issues reported: {{count}}",
+          "issues_detail_pending": "The server listed {{count}} issue entries. This screen does not show their detail yet.",
+          "dry_run_title": "Simulation - nothing was saved",
+          "dry_run_message": "The server processed the file without writing to the database.",
+          "not_reported": "The server did not send this number"
         }
       },
       "list": {
