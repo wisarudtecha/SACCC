@@ -55,6 +55,19 @@ export const HierarchyItemComponent: React.FC<HierarchyItemProps> = ({
 }) => {
   const actions = levelConfig.actions || [];
   // const actions = isParent ? config.parentActions : config.childActions;
+
+  /**
+   * Index of the right-most action that will actually render.
+   *
+   * Not just `actions.length - 1`: an action can be filtered out by `showWhen`, and
+   * anchoring a tooltip to a button that was not drawn would leave the tooltip
+   * centred where the real last button needs it right-aligned. `showWhen` is a pure
+   * predicate on the item, so asking it twice costs nothing.
+   */
+  const lastVisibleActionIndex = actions.reduce(
+    (lastIndex, action, index) => (!action.showWhen || action.showWhen(item) ? index : lastIndex),
+    -1
+  );
   const priorityConfig = config.priorityLevels?.find(
     p => p.value.toString() === item.priority?.toString()
   );
@@ -395,6 +408,13 @@ export const HierarchyItemComponent: React.FC<HierarchyItemProps> = ({
 
           const isDisabled = isLoading || isActionDisabled(action);
           const tooltipMessage = getDisabledTooltip(action);
+          // The tooltip is wider than the button it belongs to, so centring it over
+          // the LAST action pushes half of it past the card - and because the page's
+          // scroll container is `overflow-auto`, that sliver turns into a horizontal
+          // scrollbar with dead space to the right of the card. The last visible
+          // action therefore anchors the tooltip's right edge to the button's, so the
+          // overflow goes leftwards (inside the card) instead of off the screen.
+          const isLastVisibleAction = index === lastVisibleActionIndex;
           
           return (
             <div key={index} className="relative group">
@@ -415,12 +435,22 @@ export const HierarchyItemComponent: React.FC<HierarchyItemProps> = ({
 
               {/* Tooltip for disabled delete button */}
               {tooltipMessage && isDisabled && (
-                <div className="absolute bottom-full left-1/2 transform -translate-x-1/2 mb-2 px-3 py-2 bg-gray-900 dark:bg-gray-700 text-white text-xs rounded shadow-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10">
+                <div
+                  className={`absolute bottom-full mb-2 px-3 py-2 bg-gray-900 dark:bg-gray-700 text-white text-xs rounded shadow-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 pointer-events-none whitespace-nowrap z-10 ${
+                    isLastVisibleAction ? "right-0" : "left-1/2 transform -translate-x-1/2"
+                  }`}
+                >
                   <div className="flex items-center space-x-1">
                     <AlertCircle className="w-3 h-3" />
                     <span>{tooltipMessage}</span>
                   </div>
-                  <div className="absolute top-full left-1/2 transform -translate-x-1/2 -mt-1">
+                  {/* The arrow keeps pointing at the button: centred by default,
+                      inset from the right edge when the tooltip is right-anchored. */}
+                  <div
+                    className={`absolute top-full -mt-1 ${
+                      isLastVisibleAction ? "right-4" : "left-1/2 transform -translate-x-1/2"
+                    }`}
+                  >
                     <div className="border-4 border-transparent border-t-gray-900 dark:border-t-gray-700"></div>
                   </div>
                 </div>
