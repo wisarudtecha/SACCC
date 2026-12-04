@@ -2940,3 +2940,11 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
 - **Root Cause:** A shared fixture default (`size`, alongside `type`) silently overlapped an explicit rule under test, so "which rule fired" stopped being obvious from the assertion.
 - **Correct Behavior:** Keep fixture defaults comfortably clear of every rule the suite exercises, and assert the failing *code* rather than only `valid: false`, so the reason a file was refused is part of the expectation.
 - **Prevention Rule:** When a validation test fails, decide first whether the fixture or the rule is at fault, and state which in the test itself. A default that sits inside the range a rule tests turns every unrelated assertion into a coincidence.
+
+### A module extracted into a shared layer imported back into its own dependency
+
+- **Date:** 2026-12-04
+- **Mistake:** Extracting the Area import dialog into `core/components/import`, the Area result panel took its i18n key constants from `areaImportConfig`, and the config took the panel to pass as `renderResult`. The two modules imported each other. `tsc -b`, ESLint and the whole Vitest suite stayed green; the browser showed a blank dialog and `ReferenceError: Cannot access 'AREA_IMPORT_DETAIL_GROUP_KEYS' before initialization`.
+- **Root Cause:** ESM resolves the cycle by handing one side a partially-initialised module, and the panel read a `const` at module top level. Nothing in a type check or a unit test evaluates those two modules in the order the app does - the tests imported them separately, so each saw a complete module.
+- **Correct Behavior:** Move the shared value down into a leaf module with no imports (`areaImportI18nKeys.ts`) and let both sides import it. When a component and its config both need something, that something belongs below both of them.
+- **Prevention Rule:** After moving code between layers, load the real screen in a browser before calling it done - a cycle is a runtime failure that compiles cleanly and often passes every test. Any constant a component reads at module scope must not come from a module that (directly or transitively) imports that component.

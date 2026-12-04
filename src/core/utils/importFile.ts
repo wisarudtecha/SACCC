@@ -87,8 +87,6 @@ export const buildImportAcceptAttribute = (rules: ImportFileRules = IMPORT_FILE_
   ...rules.mimeTypes.filter(type => type !== "application/octet-stream" && type !== "text/plain")
 ].join(",");
 
-export const IMPORT_ACCEPT_ATTRIBUTE = buildImportAcceptAttribute();
-
 /** Lower-case, dot-prefixed extension, or "" when the name has none. */
 export const getFileExtension = (fileName: string): string => {
   const lastDot = fileName.lastIndexOf(".");
