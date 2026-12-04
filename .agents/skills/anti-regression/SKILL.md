@@ -2948,3 +2948,11 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
 - **Root Cause:** ESM resolves the cycle by handing one side a partially-initialised module, and the panel read a `const` at module top level. Nothing in a type check or a unit test evaluates those two modules in the order the app does - the tests imported them separately, so each saw a complete module.
 - **Correct Behavior:** Move the shared value down into a leaf module with no imports (`areaImportI18nKeys.ts`) and let both sides import it. When a component and its config both need something, that something belongs below both of them.
 - **Prevention Rule:** After moving code between layers, load the real screen in a browser before calling it done - a cycle is a runtime failure that compiles cleanly and often passes every test. Any constant a component reads at module scope must not come from a module that (directly or transitively) imports that component.
+
+### A column count copied from the plan instead of measured from the file
+
+- **Date:** 2026-12-04
+- **Mistake:** The Store import plan described `StoreListTemplate.csv` as "25 คอลัมน์" and the Stores definition's doc block repeated it. Fetching the committed file and splitting the header gave **26**. Nothing failed - tsc, ESLint, the build and every test were green, because a comment is not checked against anything.
+- **Root Cause:** The number came from the planning session's summary, and a summary of a file is a claim about the file. It was never re-derived from the artifact, and the only automated check in the new test was "the file exists", which is satisfied by any header at all.
+- **Correct Behavior:** Measure the delivered artifact and record what was measured: `Invoke-WebRequest` on the served URL (200, `text/csv`, 1,874,466 bytes), the header's field count, and the data-row count. Then write those numbers into the doc block with the date, so the next reader knows they were observed rather than assumed.
+- **Prevention Rule:** Any count, size or field list that describes a committed asset must come from reading that asset in the same session, never from a plan or earlier summary. When a test guards such a file, assert the property that matters (the header it must have) rather than only its existence.
