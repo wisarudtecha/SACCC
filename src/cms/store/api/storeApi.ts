@@ -5,7 +5,18 @@
  */
 import { baseApiCrm } from "@/core/store/api/baseApi";
 import type { ApiResponse } from "@/core/types";
-import type { Store, StoreCreateInput, StoreQueryParams, StoreUpdateData } from "@/cms/types/store";
+import type {
+  Store,
+  StoreCreateInput,
+  StoreImportFilePayload,
+  StoreQueryParams,
+  StoreUpdateData
+} from "@/cms/types/store";
+import {
+  isStoreImportConfigured,
+  STORE_IMPORT_ENDPOINT,
+  STORE_IMPORT_FILE_FIELD
+} from "@/cms/utils/storeImportContract";
 
 export const storeApi = baseApiCrm.injectEndpoints({
   endpoints: builder => ({
@@ -54,6 +65,37 @@ export const storeApi = baseApiCrm.injectEndpoints({
       }),
       invalidatesTags: ["Store"],
     }),
+
+    // POST api/v1/store/bulk_import - multipart/form-data
+    //
+    // The path, the multipart field name and the GraphQL operation all come from
+    // @/cms/utils/storeImportContract, which is the single place that declares them
+    // (the GraphQL map key has to be this exact url - see
+    // store/api/graphql/storeQueries.ts, which imports the same constants).
+    //
+    // No Content-Type header on purpose: the browser sets the multipart boundary
+    // itself, and setting the header by hand drops it, leaving the BFF unable to
+    // parse the body.
+    //
+    // `invalidatesTags: ["Store"]` is what repopulates the list after an import: the
+    // screen's useReadStoreQuery provides that tag, so no manual refetch is needed.
+    importStoreFile: builder.mutation<ApiResponse<unknown>, StoreImportFilePayload>({
+      query: ({ file }) => {
+        if (!isStoreImportConfigured()) {
+          throw new Error("The store import endpoint is not configured.");
+        }
+
+        const formData = new FormData();
+        formData.append(STORE_IMPORT_FILE_FIELD, file);
+
+        return {
+          url: STORE_IMPORT_ENDPOINT,
+          method: "POST",
+          body: formData,
+        };
+      },
+      invalidatesTags: ["Store"],
+    }),
   }),
   // Vite HMR re-runs this module without a full page reload, which calls injectEndpoints a
   // second time. Without this, RTK Query keeps the definitions registered by the previous
@@ -65,5 +107,6 @@ export const {
   useReadStoreQuery,
   useCreateStoreMutation,
   useUpdateStoreMutation,
-  useDeleteStoreMutation
+  useDeleteStoreMutation,
+  useImportStoreFileMutation
 } = storeApi;

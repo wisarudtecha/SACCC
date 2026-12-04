@@ -1,5 +1,12 @@
 // src/cms/store/api/graphql/storeQueries.ts
+import type { GqlMapConfig } from "@/core/types/gql";
 import { STORE_ATTRIBUTE_KEYS } from "@/cms/utils/storeAttributeContract";
+import {
+  STORE_IMPORT_ENDPOINT,
+  STORE_IMPORT_GQL_INPUT_TYPE,
+  STORE_IMPORT_GQL_OPERATION,
+  STORE_IMPORT_GQL_ROOT
+} from "@/cms/utils/storeImportContract";
 
 const GET_LIST_STORE_QUERY = {
   operationName: "GetListStore",
@@ -54,6 +61,43 @@ const DELETE_STORE_MUTATION = {
   mutation: true,
 };
 
+/**
+ * Bulk import from an uploaded file (`POST /store/bulk_import`).
+ *
+ * Mandatory, not optional: every `.env` here sets `VITE_USE_GRAPHQL="true"`, and
+ * that transport has NO REST fallback. Without this entry the upload fails with
+ * "No GraphQL mapping found" before a byte is sent.
+ *
+ * The multipart part needs no wiring here: `buildGraphQLQuery` turns the endpoint's
+ * FormData body into `variables.input` (`{ file: File }`) and `containsFile` routes
+ * it through `graphqlBaseQuery` (multipart) rather than `fetchBaseQuery`, which
+ * would JSON.stringify and lose the file. (Same mechanism as attachmentQueries.ts,
+ * so no `upload`/`fileField` block is read here either.)
+ *
+ * Confirmed 2026-12-04 by read-only introspection (see
+ * @/cms/utils/storeImportContract): `Store.ImportStore(input: ImportStoreInput!)`
+ * returns `ApiResponse { status msg data desc }`, and `data` is the JSON scalar -
+ * so its contents stay opaque and the dialog shows its default success block.
+ */
+const IMPORT_STORE_MUTATION: GqlMapConfig = {
+  operationName: STORE_IMPORT_GQL_OPERATION,
+  root: STORE_IMPORT_GQL_ROOT,
+  inputType: STORE_IMPORT_GQL_INPUT_TYPE,
+  fields: `status msg data desc`,
+  mutation: true,
+};
+
+/**
+ * The import key, built from the contract constant rather than spelled out again.
+ *
+ * `matchUrl` looks a request up by this exact string, so a second hand-written copy
+ * of "/store/bulk_import" here is precisely how the two drift apart. Typed per
+ * method (the shape `GQL_MAP` accepts for a url that answers more than one verb).
+ */
+const STORE_IMPORT_MAP: Record<string, Record<string, GqlMapConfig>> = {
+  [STORE_IMPORT_ENDPOINT]: { POST: IMPORT_STORE_MUTATION }
+};
+
 export const GQL_STORE = {
   // A bare config satisfies every method in matchUrl's definesMethod guard, so leaving this as
   // a plain GET_LIST_STORE_QUERY made POST /store resolve to the list query instead of
@@ -72,4 +116,11 @@ export const GQL_STORE = {
     PATCH: UPDATE_STORE_MUTATION,
     DELETE: DELETE_STORE_MUTATION,
   },
+  // "/store/bulk_import" - must be spread AFTER "/store/:id": that key's regex also
+  // matches this path, and matchUrl walks the map in declaration order, skipping any
+  // candidate that does not define the request's method. Declared first, the import
+  // POST would still resolve (the :id key has no POST), so the order is for clarity
+  // rather than correctness - but a future POST added to "/store/:id" would silently
+  // shadow this entry if it came first.
+  ...STORE_IMPORT_MAP,
 };

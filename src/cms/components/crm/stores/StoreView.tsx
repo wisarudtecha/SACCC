@@ -40,6 +40,7 @@ import StoreAreaCreateModal, { type StoreAreaCreateSeed } from "@/cms/components
 import StoreStockModal, { StoreStockTab } from "@/cms/components/crm/stores/StoreStockModal";
 import StoreDetailExtension from "@/cms/components/crm/stores/StoreDetailExtension";
 import StoreLoopEmailExtension from "@/cms/components/crm/stores/StoreLoopEmailExtension";
+import StoreImportModal from "@/cms/components/crm/stores/import/StoreImportModal";
 import View from "@/cms/components/crm/View";
 
 // GetListStore's response type carries no record count (no totalRecords/totalFiltered), and
@@ -324,6 +325,8 @@ const StoreView = () => {
   const [showForm, setShowForm] = useState(false);
   const [editingStore, setEditingStore] = useState<Store | null>(null);
   const [stockDetail, setStockDetail] = useState<{ store: Store; tab: StoreStockTab } | null>(null);
+  // Bulk import from an .xlsx/.csv file - see ./import/StoreImportModal.
+  const [showImportStore, setShowImportStore] = useState(false);
 
   // API hooks
   const initialQuery: StoreQueryParams = {
@@ -571,8 +574,12 @@ const StoreView = () => {
   /**
    * The two import actions the team asked to see on the list.
    *
-   * They are placed and labelled on purpose and are deliberately INERT: the import processes
-   * themselves are not part of this change. A click does nothing rather than pretending to start
+   * "Import Store" opens the shared file-import dialog (`./import/StoreImportModal`):
+   * pick an .xlsx/.csv, upload it to `POST /store/bulk_import`, and the mutation's
+   * `"Store"` tag invalidation refetches this list by itself.
+   *
+   * "Import Loop Email" is a different process and is still deliberately INERT - it is
+   * outside this change's scope. A click does nothing rather than pretending to start
    * something and leaving the operator waiting for a file picker that never opens.
    */
   const importActions = (
@@ -581,7 +588,12 @@ const StoreView = () => {
         {t("crud.store.importLoopEmail")}
       </Button>
 
-      <Button variant="outline" size="sm" startIcon={<Upload className="w-4 h-4" />}>
+      <Button
+        variant="outline"
+        size="sm"
+        startIcon={<Upload className="w-4 h-4" />}
+        onClick={() => setShowImportStore(true)}
+      >
         {t("crud.store.importStore")}
       </Button>
     </>
@@ -664,6 +676,16 @@ const StoreView = () => {
           onClose={() => setStockDetail(null)}
         />
       )}
+
+      {/* Bulk import from an .xlsx/.csv file. The mutation invalidates the "Store" tag,
+          so the list refetches on its own; there is no second cache to clear here (the
+          tag is what Area's screen needed an extra refresh for its boundary data). */}
+      <StoreImportModal
+        isOpen={showImportStore}
+        onClose={() => setShowImportStore(false)}
+        onSuccess={message => addToast("success", message)}
+        onError={message => addToast("error", message)}
+      />
 
       {/* Toast Notifications */}
       <ToastContainer toasts={toasts} onRemove={removeToast} />

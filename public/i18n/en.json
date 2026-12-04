@@ -1598,6 +1598,13 @@
       "name": "Stores",
       "importLoopEmail": "Import Loop Email",
       "importStore": "Import Store",
+      "import": {
+        "title": "Import stores",
+        "description": "Upload the store roster as an Excel (.xlsx) or CSV file. This screen checks the file's format and size only; whether each row is correct is the server's answer.",
+        "success": {
+          "message": "The file was uploaded and processed."
+        }
+      },
       "list": {
         "header": {
           "name": "Store Name",

@@ -1,0 +1,220 @@
+// Stores' import wiring: the parts no compiler can see.
+//
+// Three families are covered here, and each one fails silently in production if it
+// drifts:
+//
+//   1. the template - a wrong path renders a "Download template" link that 404s (and
+//      the dialog itself cannot tell, because `resolveOptionalPublicAssetUrl` only
+//      knows the path is non-empty);
+//   2. the GraphQL map - every `.env` here has `VITE_USE_GRAPHQL="true"` with NO REST
+//      fallback, so a missing `/store/bulk_import` entry is a hard failure before a
+//      byte is uploaded, not a degraded one;
+//   3. the three i18n keys the definition passes through `t()`, which nothing but a
+//      catalog lookup can validate.
+//
+// The shared file gate, the URL join and the dialog's own behaviour are proved in
+// core (`importFile.test.ts`, `importTemplate.test.ts`, `ImportDialog.test.tsx`) -
+// what is left to guard is that THIS module points them at the right things.
+import fs from "node:fs";
+import { describe, expect, it } from "vitest";
+import { buildGraphQLQuery } from "@/core/utils/gqlMapper";
+import { GQL_STORE } from "@/cms/store/api/graphql/storeQueries";
+import {
+  isStoreImportConfigured,
+  isStoreImportGraphQLMapped,
+  STORE_IMPORT_ENDPOINT,
+  STORE_IMPORT_FILE_FIELD,
+  STORE_IMPORT_GQL_INPUT_TYPE,
+  STORE_IMPORT_GQL_OPERATION,
+  STORE_IMPORT_GQL_ROOT
+} from "@/cms/utils/storeImportContract";
+import {
+  getStoreImportTemplateUrl,
+  pickStoreImportSuccessMessage,
+  STORE_IMPORT_TEMPLATE_PUBLIC_PATH,
+  unwrapStoreImportPayload
+} from "./storeImportConfig";
+
+const CATALOGS = ["en", "th", "cn"] as const;
+
+const readCatalog = (language: string): Record<string, unknown> =>
+  JSON.parse(fs.readFileSync(`public/i18n/${language}.json`, "utf8")) as Record<string, unknown>;
+
+const readKey = (catalog: Record<string, unknown>, key: string): unknown =>
+  key
+    .split(".")
+    .reduce<unknown>(
+      (current, part) =>
+        current && typeof current === "object"
+          ? (current as Record<string, unknown>)[part]
+          : undefined,
+      catalog
+    );
+
+describe("store import template", () => {
+  it("names the template that is actually committed", () => {
+    expect(STORE_IMPORT_TEMPLATE_PUBLIC_PATH).toBe("import/templates/StoreListTemplate.csv");
+  });
+
+  it("points at a file that exists under public/", () => {
+    // The URL join is shared and cannot know this: a non-empty path always produces a
+    // URL, so a renamed or uncommitted template would still render a working-looking
+    // "Download template" link.
+    expect(fs.existsSync(`public/${STORE_IMPORT_TEMPLATE_PUBLIC_PATH}`)).toBe(true);
+  });
+
+  it("builds a same-origin public URL", () => {
+    expect(getStoreImportTemplateUrl()).toBe(
+      `${import.meta.env.BASE_URL}${STORE_IMPORT_TEMPLATE_PUBLIC_PATH}`
+    );
+  });
+});
+
+describe("store import GraphQL mapping", () => {
+  it("registers the import POST under the contract's own endpoint string", () => {
+    // Looked up BY the constant, because `matchUrl` resolves a request by that exact
+    // string: a map key spelled differently is an unmapped request on a transport with
+    // no REST fallback.
+    expect(GQL_STORE[STORE_IMPORT_ENDPOINT]).toBeDefined();
+    expect((GQL_STORE[STORE_IMPORT_ENDPOINT] as Record<string, unknown>).POST).toEqual({
+      operationName: "ImportStore",
+      root: "Store",
+      inputType: "ImportStoreInput!",
+      fields: "status msg data desc",
+      mutation: true
+    });
+  });
+
+  it("keeps the CRUD mappings it already had", () => {
+    // The import entry was spread into the same object; a spread that replaced rather
+    // than added would break every store write on the GraphQL transport.
+    expect((GQL_STORE["/store"] as Record<string, unknown>).GET).toBeDefined();
+    expect((GQL_STORE["/store"] as Record<string, unknown>).POST).toBeDefined();
+    expect((GQL_STORE["/store/:id"] as Record<string, unknown>).PUT).toBeDefined();
+    expect((GQL_STORE["/store/:id"] as Record<string, unknown>).DELETE).toBeDefined();
+  });
+
+  it("builds the ImportStore document the mock documents", () => {
+    // The end that only a real request would otherwise prove: buildGraphQLQuery must turn
+    // this endpoint's FormData body into `input { file }` under the ImportStore mutation.
+    // Without it the file arrives as `{}` and the BFF rejects a request the UI reported as
+    // a network success.
+    const file = new File(["District ID,Store Name - EN\n5001,X\n"], "stores.csv", {
+      type: "text/csv"
+    });
+    const formData = new FormData();
+    formData.append(STORE_IMPORT_FILE_FIELD, file);
+
+    const built = buildGraphQLQuery({
+      url: STORE_IMPORT_ENDPOINT,
+      method: "POST",
+      body: formData
+    });
+
+    expect(built).not.toBeNull();
+    // Shape, not the exact spacing: the document is assembled by core's template, and
+    // coupling this test to its whitespace would fail on a formatting-only change.
+    expect(built?.query).toContain("mutation");
+    expect(built?.query).toContain("($input: ImportStoreInput!)");
+    expect(built?.query).toContain("ImportStore");
+    expect(built?.query).toContain("status msg data desc");
+    expect((built?.variables as { input?: Record<string, unknown> })?.input?.file).toBeTruthy();
+  });
+
+  it("carries the confirmed wire names", () => {
+    // Pinned to the introspection result (2026-12-04) rather than re-derived: a rename
+    // in the contract file must be a deliberate edit, not a refactor side effect.
+    expect(STORE_IMPORT_ENDPOINT).toBe("/store/bulk_import");
+    expect(STORE_IMPORT_FILE_FIELD).toBe("file");
+    expect(STORE_IMPORT_GQL_ROOT).toBe("Store");
+    expect(STORE_IMPORT_GQL_OPERATION).toBe("ImportStore");
+    expect(STORE_IMPORT_GQL_INPUT_TYPE).toBe("ImportStoreInput!");
+    expect(isStoreImportConfigured()).toBe(true);
+    expect(isStoreImportGraphQLMapped()).toBe(true);
+  });
+});
+
+describe("unwrapStoreImportPayload", () => {
+  it("unwraps the envelope the GraphQL transport resolves with", () => {
+    const envelope = {
+      status: "0",
+      msg: "Success",
+      desc: "",
+      data: { storesCreated: 3 }
+    };
+
+    expect(unwrapStoreImportPayload(envelope)).toEqual({ storesCreated: 3 });
+  });
+
+  it("passes a bare REST payload through", () => {
+    // On the REST transport `normalizeToApiResponse` has already unwrapped `data`, and
+    // the payload carries no `status` at all - so reading `.data` here yields undefined
+    // and the `?? response` branch is the one that runs.
+    expect(unwrapStoreImportPayload({ storesCreated: 3 })).toEqual({ storesCreated: 3 });
+  });
+
+  it("returns null rather than an object for a response with no payload", () => {
+    // A null result is what keeps a future result panel from rendering counters it
+    // does not have; `{}` would be truthy and read like "0 imported".
+    expect(unwrapStoreImportPayload(null)).toBeNull();
+    expect(unwrapStoreImportPayload(undefined)).toBeNull();
+    expect(unwrapStoreImportPayload("Success")).toBeNull();
+  });
+});
+
+describe("pickStoreImportSuccessMessage", () => {
+  it("treats the server's bare acknowledgement as no sentence", () => {
+    expect(pickStoreImportSuccessMessage("Success")).toBeNull();
+    expect(pickStoreImportSuccessMessage("  OK  ")).toBeNull();
+  });
+
+  it("keeps a message the server actually wrote", () => {
+    expect(pickStoreImportSuccessMessage("Imported 2,493 stores")).toBe(
+      "Imported 2,493 stores"
+    );
+  });
+
+  it("returns null for an empty message so the shared fallback is used", () => {
+    expect(pickStoreImportSuccessMessage("")).toBeNull();
+  });
+});
+
+describe("store import dialog i18n", () => {
+  it("labels the dialog in all three catalogs", () => {
+    const keys = [
+      "crud.store.import.title",
+      "crud.store.import.description",
+      "crud.store.import.success.message"
+    ];
+
+    const missing = CATALOGS.flatMap(language => {
+      const catalog = readCatalog(language);
+      return keys
+        .filter(key => typeof readKey(catalog, key) !== "string")
+        .map(key => `${language}: ${key}`);
+    });
+
+    expect(missing).toEqual([]);
+  });
+
+  it("does not duplicate the copy the shared dialog already owns", () => {
+    // The file checks, the browse/replace/remove/upload labels and the failure title
+    // live in `common.file_import.*` (guarded by core's importI18n.test.ts). A local
+    // copy would be dead text that looks maintained.
+    const duplicated = [
+      "crud.store.import.error.empty",
+      "crud.store.import.error.extension",
+      "crud.store.import.error.size",
+      "crud.store.import.action.upload"
+    ];
+
+    const stillDefined = CATALOGS.flatMap(language => {
+      const catalog = readCatalog(language);
+      return duplicated
+        .filter(key => readKey(catalog, key) !== undefined)
+        .map(key => `${language}: ${key}`);
+    });
+
+    expect(stillDefined).toEqual([]);
+  });
+});

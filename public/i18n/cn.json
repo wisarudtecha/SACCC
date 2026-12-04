@@ -1490,6 +1490,13 @@
       "name": "门店",
       "importLoopEmail": "导入 Loop Email",
       "importStore": "导入门店",
+      "import": {
+        "title": "导入门店",
+        "description": "上传门店清单的 Excel（.xlsx）或 CSV 文件。本页只校验文件的格式与大小，每一行的数据是否正确由服务器判断。",
+        "success": {
+          "message": "文件已上传并处理完成。"
+        }
+      },
       "list": {
         "header": {
           "name": "门店名称",

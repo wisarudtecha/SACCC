@@ -178,3 +178,14 @@ export interface StoreQueryParams {
   orderBy?: string;
   direction?: string;
 }
+
+/**
+ * What the bulk-import mutation sends.
+ *
+ * A `File` rather than a form-encoded string: the transport is multipart on both
+ * paths, and the field name (`file`, per `ImportStoreInput`) is owned by
+ * @/cms/utils/storeImportContract, not by this type.
+ */
+export interface StoreImportFilePayload {
+  file: File;
+}
