@@ -134,10 +134,20 @@ export const FEATURE_SURFACES: Record<EntitlementFeature, FeatureSurfaceEntry> =
   },
 
   "entitlement.cad": {
-    surfaces: [],
-    noUiSurface:
-      "No CAD (computer-aided dispatch) surface yet: assignment is manual " +
-      "(workload ranking), not automated recommendation.",
+    surfaces: [
+      {
+        path: "src/cms/components/admin/system-configuration/settings/assignment/AssignmentRulesSection.tsx",
+        note: "EntitlementGate at the Assignment Rules form (per-sub-type mode, routing criteria, allocation method - the rules an automated dispatcher would execute).",
+      },
+      {
+        path: "src/cms/components/admin/system-configuration/settings/settingsSectionAccess.ts",
+        note: "Decides tab visibility and whether the section's validation may block the page Save.",
+      },
+      {
+        path: "src/cms/components/admin/system-configuration/settings/OrganizationSettingsManagement.tsx",
+        note: "Skips the locked section's validation and never focuses a hidden tab.",
+      },
+    ],
   },
 
   "entitlement.channel.social": {

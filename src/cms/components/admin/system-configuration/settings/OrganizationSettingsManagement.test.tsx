@@ -50,6 +50,17 @@ vi.mock("@/core/components/entitlements/EntitlementGate", () => ({
   EntitlementGate: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
+// The shell reads `hasFeature` to decide which sections are editable and which tabs
+// exist (settingsSectionAccess.ts). Default: the tenant holds everything; one case
+// below takes `entitlement.cad` away to prove a locked section cannot block a Save.
+const entitlementState = vi.hoisted(() => ({ locked: [] as string[] }));
+
+vi.mock("@/core/hooks/useEntitlements", () => ({
+  useEntitlements: () => ({
+    hasFeature: (feature: string) => !entitlementState.locked.includes(feature),
+  }),
+}));
+
 // The Layers section quotes how many Places one page holds (D9/D17), which is an
 // RTK Query read and therefore needs a store this test does not mount. Its
 // behaviour is covered where the Places data is actually consumed; here it only has
@@ -141,6 +152,7 @@ afterEach(async () => {
   state.loadState = "loading";
   state.loadError = "";
   state.savedDoc = null;
+  entitlementState.locked = [];
   // The document is shared across cases in this file: put the assignment half back.
   const doc = state.loaded as OrgConfigPropertiesDoc | null;
   if (doc) {
@@ -336,6 +348,74 @@ describe("OrganizationSettingsManagement assignment section (2026-11-19 contract
     expect((state.savedDoc as OrgConfigPropertiesDoc).assignmentMode).toEqual([
       { type: "assignment", mode: "auto", caseSubTypes: ["s-type-1"] },
     ]);
+  });
+});
+
+describe("OrganizationSettingsManagement entitlement-gated sections", () => {
+  // The trap this pins: once a section's form is gated, its validation errors are ones
+  // the admin can neither see nor fix. Running them anyway leaves Save inert with no
+  // visible reason - the same bug the map section would have had when it was gated.
+  it("a locked section's validation cannot block the Save", async () => {
+    entitlementState.locked = ["entitlement.cad"];
+    mount();
+    const doc = state.loaded as OrgConfigPropertiesDoc;
+    doc.assignmentMode = [{ type: "pic", mode: "auto", caseSubTypes: ["s-type-1"] }];
+    doc.assignmentRules.routingModes.skillBased = false;
+
+    state.loadState = "ready";
+    await render();
+
+    await act(async () => {
+      findButton(SAVE_LABEL)?.click();
+    });
+
+    expect(state.savedDoc).not.toBeNull();
+    expect(container.textContent).not.toContain(
+      "settings.assignment.validation.no_criteria_selected"
+    );
+  });
+
+  it("the same document is refused while the tenant holds the feature", async () => {
+    // The control case: identical document, nothing locked. If this saved too, the
+    // previous assertion would prove nothing about gating.
+    mount();
+    const doc = state.loaded as OrgConfigPropertiesDoc;
+    doc.assignmentMode = [{ type: "pic", mode: "auto", caseSubTypes: ["s-type-1"] }];
+    doc.assignmentRules.routingModes.skillBased = false;
+
+    state.loadState = "ready";
+    await render();
+
+    await act(async () => {
+      findButton(SAVE_LABEL)?.click();
+    });
+
+    expect(state.savedDoc).toBeNull();
+  });
+
+  it("drops the Assignment Rules tab when the section is locked and upsells are off", async () => {
+    // This repo's `.env` sets VITE_SHOW_ENTITLEMENT_UPSELL="false", so a locked section
+    // must not keep a tab: its pane would be empty, which reads as a broken page rather
+    // than as a hidden feature. With the flag on, the tab stays and shows the lock panel
+    // (settingsSectionAccess.test.ts covers that branch).
+    entitlementState.locked = ["entitlement.cad"];
+    mount();
+
+    state.loadState = "ready";
+    await render();
+
+    expect(findButton("settings.section.assignment_rules")).toBeNull();
+    // The ungated section is still reachable.
+    expect(findButton("settings.section.subscription")).not.toBeNull();
+  });
+
+  it("restores the tab as soon as the tenant holds the feature", async () => {
+    mount();
+
+    state.loadState = "ready";
+    await render();
+
+    expect(findButton("settings.section.assignment_rules")).not.toBeNull();
   });
 });
 

@@ -9,14 +9,20 @@
 // Adding a future settings domain is still a one-entry change: append to
 // SETTINGS_SECTIONS with its label key, icon and render function. `editable: false`
 // marks a section that is NOT part of the stored document, so the page-level Save
-// and dirty tracking do not apply to it.
+// and dirty tracking do not apply to it. A `feature` marks a section the TENANT must
+// have bought (`settingsSectionAccess.ts`): its content is gated by the section itself,
+// and this shell skips its validation and drops its tab so a form nobody can see can
+// never block a Save.
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CreditCard, Map as MapIcon, Waypoints, type LucideIcon } from "lucide-react";
 import { CloseIcon } from "@/core/icons";
 import Button from "@/core/components/ui/button/Button";
 import { ToastContainer } from "@/core/components/crud/ToastContainer";
+import { ENTITLEMENT_UPSELL_ENABLED } from "@/core/config/featureFlags";
+import { useEntitlements } from "@/core/hooks/useEntitlements";
 import { useToast } from "@/core/hooks/useToast";
 import { useTranslation } from "@/core/hooks/useTranslation";
+import type { EntitlementFeature } from "@/core/types/entitlement";
 import type {
   AssignmentModeEntry,
   AssignmentModeTarget,
@@ -29,6 +35,7 @@ import { validateAssignmentMode } from "@/cms/utils/orgAssignmentMode";
 import { applyMapSettingsToSession } from "@/cms/components/case/createCase/map/applyMapSettingsToSession";
 import { AssignmentRulesSection } from "./assignment/AssignmentRulesSection";
 import { MapSettingsSection, type MapSettingsSectionKey } from "./map/MapSettingsSection";
+import { canEditSection, visibleSettingsSections } from "./settingsSectionAccess";
 import { SubscriptionEntitlementsSection } from "./subscription/SubscriptionEntitlementsSection";
 import { useOrgConfigProperties } from "./useOrgConfigProperties";
 
@@ -67,6 +74,12 @@ interface SettingsSectionDef {
   icon: LucideIcon;
   /** False = not part of the stored document (no page-level Save, no dirty state). */
   editable: boolean;
+  /**
+   * Entitlement that must be held for this section to be usable. Absent = not sold
+   * separately. The section content is gated by its own `EntitlementGate`; this field
+   * is what lets the shell skip validation and drop the tab (see settingsSectionAccess).
+   */
+  feature?: EntitlementFeature;
   render: (context: DocumentSectionContext) => ReactNode;
 }
 
@@ -76,6 +89,7 @@ const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     labelKey: "settings.section.map",
     icon: MapIcon,
     editable: true,
+    feature: "entitlement.gis",
     render: ({ form, errors, isDirty, onChangeMap }) => (
       <MapSettingsSection
         value={form.mapSettings}
@@ -90,6 +104,7 @@ const SETTINGS_SECTIONS: SettingsSectionDef[] = [
     labelKey: "settings.section.assignment_rules",
     icon: Waypoints,
     editable: true,
+    feature: "entitlement.cad",
     render: ({ form, errors, onChangeAssignment, onChangeAssignmentMode, pendingTargets, onChangePendingTarget, showTargetErrors }) => (
       <AssignmentRulesSection
         value={form.assignmentRules}
@@ -180,6 +195,7 @@ export default function OrganizationSettingsManagement() {
   const { t, language } = useTranslation();
   const { loaded, loadState, loadError, isSaving, save, reload, savedMeta } =
     useOrgConfigProperties({ refetchOnMount: true });
+  const { hasFeature } = useEntitlements();
   const { toasts, addToast, removeToast } = useToast();
 
   const [form, setForm] = useState<OrgConfigPropertiesDoc>(loaded);
@@ -235,7 +251,25 @@ export default function OrganizationSettingsManagement() {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty]);
 
-  const active = SETTINGS_SECTIONS.find((section) => section.id === activeId) ?? SETTINGS_SECTIONS[0];
+  // One rule decides three things: which tabs exist, which forms may block a Save, and
+  // which tab can be focused to show an error (see settingsSectionAccess.ts).
+  const visibleSections = visibleSettingsSections(
+    SETTINGS_SECTIONS,
+    hasFeature,
+    ENTITLEMENT_UPSELL_ENABLED
+  );
+  const mapSection = SETTINGS_SECTIONS.find((section) => section.id === "map");
+  const assignmentSection = SETTINGS_SECTIONS.find(
+    (section) => section.id === "assignment-rules"
+  );
+  const canEditMap = mapSection ? canEditSection(mapSection, hasFeature) : true;
+  const canEditAssignment = assignmentSection
+    ? canEditSection(assignmentSection, hasFeature)
+    : true;
+
+  // Falls back to the first VISIBLE tab: a locked section's id must never leave the page
+  // showing nothing after the flag hides its tab.
+  const active = visibleSections.find((section) => section.id === activeId) ?? visibleSections[0];
 
   const handleMapChange = <K extends MapSettingsSectionKey>(
     key: K,
@@ -289,15 +323,18 @@ export default function OrganizationSettingsManagement() {
     // has configured nothing yet must still be able to save.
     setShowTargetErrors(true);
 
-    // All three parts of the document travel in one Save, so all are checked here.
+    // All three parts of the document travel in one Save, so all are checked here —
+    // EXCEPT a section this tenant cannot edit: its errors would be ones the admin can
+    // neither see nor fix (the section is gated), and Save would simply look inert. The
+    // stored values for that half are written back unchanged by the merge in
+    // `encodeOrgConfigProperties`, so skipping the check loses nothing.
     // The assignment-mode rule is the one that replaced the retired
     // `assignmentRules.mode` check: a sub-type staged as "auto" in an organisation
     // with no routing criterion claims the system will route and defines no way to.
-    const mapErrors = validateOrgMapSettings(form.mapSettings);
-    const assignmentErrors = validateAssignmentMode(
-      form.assignmentMode,
-      form.assignmentRules.routingModes
-    );
+    const mapErrors = canEditMap ? validateOrgMapSettings(form.mapSettings) : {};
+    const assignmentErrors = canEditAssignment
+      ? validateAssignmentMode(form.assignmentMode, form.assignmentRules.routingModes)
+      : {};
     const nextErrors = { ...mapErrors, ...assignmentErrors };
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
@@ -366,7 +403,7 @@ export default function OrganizationSettingsManagement() {
       <ToastContainer toasts={toasts} onRemove={removeToast} />
 
       <nav className="flex gap-1 overflow-x-auto lg:w-56 lg:flex-col lg:overflow-visible">
-        {SETTINGS_SECTIONS.map((section) => {
+        {visibleSections.map((section) => {
           const Icon = section.icon;
           const isActive = section.id === active?.id;
           return (

@@ -15,6 +15,15 @@
 //
 // Configuration only - selecting a routing or allocation method here does not change
 // how any real case is assigned; no engine consumes these values yet.
+//
+// ENTITLEMENT: gated on `entitlement.cad` (the automated-assignment capability). The
+// form is pure configuration with nothing behind it today, which is exactly why the
+// gate belongs HERE rather than on a future dispatch screen: the moment the engine
+// ships, these rules become the paid behaviour's configuration, and a tenant without
+// the SKU must not be able to shape it. The shell knows the same rule
+// (`settingsSectionAccess.ts`) so a hidden section can neither block a Save nor be
+// focused as the tab holding an error.
+import { EntitlementGate } from "@/core/components/entitlements/EntitlementGate";
 import type {
   AssignmentModeEntry,
   AssignmentModeTarget,
@@ -51,32 +60,37 @@ export function AssignmentRulesSection({
   errors = {},
 }: AssignmentRulesSectionProps) {
   return (
-    <div className="flex flex-col gap-5">
-      <AssignmentModeTable
-        entries={assignmentMode}
-        onChange={onAssignmentModeChange}
-        pendingTargets={pendingTargets}
-        onPendingTargetChange={onPendingTargetChange}
-        showTargetErrors={showTargetErrors}
-        errorKey={errors["assignmentMode"]}
-      />
-      <SmartRoutingSettings
-        routingModes={value.routingModes}
-        errorKey={errors["routingModes"]}
-        onRoutingModesChange={(routingModes) =>
-          onChange({ routingModes: { ...value.routingModes, ...routingModes } })
-        }
-      />
-      <WorkloadAllocationSettings
-        value={value.allocationMethod}
-        onChange={(allocationMethod) => onChange({ allocationMethod })}
-      />
-      <AdvancedAssignmentSettings
-        options={value.advancedOptions}
-        onChange={(advancedOptions) =>
-          onChange({ advancedOptions: { ...value.advancedOptions, ...advancedOptions } })
-        }
-      />
-    </div>
+    // Unentitled tenants get the gate's own treatment (lock panel, or nothing when the
+    // deployment hides upsells) instead of the form. The shell still holds the loaded
+    // document, so a Save from another section writes the stored rules back unchanged.
+    <EntitlementGate feature="entitlement.cad">
+      <div className="flex flex-col gap-5">
+        <AssignmentModeTable
+          entries={assignmentMode}
+          onChange={onAssignmentModeChange}
+          pendingTargets={pendingTargets}
+          onPendingTargetChange={onPendingTargetChange}
+          showTargetErrors={showTargetErrors}
+          errorKey={errors["assignmentMode"]}
+        />
+        <SmartRoutingSettings
+          routingModes={value.routingModes}
+          errorKey={errors["routingModes"]}
+          onRoutingModesChange={(routingModes) =>
+            onChange({ routingModes: { ...value.routingModes, ...routingModes } })
+          }
+        />
+        <WorkloadAllocationSettings
+          value={value.allocationMethod}
+          onChange={(allocationMethod) => onChange({ allocationMethod })}
+        />
+        <AdvancedAssignmentSettings
+          options={value.advancedOptions}
+          onChange={(advancedOptions) =>
+            onChange({ advancedOptions: { ...value.advancedOptions, ...advancedOptions } })
+          }
+        />
+      </div>
+    </EntitlementGate>
   );
 }
