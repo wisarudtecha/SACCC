@@ -1,4 +1,10 @@
 {
+  "0.114.0": {
+    "date": "2026-12-08",
+    "segment": "MINOR",
+    "notes": "feat(core): email templates are written in a proper editor\n- The email body is now formatted with a toolbar instead of being typed as raw markup: bold, italic, headings, lists, quotes, links and underlining, with the same screen-reader labels as the rest of the application and full keyboard support.\n- Placeholders such as {{caseId}} can be inserted where the cursor is, so a template no longer has to be typed from memory.\n- An existing template whose stored markup the editor cannot represent without losing something is not silently converted: it opens in the plain markup box with a warning naming what would be lost, and opening it in the editor anyway is the user's own choice.\nfeat(core): the three email escalation levels have their subjects\n- A new Email Escalation screen under System Configuration shows the three escalation levels, each with its own subject, and each able to insert a placeholder into that subject.\n- This screen is a draft: the subjects are not saved yet, and the screen says so, because the service that would store them with their recipients and timing does not exist yet.\n- Placeholders are read once and shared by all three levels, so the list is fetched a single time.",
+    "author": "Wisarud Techa"
+  },
   "0.113.0": {
     "date": "2026-12-08",
     "segment": "MINOR",
