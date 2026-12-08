@@ -1,4 +1,10 @@
 {
+  "0.113.0": {
+    "date": "2026-12-08",
+    "segment": "MINOR",
+    "notes": "feat(core): reusable email templates can be managed in System Configuration\n- System administrators now have an Email Templates screen under System Configuration: a list of the reusable email bodies, with create, edit, view and delete, and an Active switch to take a template out of use without deleting it.\n- A template's body is edited and stored exactly as written, including its message placeholders such as {{caseId}}, so a template can be prepared before the feature that fills it in exists.\n- The list pages on the server and shows how many templates exist, rather than loading everything at once.\n- Opening a template shows its full body for inspection without allowing changes; editing and deleting appear only for administrators who have those permissions, and a screen reader gets the same labels as the other System Configuration screens.\n- Selecting which template an escalation uses, and managing a template's subject, are not part of this screen yet.",
+    "author": "Wisarud Techa"
+  },
   "0.112.0": {
     "date": "2026-12-04",
     "segment": "MINOR",
