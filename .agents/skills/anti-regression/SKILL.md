@@ -2990,3 +2990,19 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
 - **Prevention Rule:** When a payload is typed as generic `JSON`, its field names are a claim until a real response is inspected - do not infer them from the GraphQL input type, and never describe the working path as "tolerance". Make the cheapest real call (`list` with `length: 1`) before shipping a mapping, and record any field name that a fallback protects.
 
 
+
+### A library setter that mirrors state can also EMIT it
+
+- **Date:** 2026-12-08
+- **Mistake:** The new Rich Text Editor mirrored its `disabled` prop onto Tiptap with `editor.setEditable(!disabled)` in an effect. On mount that reported the freshly loaded template body to `onChange` as if the admin had typed it: the jsdom component test caught "loading a template emits one change" on five assertions at once. In the Email Template form it would have marked every opened record dirty and fired a spurious parent render per open.
+- **Root Cause:** `setEditable(editable, emitUpdate = true)` emits Tiptap's `update` event unconditionally - a setter named like a plain state mirror has a side effect the name does not advertise. `setContent` has the same shape (`emitUpdate` defaults true there too, which is why the external-value path already passed the explicit `{ emitUpdate: false }`), so the trap is a family, not an incident. The effect looked correct because it *was* the right place to mirror state; only the second argument was missing.
+- **Correct Behavior:** Call `editor.setEditable(!disabled, false)` and keep `setContent(value, { emitUpdate: false })` for external loads, so the ONLY thing that can report a change is a real user edit (`onUpdate`). Proved in the browser as well: pressing Reset replaces the document while the last emitted HTML string does not change.
+- **Prevention Rule:** Before mirroring a prop onto a third-party object, read whether the setter emits. Any imperative sync in an effect that runs on mount is a potential phantom change event, and the first symptom is a form that thinks it is dirty or a parent that re-renders for no reason - neither of which a type check, a lint or a build can see. Write the test that asserts "loading emits nothing" for every controlled wrapper that wraps a stateful library.
+- **Example:**
+  ```ts
+  // WRONG - on mount this reports the loaded value as a user edit
+  editor.setEditable(!disabled);
+
+  // CORRECT - state mirroring stays silent; only onUpdate reports
+  editor.setEditable(!disabled, false);
+  ```

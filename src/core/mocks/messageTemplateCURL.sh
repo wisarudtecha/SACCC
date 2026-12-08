@@ -15,7 +15,7 @@ postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
       "input": {
         "type": "email",
         "start": 0,
-        "length": 20
+        "length": 10
       }
     }
   }'
