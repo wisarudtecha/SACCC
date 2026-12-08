@@ -58,6 +58,8 @@ const commonTagTypes = [
   "Place",
   // caseResultApi's /case/result CRUD - same reason as "Place" above.
   "CaseResult",
+  // messageTemplateApi's /message_templates CRUD (Email Templates) - same reason.
+  "MessageTemplate",
   "Files",
   "AppointmentType",
   "ServiceType",

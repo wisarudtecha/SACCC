@@ -25,6 +25,7 @@ import {
   LayoutTemplate,
   Map,
   MapPin,
+  Mail,
   Menu,
   NotebookPen,
   Package,
@@ -412,6 +413,13 @@ const SuperTopbar = (
           icon: <ClipboardList />,
           name: t("navigation.super_app.topbar.more.menu.system_config.sub_menu.case_result"),
           path: "/cms/case-result",
+          permission: permissions.hasPermission("settings.view")
+        },
+        {
+          // Core page (moved out of /cms): reusable HTML email bodies.
+          icon: <Mail />,
+          name: t("navigation.super_app.topbar.more.menu.system_config.sub_menu.email_template"),
+          path: "/email-template",
           permission: permissions.hasPermission("settings.view")
         },
         {

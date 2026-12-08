@@ -10,6 +10,7 @@ import CustomDashboard from "@/core/pages/Dashboard/CustomDashboard";
 import { EntitlementGate } from "@/core/components/entitlements/EntitlementGate";
 import { ProtectedRoute } from "@/core/components/auth/ProtectedRoute";
 import AuditLog from "@/core/pages/Admin/AuditLog";
+import EmailTemplateManagementPage from "@/core/pages/Admin/EmailTemplateManagement";
 import OrganizationManagementPage from "@/core/pages/Admin/OrganizationManagement";
 import RolePrivilegeManagementPage from "@/core/pages/Admin/RolePrivilegeManagement";
 import UserForm from "@/core/pages/Admin/UserForm";
@@ -69,6 +70,11 @@ export default function App() {
             </ProtectedRoute>
           }
         />
+        {/* Reusable HTML email bodies (Phase 0 CRUD). Core-level because it is
+            reached from the SuperTopbar's System Configuration menu, not the
+            CMS sidebar; escalation-level selection and subjects belong to Email
+            Escalation Management and are not wired here. */}
+        <Route path="/email-template" element={<EmailTemplateManagementPage />} />
         <Route path="/avatars" element={<Avatars />} />
         <Route path="/badge" element={<Badges />} />
         <Route path="/bar-chart" element={<BarChart />} />

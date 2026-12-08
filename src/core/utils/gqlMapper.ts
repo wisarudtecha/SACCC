@@ -18,6 +18,8 @@ import { GQL_USER } from "@/core/store/api/graphql/userQueries";
 import { GQL_USER_GROUP } from "@/core/store/api/graphql/userGroupQueries";
 // Dashboard layout API lives in core (the custom dashboard is cross-module).
 import { GQL_DASHBOARD_LAYOUT } from "@/core/store/api/graphql/dashboardLayoutQueries";
+// Email template CRUD (System Configuration -> Email Templates) is a core page.
+import { GQL_MESSAGE_TEMPLATE } from "@/core/store/api/graphql/messageTemplateQueries";
 // CMS Import
 import { GQL_AREA } from "@/cms/store/api/graphql/areaQueries";
 import { GQL_AREA_IMPORT } from "@/cms/store/api/graphql/areaImportQueries";
@@ -76,6 +78,7 @@ const GQL_MAP: Record<string, GqlMapConfig | Record<string, GqlMapConfig>> = {
   ...GQL_ROLE,
   ...GQL_USER,
   ...GQL_USER_GROUP,
+  ...GQL_MESSAGE_TEMPLATE,
   // CMS
   ...GQL_AREA,
   // Registered only once the import contract's names are filled in - see the file.

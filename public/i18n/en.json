@@ -1266,6 +1266,7 @@
                 "device": "Device Management",
                 "skill": "Skill Management",
                 "case_result": "Case Result Management",
+                "email_template": "Email Templates",
                 "area": "Area Management",
                 "area_template": "Area Templates",
                 "organization_settings": "Organization Settings"
@@ -3858,6 +3859,79 @@
         "total": "Total Case Results",
         "active": "Active Case Results",
         "inactive": "Inactive Case Results"
+      }
+    },
+    "email_template": {
+      "name": "Email Template",
+      "list": {
+        "title": "Email Templates",
+        "subtitle": "Reusable email bodies for notifications and escalations.",
+        "header": {
+          "name": "Template Name",
+          "type": "Type",
+          "status": "Status"
+        },
+        "empty": {
+          "title": "No email templates yet",
+          "hint": "Add your first email template to get started.",
+          "page": "There are no templates on this page."
+        }
+      },
+      "form": {
+        "header": {
+          "create": "New Email Template",
+          "edit": "Edit Email Template"
+        },
+        "loading": "Loading template...",
+        "name": {
+          "label": "Template Name",
+          "placeholder": "e.g. case-escalation-notification",
+          "required": "Template name is required"
+        },
+        "type": {
+          "label": "Template Type",
+          "hint": "Email templates are always type \"email\"."
+        },
+        "body": {
+          "label": "Email Body (HTML)",
+          "placeholder": "<p>Dear {{assigneeName}},</p>",
+          "required": "Email body is required",
+          "hint": "HTML and placeholders such as {{caseId}} are saved exactly as entered."
+        },
+        "active": {
+          "label": "Active",
+          "hint": "The server rejects deactivation of a template email escalation still uses."
+        }
+      },
+      "view": {
+        "title": "Email Template Details",
+        "body": "Email Body (HTML source)",
+        "body_empty": "This template has no body."
+      },
+      "delete": {
+        "title": "Delete Email Template",
+        "message": "Are you sure you want to delete \"{{name}}\"? This action cannot be undone.",
+        "notice": "If email escalation still uses this template, the server will reject the deletion.",
+        "deleting": "Deleting..."
+      },
+      "action": {
+        "add": "Add New Template",
+        "view": "View",
+        "edit": "Edit",
+        "delete": "Delete",
+        "reset": "Reset",
+        "cancel": "Cancel",
+        "save": "Save",
+        "saving": "Saving...",
+        "close": "Close"
+      },
+      "toast": {
+        "created": "Email template created successfully",
+        "updated": "Email template updated successfully",
+        "deleted": "Email template deleted successfully",
+        "save_error": "Failed to save email template",
+        "delete_error": "Failed to delete email template",
+        "load_error": "Failed to load email template"
       }
     },
     "property": {
