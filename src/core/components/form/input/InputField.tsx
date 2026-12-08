@@ -9,6 +9,11 @@ interface InputProps {
   value?: string | number;
   onChange?: (e: React.ChangeEvent<HTMLInputElement>) => void;
   onKeyDown?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
+  /**
+   * Fires after the key is released, so `selectionStart` reflects the NEW caret
+   * position (unlike `onKeyDown`). Used by fields that insert at the cursor.
+   */
+  onKeyUp?: (e: React.KeyboardEvent<HTMLInputElement>) => void;
   className?: string;
   min?: string;
   max?: string;
@@ -34,6 +39,11 @@ interface InputProps {
   autoComplete?: string;
   onPaste?: (e: React.ClipboardEvent<HTMLInputElement>) => void;
   wrapperClassName?:string
+  /**
+   * Ids of the elements that describe this input (hint / help text), so assistive
+   * tech announces them. Optional and additive - existing callers are unaffected.
+   */
+  "aria-describedby"?: string;
 }
 
 const Input: FC<InputProps> = ({
@@ -44,6 +54,7 @@ const Input: FC<InputProps> = ({
   value,
   onChange,
   onKeyDown,
+  onKeyUp,
   className = "",
   min,
   max,
@@ -68,7 +79,8 @@ const Input: FC<InputProps> = ({
   pattern,
   autoComplete,
   onPaste,
-  wrapperClassName
+  wrapperClassName,
+  "aria-describedby": ariaDescribedBy
 }) => {
   // datetime-local only shows its native picker when clicking the calendar icon -
   // showPicker() lets a click anywhere in the input open it too.
@@ -102,6 +114,7 @@ const Input: FC<InputProps> = ({
         value={value}
         onChange={onChange}
         onKeyDown={onKeyDown}
+        onKeyUp={onKeyUp}
         min={min}
         max={max}
         step={step}
@@ -120,6 +133,7 @@ const Input: FC<InputProps> = ({
         pattern={pattern}
         autoComplete={autoComplete}
         onPaste={onPaste}
+        aria-describedby={ariaDescribedBy}
       />
 
       {hint && (

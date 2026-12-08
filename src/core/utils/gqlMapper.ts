@@ -20,6 +20,9 @@ import { GQL_USER_GROUP } from "@/core/store/api/graphql/userGroupQueries";
 import { GQL_DASHBOARD_LAYOUT } from "@/core/store/api/graphql/dashboardLayoutQueries";
 // Email template CRUD (System Configuration -> Email Templates) is a core page.
 import { GQL_MESSAGE_TEMPLATE } from "@/core/store/api/graphql/messageTemplateQueries";
+// Placeholder variables (Global Variable root) - read-only, used by the email
+// escalation subjects. Only GetPlaceholders is mapped; CRUD is out of scope.
+import { GQL_EMAIL_PLACEHOLDER } from "@/core/store/api/graphql/emailPlaceholderQueries";
 // CMS Import
 import { GQL_AREA } from "@/cms/store/api/graphql/areaQueries";
 import { GQL_AREA_IMPORT } from "@/cms/store/api/graphql/areaImportQueries";
@@ -79,6 +82,7 @@ const GQL_MAP: Record<string, GqlMapConfig | Record<string, GqlMapConfig>> = {
   ...GQL_USER,
   ...GQL_USER_GROUP,
   ...GQL_MESSAGE_TEMPLATE,
+  ...GQL_EMAIL_PLACEHOLDER,
   // CMS
   ...GQL_AREA,
   // Registered only once the import contract's names are filled in - see the file.

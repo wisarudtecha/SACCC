@@ -423,6 +423,15 @@ const SuperTopbar = (
           permission: permissions.hasPermission("settings.view")
         },
         {
+          // Core page, same reason as /email-template: the three escalation
+          // levels and their subjects. The CMS sidebar cannot list it because it
+          // renders under /cms while this route is mounted at the root.
+          icon: <Mail />,
+          name: t("navigation.super_app.topbar.more.menu.system_config.sub_menu.email_escalation"),
+          path: "/email-escalation",
+          permission: permissions.hasPermission("settings.view")
+        },
+        {
           icon: <Map />,
           name: t("navigation.super_app.topbar.more.menu.system_config.sub_menu.area"),
           path: "/cms/area",

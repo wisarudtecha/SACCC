@@ -1168,6 +1168,7 @@
                 "skill": "技能管理",
                 "case_result": "结案结果管理",
                 "email_template": "邮件模板",
+                "email_escalation": "Email Escalation",
                 "area": "区域管理",
                 "area_template": "区域模板",
                 "organization_settings": "组织设置"
@@ -3782,10 +3783,16 @@
           "hint": "邮件模板的类型固定为 \"email\""
         },
         "body": {
-          "label": "邮件内容（HTML）",
-          "placeholder": "<p>Dear {{assigneeName}},</p>",
+          "label": "邮件内容",
+          "placeholder": "Dear {{assigneeName}},",
           "required": "邮件内容为必填项",
-          "hint": "HTML 和诸如 {{caseId}} 的占位符将按输入原样保存"
+          "hint": "格式和诸如 {{caseId}} 的占位符将以 HTML 保存，用于发送邮件",
+          "incompatible": {
+            "title": "此模板包含编辑器无法保留的 HTML",
+            "detail": "从编辑器保存时将丢失：{{elements}}",
+            "use_raw": "以 HTML 编辑",
+            "use_editor": "仍然在编辑器中打开"
+          }
         },
         "active": {
           "label": "启用",
@@ -3821,6 +3828,80 @@
         "save_error": "保存邮件模板失败",
         "delete_error": "删除邮件模板失败",
         "load_error": "加载邮件模板失败"
+      }
+    },
+    "email_placeholder": {
+      "name": "Placeholder",
+      "trigger": "Insert Placeholder",
+      "title": "Insert Placeholder",
+      "search": {
+        "label": "Search placeholders",
+        "placeholder": "Search by name, key or token..."
+      },
+      "loading": "Loading placeholders...",
+      "error": "Failed to load placeholders",
+      "empty": {
+        "title": "No placeholders available",
+        "hint": "The server returned no placeholder variables."
+      },
+      "empty_search": "No placeholders match \"{{term}}\".",
+      "example": "e.g. {{value}}",
+      "action": {
+        "close": "Close"
+      }
+    },
+    "rich_text": {
+      "toolbar": {
+        "aria_label": "文字格式"
+      },
+      "heading": {
+        "label": "文字样式",
+        "paragraph": "正文",
+        "level": "标题 {{level}}"
+      },
+      "bold": "加粗",
+      "italic": "斜体",
+      "underline": "下划线",
+      "bullet_list": "项目符号列表",
+      "ordered_list": "编号列表",
+      "undo": "撤销",
+      "redo": "重做",
+      "link": {
+        "add": "添加链接",
+        "edit": "编辑链接",
+        "remove": "移除链接",
+        "url_label": "链接地址",
+        "url_placeholder": "example.com/page",
+        "invalid": "请输入网址（http、https、mailto 或 tel）",
+        "apply": "应用",
+        "cancel": "取消"
+      }
+    },
+    "email_escalation": {
+      "name": "Email Escalation",
+      "title": "Email Escalation",
+      "subtitle": "The email subject each of the three escalation levels sends.",
+      "level": "Level {{level}}",
+      "level_name": {
+        "initial": "Initial Escalation",
+        "secondary": "Secondary Escalation",
+        "final": "Final Escalation"
+      },
+      "level_hint": {
+        "initial": "Subject used by the first escalation.",
+        "secondary": "Subject used by the second escalation.",
+        "final": "Subject used by the final escalation."
+      },
+      "field": {
+        "subject": {
+          "label": "Email Subject",
+          "placeholder": "e.g. Case {{caseId}} requires attention",
+          "hint": "Insert a placeholder to add the variable at the cursor."
+        }
+      },
+      "draft": {
+        "title": "Draft configuration",
+        "body": "These subjects are kept in this browser only. Saving email escalation is not available yet, so nothing is sent to the server."
       }
     },
     "property": {

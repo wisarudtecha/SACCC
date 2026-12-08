@@ -60,6 +60,11 @@ const commonTagTypes = [
   "CaseResult",
   // messageTemplateApi's /message_templates CRUD (Email Templates) - same reason.
   "MessageTemplate",
+  // emailPlaceholderApi's /global_variable/placeholders read. Registered even
+  // though this phase has no mutation: an unregistered tag is silently inert
+  // (see the "Store"/"Organization" notes), and a later writer would otherwise
+  // invalidate nothing.
+  "GlobalVariable",
   "Files",
   "AppointmentType",
   "ServiceType",
