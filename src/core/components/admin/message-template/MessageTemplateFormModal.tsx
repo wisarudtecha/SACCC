@@ -26,7 +26,7 @@ import { PermissionGate } from "@/core/components/auth/PermissionGate";
 import Input from "@/core/components/form/input/InputField";
 import TextArea from "@/core/components/form/input/TextArea";
 import Switch from "@/core/components/form/switch/Switch";
-import { RichTextEditor } from "@/core/components/rich-text";
+import { RichTextEditor, RichTextPreview } from "@/core/components/rich-text";
 import PlaceholderSelector from "@/core/components/email-placeholder/PlaceholderSelector";
 import { useEmailPlaceholders } from "@/core/components/email-placeholder/useEmailPlaceholders";
 import { useTranslation } from "@/core/hooks/useTranslation";
@@ -35,6 +35,7 @@ import { capitalizeWords } from "@/core/utils/stringFormatters";
 import Select from "@/core/components/form/Select";
 import { describeRichTextInspection, inspectRichTextHtml, isRichTextHtmlEmpty, type RichTextHtmlInspection } from "@/core/utils/richTextSchema";
 import { resolveEmailPlaceholderLabel } from "@/core/utils/emailPlaceholder";
+import { createPreviewTokenResolver } from "@/core/utils/messageTemplatePreview";
 import {
   useCreateMessageTemplateMutation,
   useGetMessageTemplateByIdQuery,
@@ -116,6 +117,9 @@ const MessageTemplateFormModal: React.FC<MessageTemplateFormModalProps> = ({
   // Which field the body is edited in. A record the editor cannot represent opens in
   // the raw HTML field, so nothing is lost without the admin seeing it first.
   const [usesRawBody, setUsesRawBody] = useState(false);
+  // Preview is a read-only view of the same `body`, not a second field: nothing is
+  // written back from it.
+  const [isPreview, setIsPreview] = useState(false);
 
   // The one placeholder read, shared with Email Escalation through RTK Query's
   // cache: this component never fetches the definitions itself.
@@ -139,6 +143,13 @@ const MessageTemplateFormModal: React.FC<MessageTemplateFormModalProps> = ({
     labels: tokenLabels,
     removeLabel: (label: string) => t("crud.email_placeholder.chip.remove", { label })
   };
+
+  // What the preview puts where a field sits: a demo value for the fields a case
+  // escalation uses, `[label]` for anything else (see messageTemplatePreview.ts).
+  const resolvePreviewToken = useMemo(
+    () => createPreviewTokenResolver(tokenLabels),
+    [tokenLabels]
+  );
 
   // Known kinds plus whatever is already stored, so a template made by another
   // feature can still be opened and saved without changing its type.
@@ -332,12 +343,28 @@ const MessageTemplateFormModal: React.FC<MessageTemplateFormModalProps> = ({
             {/* The editor's editable element carries this id, so the label is
                 associated; the raw HTML fallback field has no id prop, so the label
                 then points at nothing rather than at a missing element. */}
-            <label
-              htmlFor={isRawBodyField ? undefined : BODY_FIELD_ID}
-              className="text-sm font-medium text-gray-700 dark:text-gray-200"
-            >
-              {t("crud.message_template.form.body.label")}
-            </label>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor={isRawBodyField ? undefined : BODY_FIELD_ID}
+                className="text-sm font-medium text-gray-700 dark:text-gray-200"
+              >
+                {t("crud.message_template.form.body.label")}
+              </label>
+
+              {/* Preview stays available for the raw-HTML fallback too: it is the one
+                  way to see what the stored markup turns into. */}
+              <Button
+                size="xxs"
+                variant={isPreview ? "outline-primary" : "outline"}
+                onClick={() => setIsPreview((current) => !current)}
+                disabled={isSaving}
+                aria-pressed={isPreview}
+              >
+                {isPreview
+                  ? t("crud.message_template.form.body.preview.action.edit")
+                  : t("crud.message_template.form.body.preview.action.preview")}
+              </Button>
+            </div>
 
             {isBodyIncompatible && (
               <div className="mt-2 rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-500/40 dark:bg-yellow-500/10">
@@ -364,7 +391,10 @@ const MessageTemplateFormModal: React.FC<MessageTemplateFormModalProps> = ({
             )}
 
             <div className="mt-2">
-              {isRawBodyField ? (
+              {/* The editor stays MOUNTED while previewing (hidden) so the draft and
+                  its undo history survive a toggle; the preview is a read-only view
+                  of the same `body` string. */}
+              {!isPreview && (isRawBodyField ? (
                 <TextArea
                   value={body}
                   rows={12}
@@ -408,6 +438,25 @@ const MessageTemplateFormModal: React.FC<MessageTemplateFormModalProps> = ({
                     />
                   )}
                 />
+              ))}
+
+              {isPreview && (
+                <div className="rounded-lg border border-gray-300 bg-white shadow-theme-xs dark:border-gray-700 dark:bg-gray-900">
+                  {isRichTextHtmlEmpty(body) ? (
+                    <p className="px-4 py-3 text-sm text-gray-400 dark:text-gray-500">
+                      {t("crud.message_template.form.body.preview.empty")}
+                    </p>
+                  ) : (
+                    <RichTextPreview
+                      html={body}
+                      resolveToken={resolvePreviewToken}
+                      ariaLabel={t("crud.message_template.form.body.preview.action.preview")}
+                    />
+                  )}
+                  <p className="border-t border-gray-100 px-4 py-2 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400">
+                    {t("crud.message_template.form.body.preview.hint")}
+                  </p>
+                </div>
               )}
             </div>
 

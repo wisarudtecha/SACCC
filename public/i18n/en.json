@@ -3898,6 +3898,14 @@
           "placeholder": "Type your message here.",
           "required": "Email body is required",
           "hint": "Type your message, then add case data with Quick insert or Insert data — there is no code to type.",
+          "preview": {
+            "action": {
+              "preview": "Preview",
+              "edit": "Back to editing"
+            },
+            "hint": "Sample data - not a real case.",
+            "empty": "Nothing to preview yet."
+          },
           "incompatible": {
             "title": "This template contains HTML the editor cannot keep",
             "detail": "Would be lost when saving from the editor: {{elements}}",
@@ -3910,10 +3918,16 @@
           "hint": "The server rejects deactivation of a template email escalation still uses."
         }
       },
-      "view": {
+      "view": {
         "title": "Message Template Details",
-        "body": "Message Body (HTML source)",
-        "body_empty": "This template has no body."
+        "body": "Message Body",
+        "body_empty": "This template has no body.",
+        "tab": {
+          "preview": "Preview",
+          "source": "HTML source"
+        },
+        "preview_hint": "Sample data - not a real case.",
+        "source_hint": "Data fields are shown by name instead of their code."
       },
       "delete": {
         "title": "Delete Message Template",

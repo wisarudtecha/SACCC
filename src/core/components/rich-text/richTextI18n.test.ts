@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { RICH_TEXT_LABELS } from "./richTextLabels";
 
-/** Keys the Email Template form asks for when wiring the editor and its fallback. */
+/** Keys the Message Template form asks for when wiring the editor and its fallback. */
 const MESSAGE_TEMPLATE_BODY_KEYS = [
   "crud.message_template.form.body.label",
   "crud.message_template.form.body.placeholder",
@@ -23,6 +23,20 @@ const MESSAGE_TEMPLATE_BODY_KEYS = [
   "crud.message_template.form.body.incompatible.detail",
   "crud.message_template.form.body.incompatible.use_raw",
   "crud.message_template.form.body.incompatible.use_editor"
+];
+
+/** Keys the Preview toggle (form) and the View modal ask for. */
+const MESSAGE_TEMPLATE_PREVIEW_KEYS = [
+  "crud.message_template.form.body.preview.action.preview",
+  "crud.message_template.form.body.preview.action.edit",
+  "crud.message_template.form.body.preview.hint",
+  "crud.message_template.form.body.preview.empty",
+  "crud.message_template.view.body",
+  "crud.message_template.view.body_empty",
+  "crud.message_template.view.tab.preview",
+  "crud.message_template.view.tab.source",
+  "crud.message_template.view.preview_hint",
+  "crud.message_template.view.source_hint"
 ];
 
 /**
@@ -66,6 +80,7 @@ const resolveKey = (catalog: Record<string, unknown>, key: string): unknown =>
 const ALL_KEYS = [
   ...Object.values(RICH_TEXT_LABELS),
   ...MESSAGE_TEMPLATE_BODY_KEYS,
+  ...MESSAGE_TEMPLATE_PREVIEW_KEYS,
   ...DATA_FIELD_KEYS
 ];
 

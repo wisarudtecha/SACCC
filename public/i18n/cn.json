@@ -3787,6 +3787,14 @@
           "placeholder": "在此输入消息内容",
           "required": "邮件内容为必填项",
           "hint": "输入消息内容后，用「快速插入」或「插入数据」添加系统数据，无需输入任何代码。",
+          "preview": {
+            "action": {
+              "preview": "预览",
+              "edit": "返回编辑"
+            },
+            "hint": "示例数据 — 并非真实数据",
+            "empty": "暂无可预览的内容"
+          },
           "incompatible": {
             "title": "此模板包含编辑器无法保留的 HTML",
             "detail": "从编辑器保存时将丢失：{{elements}}",
@@ -3801,8 +3809,14 @@
       },
       "view": {
         "title": "消息模板详情",
-        "body": "消息内容（HTML 源码）",
-        "body_empty": "此模板暂无内容"
+        "body": "消息内容",
+        "body_empty": "此模板暂无内容",
+        "tab": {
+          "preview": "预览",
+          "source": "HTML 源码"
+        },
+        "preview_hint": "示例数据 — 并非真实数据",
+        "source_hint": "数据字段以名称显示，而非代码。"
       },
       "delete": {
         "title": "删除消息模板",
