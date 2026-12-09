@@ -1,4 +1,10 @@
 {
+  "0.116.0": {
+    "date": "2026-12-09",
+    "segment": "MINOR",
+    "notes": "feat(core): a message template can be previewed before it is used\n- The template form has a Preview that shows the message the way a recipient will read it, with formatting and data fields filled in, instead of leaving the admin to picture what the markup produces.\n- Data fields are shown with sample values, and the preview says so, so nobody mistakes a sample name or case number for a real one.\n- Opening a saved template now shows that preview first, with the underlying HTML available on a separate tab for anyone who needs it.\n- The preview only displays what the editor can produce: anything else in a stored template is shown as plain words rather than interpreted, and a link in the preview can be read but not followed, so a click cannot abandon a half-finished form.",
+    "author": "Wisarud Techa"
+  },
   "0.115.0": {
     "date": "2026-12-09",
     "segment": "MINOR",
