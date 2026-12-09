@@ -1,4 +1,10 @@
 {
+  "0.115.0": {
+    "date": "2026-12-09",
+    "segment": "MINOR",
+    "notes": "feat(core): Email Templates becomes Message Templates\n- The screen is now called Message Templates and a template carries the kind of message it is for, instead of every template being an email by definition. The list shows templates of every kind the server holds, and the form offers the kinds available today.\n- The screen is now reached as Message Templates in the System Configuration menu. The previous Email Templates address no longer exists, so a bookmark saved yesterday needs updating.\nfeat(core): placeholder data appears as a labelled chip, not as code\n- Placeholders are no longer typed or shown as {{caseId}}: they appear inside the message as a small labelled chip, are inserted from the picker, and read as data rather than as syntax.\n- A chip can be selected and formatted like ordinary text - bold, a heading, a list - and removed in one action rather than one character at a time.\n- No screen in this area shows the underlying placeholder syntax any more; the hints, the picker and its tooltips use plain wording.\n- The placeholder picker now stays inside the window instead of extending past the edge.",
+    "author": "Wisarud Techa"
+  },
   "0.114.0": {
     "date": "2026-12-08",
     "segment": "MINOR",
