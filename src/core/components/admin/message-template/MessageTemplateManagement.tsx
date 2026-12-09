@@ -1,4 +1,4 @@
-// src/core/components/admin/email-template/EmailTemplateManagement.tsx
+// src/core/components/admin/message-template/MessageTemplateManagement.tsx
 //
 // Email Templates list (System Configuration). Phase 0: basic CRUD only.
 //
@@ -35,22 +35,21 @@ import {
   readMessageTemplateListTotals,
   toMessageTemplateList
 } from "@/core/utils/messageTemplate";
-import EmailTemplateDeleteDialog from "./EmailTemplateDeleteDialog";
-import EmailTemplateFormModal from "./EmailTemplateFormModal";
-import EmailTemplateViewModal from "./EmailTemplateViewModal";
+import MessageTemplateDeleteDialog from "./MessageTemplateDeleteDialog";
+import MessageTemplateFormModal from "./MessageTemplateFormModal";
+import MessageTemplateViewModal from "./MessageTemplateViewModal";
 import {
-  EMAIL_TEMPLATE_DELETE_PERMISSION,
-  EMAIL_TEMPLATE_MANAGE_PERMISSION
+  MESSAGE_TEMPLATE_DELETE_PERMISSION,
+  MESSAGE_TEMPLATE_MANAGE_PERMISSION
 } from "./permissions";
 
-/** This module only ever lists/manages email templates. */
-const TEMPLATE_TYPE = "email";
+/** Field list this page reads; the kind is chosen per template in the form. */
 const DEFAULT_PAGE_SIZE = 10;
 
 // The whole route is gated by `settings.view`; write actions use the shared
 // constants so the list, View -> Edit and Edit -> Delete stay in step.
-const MANAGE_PERMISSION = EMAIL_TEMPLATE_MANAGE_PERMISSION;
-const DELETE_PERMISSION = EMAIL_TEMPLATE_DELETE_PERMISSION;
+const MANAGE_PERMISSION = MESSAGE_TEMPLATE_MANAGE_PERMISSION;
+const DELETE_PERMISSION = MESSAGE_TEMPLATE_DELETE_PERMISSION;
 
 const StatusBadge: React.FC<{ active: boolean }> = ({ active }) => {
   const { t } = useTranslation();
@@ -70,7 +69,7 @@ const StatusBadge: React.FC<{ active: boolean }> = ({ active }) => {
   );
 };
 
-const EmailTemplateManagement: React.FC = () => {
+const MessageTemplateManagement: React.FC = () => {
   const { t } = useTranslation();
   const { toasts, addToast, removeToast } = useToast();
 
@@ -83,8 +82,10 @@ const EmailTemplateManagement: React.FC = () => {
   const [deleteTarget, setDeleteTarget] = useState<Pick<MessageTemplate, "id" | "name"> | null>(null);
 
   const pageStart = (page - 1) * pageSize;
+  // No `type` filter: this screen is now the home of every message template, so a
+  // record another feature creates (once the backend accepts another kind) must not
+  // be invisible here.
   const { data: response, isLoading, isError, refetch } = useGetMessageTemplatesQuery({
-    type: TEMPLATE_TYPE,
     start: pageStart,
     length: pageSize
   });
@@ -160,10 +161,10 @@ const EmailTemplateManagement: React.FC = () => {
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-            {t("crud.email_template.list.title")}
+            {t("crud.message_template.list.title")}
           </h3>
           <p className="text-sm text-gray-500 dark:text-gray-400">
-            {t("crud.email_template.list.subtitle")}
+            {t("crud.message_template.list.subtitle")}
           </p>
         </div>
 
@@ -174,7 +175,7 @@ const EmailTemplateManagement: React.FC = () => {
             className="h-11"
             startIcon={<PlusIcon className="h-4 w-4 fill-current" />}
           >
-            {t("crud.email_template.action.add")}
+            {t("crud.message_template.action.add")}
           </Button>
         </PermissionGate>
       </div>
@@ -186,7 +187,7 @@ const EmailTemplateManagement: React.FC = () => {
       ) : isError ? (
         <div className="py-12 text-center">
           <p className="mb-4 text-red-500 dark:text-red-400">
-            {t("crud.email_template.toast.load_error")}
+            {t("crud.message_template.toast.load_error")}
           </p>
           <Button onClick={() => refetch()} variant="primary">
             {t("common.retry")}
@@ -195,12 +196,12 @@ const EmailTemplateManagement: React.FC = () => {
       ) : templates.length === 0 ? (
         <div className="py-12 text-center">
           <p className="text-lg text-gray-500 dark:text-gray-400">
-            {t("crud.email_template.list.empty.title")}
+            {t("crud.message_template.list.empty.title")}
           </p>
           <p className="mt-1 text-sm text-gray-400 dark:text-gray-500">
             {page > 1
-              ? t("crud.email_template.list.empty.page")
-              : t("crud.email_template.list.empty.hint")}
+              ? t("crud.message_template.list.empty.page")
+              : t("crud.message_template.list.empty.hint")}
           </p>
         </div>
       ) : (
@@ -213,19 +214,19 @@ const EmailTemplateManagement: React.FC = () => {
                     isHeader
                     className="px-6 py-3 text-center text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400"
                   >
-                    {t("crud.email_template.list.header.name")}
+                    {t("crud.message_template.list.header.name")}
                   </TableCell>
                   <TableCell
                     isHeader
                     className="px-6 py-3 text-center text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400"
                   >
-                    {t("crud.email_template.list.header.type")}
+                    {t("crud.message_template.list.header.type")}
                   </TableCell>
                   <TableCell
                     isHeader
                     className="px-6 py-3 text-center text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400"
                   >
-                    {t("crud.email_template.list.header.status")}
+                    {t("crud.message_template.list.header.status")}
                   </TableCell>
                   <TableCell
                     isHeader
@@ -257,11 +258,11 @@ const EmailTemplateManagement: React.FC = () => {
                           size="xs"
                           variant="outline-info"
                           onClick={() => setViewTemplateId(template.id)}
-                          title={t("crud.email_template.action.view")}
-                          ariaLabel={t("crud.email_template.action.view")}
+                          title={t("crud.message_template.action.view")}
+                          ariaLabel={t("crud.message_template.action.view")}
                         >
                           <EyeIcon className="h-4 w-4 fill-current" />
-                          {t("crud.email_template.action.view")}
+                          {t("crud.message_template.action.view")}
                         </Button>
 
                         <PermissionGate permission={MANAGE_PERMISSION}>
@@ -269,11 +270,11 @@ const EmailTemplateManagement: React.FC = () => {
                             size="xs"
                             variant="warning"
                             onClick={() => openEdit(template)}
-                            title={t("crud.email_template.action.edit")}
-                            ariaLabel={t("crud.email_template.action.edit")}
+                            title={t("crud.message_template.action.edit")}
+                            ariaLabel={t("crud.message_template.action.edit")}
                           >
                             <PencilIcon className="h-4 w-4" />
-                            {t("crud.email_template.action.edit")}
+                            {t("crud.message_template.action.edit")}
                           </Button>
                         </PermissionGate>
 
@@ -282,11 +283,11 @@ const EmailTemplateManagement: React.FC = () => {
                             size="xs"
                             variant="outline-error"
                             onClick={() => setDeleteTarget({ id: template.id, name: template.name })}
-                            title={t("crud.email_template.action.delete")}
-                            ariaLabel={t("crud.email_template.action.delete")}
+                            title={t("crud.message_template.action.delete")}
+                            ariaLabel={t("crud.message_template.action.delete")}
                           >
                             <TrashBinIcon className="h-4 w-4" />
-                            {t("crud.email_template.action.delete")}
+                            {t("crud.message_template.action.delete")}
                           </Button>
                         </PermissionGate>
                       </div>
@@ -315,12 +316,15 @@ const EmailTemplateManagement: React.FC = () => {
       <ToastContainer toasts={toasts} onRemove={removeToast} />
 
       {formMode && (
-        <EmailTemplateFormModal
+        <MessageTemplateFormModal
           // Remount per target so the form never carries the previous template's
           // fields (or its "already populated" flag) into a different record.
           key={`${formMode}-${formTemplateId ?? "new"}`}
           mode={formMode}
           templateId={formTemplateId}
+          // Kinds already in use, so the picker keeps offering them even if this
+          // module's own list does not mention them.
+          availableTypes={Array.from(new Set(templates.map((template) => template.type)))}
           onClose={closeForm}
           onSaved={handleSaved}
           onDelete={openDeleteFromForm}
@@ -329,7 +333,7 @@ const EmailTemplateManagement: React.FC = () => {
       )}
 
       {viewTemplateId && (
-        <EmailTemplateViewModal
+        <MessageTemplateViewModal
           templateId={viewTemplateId}
           onClose={() => setViewTemplateId(null)}
           onEdit={() => openEditFromView(viewTemplateId)}
@@ -337,7 +341,7 @@ const EmailTemplateManagement: React.FC = () => {
       )}
 
       {deleteTarget && (
-        <EmailTemplateDeleteDialog
+        <MessageTemplateDeleteDialog
           template={deleteTarget}
           onClose={() => setDeleteTarget(null)}
           onDeleted={handleDeleted}
@@ -348,4 +352,4 @@ const EmailTemplateManagement: React.FC = () => {
   );
 };
 
-export default EmailTemplateManagement;
+export default MessageTemplateManagement;

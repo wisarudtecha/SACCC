@@ -1266,7 +1266,7 @@
                 "device": "Device Management",
                 "skill": "Skill Management",
                 "case_result": "Case Result Management",
-                "email_template": "Email Templates",
+                "message_template": "Message Templates",
                 "email_escalation": "Email Escalation",
                 "area": "Area Management",
                 "area_template": "Area Templates",
@@ -3862,26 +3862,26 @@
         "inactive": "Inactive Case Results"
       }
     },
-    "email_template": {
-      "name": "Email Template",
+    "message_template": {
+      "name": "Message Template",
       "list": {
-        "title": "Email Templates",
-        "subtitle": "Reusable email bodies for notifications and escalations.",
+        "title": "Message Templates",
+        "subtitle": "Reusable message bodies for notifications and escalations.",
         "header": {
           "name": "Template Name",
           "type": "Type",
           "status": "Status"
         },
         "empty": {
-          "title": "No email templates yet",
-          "hint": "Add your first email template to get started.",
+          "title": "No message templates yet",
+          "hint": "Add your first message template to get started.",
           "page": "There are no templates on this page."
         }
       },
       "form": {
         "header": {
-          "create": "New Email Template",
-          "edit": "Edit Email Template"
+          "create": "New Message Template",
+          "edit": "Edit Message Template"
         },
         "loading": "Loading template...",
         "name": {
@@ -3891,13 +3891,13 @@
         },
         "type": {
           "label": "Template Type",
-          "hint": "Email templates are always type \"email\"."
+          "hint": "Pick the kind of message this template is for. More kinds appear here once the server supports them."
         },
         "body": {
-          "label": "Email Body",
-          "placeholder": "Dear {{assigneeName}},",
+          "label": "Message Body",
+          "placeholder": "Type your message here.",
           "required": "Email body is required",
-          "hint": "Formatting and placeholders such as {{caseId}} are saved as HTML for the email.",
+          "hint": "Type your message, then add case data with Quick insert or Insert data — there is no code to type.",
           "incompatible": {
             "title": "This template contains HTML the editor cannot keep",
             "detail": "Would be lost when saving from the editor: {{elements}}",
@@ -3911,12 +3911,12 @@
         }
       },
       "view": {
-        "title": "Email Template Details",
-        "body": "Email Body (HTML source)",
+        "title": "Message Template Details",
+        "body": "Message Body (HTML source)",
         "body_empty": "This template has no body."
       },
       "delete": {
-        "title": "Delete Email Template",
+        "title": "Delete Message Template",
         "message": "Are you sure you want to delete \"{{name}}\"? This action cannot be undone.",
         "notice": "If email escalation still uses this template, the server will reject the deletion.",
         "deleting": "Deleting..."
@@ -3933,29 +3933,36 @@
         "close": "Close"
       },
       "toast": {
-        "created": "Email template created successfully",
-        "updated": "Email template updated successfully",
-        "deleted": "Email template deleted successfully",
-        "save_error": "Failed to save email template",
-        "delete_error": "Failed to delete email template",
-        "load_error": "Failed to load email template"
+        "created": "Message template created successfully",
+        "updated": "Message template updated successfully",
+        "deleted": "Message template deleted successfully",
+        "save_error": "Failed to save message template",
+        "delete_error": "Failed to delete message template",
+        "load_error": "Failed to load message template"
       }
     },
     "email_placeholder": {
-      "name": "Placeholder",
-      "trigger": "Insert Placeholder",
-      "title": "Insert Placeholder",
+      "name": "Data field",
+      "trigger": "Insert data",
+      "title": "Insert data",
+      "hint": "The system fills these in with the real values when the email is sent.",
+      "quick": {
+        "label": "Quick insert"
+      },
+      "chip": {
+        "remove": "Remove {{label}}"
+      },
       "search": {
-        "label": "Search placeholders",
-        "placeholder": "Search by name, key or token..."
+        "label": "Search data fields",
+        "placeholder": "Search by name..."
       },
-      "loading": "Loading placeholders...",
-      "error": "Failed to load placeholders",
+      "loading": "Loading data fields...",
+      "error": "Failed to load data fields",
       "empty": {
-        "title": "No placeholders available",
-        "hint": "The server returned no placeholder variables."
+        "title": "No data fields available",
+        "hint": "The server returned no data fields."
       },
-      "empty_search": "No placeholders match \"{{term}}\".",
+      "empty_search": "No data fields match \"{{term}}\".",
       "example": "e.g. {{value}}",
       "action": {
         "close": "Close"
@@ -4007,7 +4014,7 @@
         "subject": {
           "label": "Email Subject",
           "placeholder": "e.g. Case {{caseId}} requires attention",
-          "hint": "Insert a placeholder to add the variable at the cursor."
+          "hint": "Insert data to add the value at the cursor."
         }
       },
       "draft": {

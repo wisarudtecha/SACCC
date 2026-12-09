@@ -36,14 +36,20 @@ export interface MessageTemplate {
   active: boolean;
 }
 
-/** Query arguments for `GetMessageTemplateLists` (server-side pagination). */
+/**
+ * Query arguments for `GetMessageTemplateLists` (server-side pagination).
+ *
+ * `type` is optional and OMITTED by this module: the list shows every kind, so a
+ * template created for another feature is not hidden. Verified 2026-12-09 that the
+ * BFF answers all rows when the filter is absent.
+ */
 export interface MessageTemplateListParams {
-  type: string;
+  type?: string;
   start: number;
   length: number;
 }
 
-/** `MessageTemplateInput` - type is fixed to `email` by this module. */
+/** `MessageTemplateInput` — `type` is chosen in the form (see `MESSAGE_TEMPLATE_TYPES`). */
 export interface MessageTemplateCreateData {
   name: string;
   type: string;
@@ -53,10 +59,12 @@ export interface MessageTemplateCreateData {
 
 /**
  * `MessageTemplateUpdateInput` minus `id`, which travels in the URL and is merged
- * into the GraphQL input by `buildGraphQLQuery`'s path params.
+ * into the GraphQL input by `buildGraphQLQuery`'s path params. `type` is included
+ * because the field is editable.
  */
 export interface MessageTemplateUpdateData {
   name: string;
+  type: string;
   body: string;
   active: boolean;
 }

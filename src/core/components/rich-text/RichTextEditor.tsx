@@ -74,6 +74,29 @@ export interface RichTextEditorProps {
    * stays unaware of placeholders and of any other module.
    */
   renderToolbarActions?: (insertText: (text: string) => void) => ReactNode;
+  /**
+   * Extra actions rendered in a strip under the writing area, given the same
+   * inserter. This is where the most-used fields live as one-click chips: outside
+   * the toolbar, so inserting one needs no popover.
+   */
+  renderFooterActions?: (insertText: (text: string) => void) => ReactNode;
+  /**
+   * Turns `{{key}}` tokens already in the content into removable badges that show
+   * a translated label. The document keeps the raw token, so the HTML submitted to
+   * the backend is unchanged and the badge can be formatted like ordinary text.
+   *
+   * `labels` must be a stable reference (memoize it): the editor refreshes the
+   * badges whenever it changes.
+   */
+  tokenChips?: TokenChipSetup;
+}
+
+/** Label source + wording for token badges (see `tokenChips` above). */
+export interface TokenChipSetup {
+  /** Variable key -> label in the active language. Keys absent here stay as text. */
+  labels: Record<string, string>;
+  /** Accessible name of a badge's remove control, e.g. `Remove {{label}}`. */
+  removeLabel: (label: string) => string;
 }
 
 const RichTextEditor: React.FC<RichTextEditorProps> = ({
@@ -85,11 +108,28 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   ariaLabel,
   ariaDescribedBy,
   isInvalid = false,
-  renderToolbarActions
+  renderToolbarActions,
+  renderFooterActions,
+  tokenChips
 }) => {
+  // Read by the decoration plugin at draw time, so the extension list can be
+  // created once while the labels keep up with the placeholder source and the
+  // active language. The setup object is captured whole to keep both callbacks in
+  // step with the latest render.
+  const tokenChipsRef = useRef(tokenChips);
+  tokenChipsRef.current = tokenChips;
+
   // Created once: rebuilding the extension list on a render would rebuild the
   // editor's schema.
-  const extensions = useMemo(() => createRichTextExtensions(), []);
+  const extensions = useMemo(
+    () =>
+      createRichTextExtensions({
+        resolveTokenLabel: (key) => tokenChipsRef.current?.labels[key] ?? null,
+        renderTokenRemoveLabel: (label) =>
+          tokenChipsRef.current?.removeLabel(label) ?? label
+      }),
+    []
+  );
 
   // The last HTML this editor produced. `value` equals it after our own edits,
   // which is how an echo from the parent is told apart from a real external change.
@@ -200,6 +240,16 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
       selector: ({ editor: instance }) => (instance ? instance.isEmpty : true)
     }) ?? true;
 
+  // Badges are computed from the labels the plugin reads, not from the document,
+  // so a transaction that changes nothing is what asks ProseMirror to redraw them.
+  // It does not emit `onChange` (the document is untouched).
+  useEffect(() => {
+    if (!editor) {
+      return;
+    }
+    editor.view.dispatch(editor.state.tr.setMeta("tokenChipsRefresh", true));
+  }, [editor, tokenChips?.labels]);
+
   /**
    * Insert plain text at the current selection (replacing it when there is one).
    * The behaviour itself lives in `richTextInsertion.ts`, where it is proven
@@ -216,6 +266,7 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
   );
 
   const toolbarActions = renderToolbarActions ? renderToolbarActions(insertText) : undefined;
+  const footerActions = renderFooterActions ? renderFooterActions(insertText) : undefined;
 
   const wrapperClasses = [
     "relative rounded-lg border bg-transparent shadow-theme-xs",
@@ -243,6 +294,14 @@ const RichTextEditor: React.FC<RichTextEditorProps> = ({
           </p>
         )}
       </div>
+
+      {footerActions && (
+        // Below the writing area and outside the formatting bar, so the one-click
+        // fields are always visible without opening anything.
+        <div className="flex flex-wrap items-center gap-2 border-t border-gray-200 px-3 py-2 dark:border-gray-700">
+          {footerActions}
+        </div>
+      )}
     </div>
   );
 };

@@ -103,18 +103,29 @@ const triggerFor = (level: 1 | 2 | 3) => {
 const openSelector = async (level: 1 | 2 | 3) => {
   await act(async () => {
     triggerFor(level).click();
-    // The dialog moves focus into the search field on the next frame.
-    await new Promise((resolve) => setTimeout(resolve, 30));
+    // The panel opens on the searchable list itself; focus moves to the search
+    // field on the next frame.
+    await new Promise((resolve) => setTimeout(resolve, 40));
   });
 };
 
 const dialogText = (level: 1 | 2 | 3) =>
   levelSection(level)?.querySelector("[role='dialog']")?.textContent ?? "";
 
-const choosePlaceholder = async (level: 1 | 2 | 3, token: string) => {
-  const option = levelSection(level)?.querySelector<HTMLButtonElement>(`button[title='${token}']`);
+/**
+ * Pick a field by the LABEL the admin reads, which is all the selector shows: the
+ * `{{key}}` form is deliberately absent from both the row and its tooltip, so the
+ * test must not depend on it either.
+ */
+const choosePlaceholder = async (level: 1 | 2 | 3, label: string) => {
+  const options = [...(levelSection(level)?.querySelectorAll<HTMLButtonElement>("[role='dialog'] button") ?? [])];
+  const option = options.find((button) => {
+    // The row's first line is the label; a description or example sits below it.
+    const shown = button.querySelector("span")?.textContent ?? button.textContent;
+    return shown?.trim() === label;
+  });
   if (!option) {
-    throw new Error(`Placeholder ${token} is not listed for level ${level}`);
+    throw new Error(`Placeholder "${label}" is not listed for level ${level}`);
   }
   await act(async () => {
     option.click();
@@ -161,7 +172,7 @@ describe("EmailEscalationManagement", () => {
     });
 
     await openSelector(1);
-    await choosePlaceholder(1, "{{caseId}}");
+    await choosePlaceholder(1, "Case ID");
 
     expect(subjectInput(1)?.value).toBe("New Case {{caseId}} requires attention");
     // Focus goes back to the field, with the caret after the inserted token.
@@ -179,11 +190,11 @@ describe("EmailEscalationManagement", () => {
     });
 
     await openSelector(1);
-    await choosePlaceholder(1, "{{caseId}}");
+    await choosePlaceholder(1, "Case ID");
 
     // The second placeholder continues from the caret left by the first.
     await openSelector(1);
-    await choosePlaceholder(1, "{{customerName}}");
+    await choosePlaceholder(1, "Customer Name");
 
     expect(subjectInput(1)?.value).toBe("Case {{caseId}}{{customerName}}");
   });
@@ -195,7 +206,7 @@ describe("EmailEscalationManagement", () => {
       typeInto(subjectInput(1)!, "Level 1 ", 8);
     });
     await openSelector(1);
-    await choosePlaceholder(1, "{{caseId}}");
+    await choosePlaceholder(1, "Case ID");
 
     expect(subjectInput(1)?.value).toBe("Level 1 {{caseId}}");
     expect(subjectInput(2)?.value).toBe("");
@@ -206,7 +217,7 @@ describe("EmailEscalationManagement", () => {
       typeInto(subjectInput(2)!, "Follow-up ", 10);
     });
     await openSelector(2);
-    await choosePlaceholder(2, "{{customerName}}");
+    await choosePlaceholder(2, "Customer Name");
 
     expect(subjectInput(2)?.value).toBe("Follow-up {{customerName}}");
     expect(subjectInput(1)?.value).toBe("Level 1 {{caseId}}");
@@ -219,7 +230,7 @@ describe("EmailEscalationManagement", () => {
     // No caret was ever placed: the token goes to the end of an empty field,
     // which is the only place it can go.
     await openSelector(1);
-    await choosePlaceholder(1, "{{caseId}}");
+    await choosePlaceholder(1, "Case ID");
 
     expect(subjectInput(1)?.value).toBe("{{caseId}}");
   });

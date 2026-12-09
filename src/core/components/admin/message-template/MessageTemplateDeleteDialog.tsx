@@ -1,4 +1,4 @@
-// src/core/components/admin/email-template/EmailTemplateDeleteDialog.tsx
+// src/core/components/admin/message-template/MessageTemplateDeleteDialog.tsx
 //
 // Confirmation before deleting one Email Template.
 //
@@ -18,14 +18,14 @@ import {
 } from "@/core/utils/apiResponseStatus";
 import { useDeleteMessageTemplateMutation } from "@/core/store/api/messageTemplateApi";
 
-interface EmailTemplateDeleteDialogProps {
+interface MessageTemplateDeleteDialogProps {
   template: { id: string; name: string };
   onClose: () => void;
   onDeleted: (message: string) => void;
   onError: (message: string) => void;
 }
 
-const EmailTemplateDeleteDialog: React.FC<EmailTemplateDeleteDialogProps> = ({
+const MessageTemplateDeleteDialog: React.FC<MessageTemplateDeleteDialogProps> = ({
   template,
   onClose,
   onDeleted,
@@ -57,13 +57,13 @@ const EmailTemplateDeleteDialog: React.FC<EmailTemplateDeleteDialogProps> = ({
       if (!readDeleteOutcome(response)) {
         // Conclusive failures arrive as rejections, so this is the rare
         // unresolved-envelope case; treat it as a failure rather than pretend.
-        onError(readEnvelopeMessage(response) || t("crud.email_template.toast.delete_error"));
+        onError(readEnvelopeMessage(response) || t("crud.message_template.toast.delete_error"));
         return;
       }
-      onDeleted(readEnvelopeMessage(response) || t("crud.email_template.toast.deleted"));
+      onDeleted(readEnvelopeMessage(response) || t("crud.message_template.toast.deleted"));
     }
     catch (error) {
-      onError(readMutationError(error) || t("crud.email_template.toast.delete_error"));
+      onError(readMutationError(error) || t("crud.message_template.toast.delete_error"));
     }
     finally {
       setIsDeleting(false);
@@ -73,28 +73,28 @@ const EmailTemplateDeleteDialog: React.FC<EmailTemplateDeleteDialogProps> = ({
   return (
     <Modal isOpen onClose={handleClose} className="max-w-lg p-6">
       <h3 className="mb-4 pr-10 text-lg font-semibold text-gray-900 dark:text-white">
-        {t("crud.email_template.delete.title")}
+        {t("crud.message_template.delete.title")}
       </h3>
 
       <p className="text-sm text-gray-700 dark:text-gray-300">
-        {t("crud.email_template.delete.message", { name: template.name || template.id })}
+        {t("crud.message_template.delete.message", { name: template.name || template.id })}
       </p>
       <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-        {t("crud.email_template.delete.notice")}
+        {t("crud.message_template.delete.notice")}
       </p>
 
       <div className="mt-6 flex items-center justify-end gap-3 border-t border-gray-200 pt-6 dark:border-gray-700">
         <Button onClick={handleClose} variant="outline" disabled={isBusy}>
-          {t("crud.email_template.action.cancel")}
+          {t("crud.message_template.action.cancel")}
         </Button>
         <Button onClick={handleConfirm} variant="error" disabled={isBusy}>
           {isBusy
-            ? t("crud.email_template.delete.deleting")
-            : t("crud.email_template.action.delete")}
+            ? t("crud.message_template.delete.deleting")
+            : t("crud.message_template.action.delete")}
         </Button>
       </div>
     </Modal>
   );
 };
 
-export default EmailTemplateDeleteDialog;
+export default MessageTemplateDeleteDialog;

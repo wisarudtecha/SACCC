@@ -418,12 +418,12 @@ const SuperTopbar = (
         {
           // Core page (moved out of /cms): reusable HTML email bodies.
           icon: <Mail />,
-          name: t("navigation.super_app.topbar.more.menu.system_config.sub_menu.email_template"),
-          path: "/email-template",
+          name: t("navigation.super_app.topbar.more.menu.system_config.sub_menu.message_template"),
+          path: "/message-template",
           permission: permissions.hasPermission("settings.view")
         },
         {
-          // Core page, same reason as /email-template: the three escalation
+          // Core page, same reason as /message-template: the three escalation
           // levels and their subjects. The CMS sidebar cannot list it because it
           // renders under /cms while this route is mounted at the root.
           icon: <Mail />,

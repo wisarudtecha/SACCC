@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Editor } from "@tiptap/react";
 import { createRichTextExtensions } from "./richTextEditorExtensions";
 import { insertPlainTextAtSelection } from "./richTextInsertion";
+import { findTextTokens } from "./richTextTokens";
 
 let editor: Editor | null = null;
 
@@ -43,7 +44,21 @@ describe("insertPlainTextAtSelection", () => {
 
     insertPlainTextAtSelection(instance, "{{customerName}}");
 
-    expect(instance.getHTML()).toBe("<p>Dear {{customerName}},</p>");
+    // The separator space is part of the rule: it is what keeps the caret out of
+    // the badge (see the helper's doc comment).
+    expect(instance.getHTML()).toBe("<p>Dear {{customerName}} ,</p>");
+  });
+
+  it("leaves the caret past the token, so the badge can be drawn at once", () => {
+    const instance = createEditor("<p>Dear ,</p>");
+    placeCaret(instance, 6);
+
+    insertPlainTextAtSelection(instance, "{{customerName}}");
+
+    const token = findTextTokens("Dear {{customerName}} ,", 1)[0];
+    expect(instance.state.selection.from).toBeGreaterThan(token.to);
+    // One space between the token and the caret.
+    expect(instance.state.selection.from).toBe(token.to + 1);
   });
 
   it("replaces the current text selection instead of appending", () => {
@@ -53,10 +68,11 @@ describe("insertPlainTextAtSelection", () => {
 
     insertPlainTextAtSelection(instance, "{{caseId}}");
 
+    // A space already followed the selection, so none is added.
     expect(instance.getHTML()).toBe("<p>Case {{caseId}} requires attention</p>");
   });
 
-  it("leaves the caret right after the token so a second one follows it", () => {
+  it("leaves the caret after the separator so a second field follows it", () => {
     const instance = createEditor("<p>Hi</p>");
     // End of the paragraph's text: position 1 is inside, "Hi" is 2 characters.
     placeCaret(instance, 3);
@@ -65,7 +81,7 @@ describe("insertPlainTextAtSelection", () => {
     // No caret is set by hand between the calls: the insertion itself moves it.
     insertPlainTextAtSelection(instance, "{{b}}");
 
-    expect(instance.getHTML()).toBe("<p>Hi{{a}}{{b}}</p>");
+    expect(instance.getHTML()).toBe("<p>Hi{{a}} {{b}} </p>");
   });
 
   it("inserts a markup-looking token as literal text", () => {
@@ -90,7 +106,7 @@ describe("insertPlainTextAtSelection", () => {
 
     insertPlainTextAtSelection(instance, "{{assigneeName}}", remembered);
 
-    expect(instance.getHTML()).toBe("<p>Dear {{assigneeName}},</p>");
+    expect(instance.getHTML()).toBe("<p>Dear {{assigneeName}} ,</p>");
   });
 
   it("is a no-op for an empty token", () => {

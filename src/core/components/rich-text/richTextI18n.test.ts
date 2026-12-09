@@ -14,15 +14,37 @@ import { describe, expect, it } from "vitest";
 import { RICH_TEXT_LABELS } from "./richTextLabels";
 
 /** Keys the Email Template form asks for when wiring the editor and its fallback. */
-const EMAIL_TEMPLATE_BODY_KEYS = [
-  "crud.email_template.form.body.label",
-  "crud.email_template.form.body.placeholder",
-  "crud.email_template.form.body.required",
-  "crud.email_template.form.body.hint",
-  "crud.email_template.form.body.incompatible.title",
-  "crud.email_template.form.body.incompatible.detail",
-  "crud.email_template.form.body.incompatible.use_raw",
-  "crud.email_template.form.body.incompatible.use_editor"
+const MESSAGE_TEMPLATE_BODY_KEYS = [
+  "crud.message_template.form.body.label",
+  "crud.message_template.form.body.placeholder",
+  "crud.message_template.form.body.required",
+  "crud.message_template.form.body.hint",
+  "crud.message_template.form.body.incompatible.title",
+  "crud.message_template.form.body.incompatible.detail",
+  "crud.message_template.form.body.incompatible.use_raw",
+  "crud.message_template.form.body.incompatible.use_editor"
+];
+
+/**
+ * Keys the data-field selector and the token badges ask for. They are checked here
+ * because the escalation and template components mock `t` as `key => key`, so a key
+ * that only exists in `en` would ship as a dotted path on screen.
+ */
+const DATA_FIELD_KEYS = [
+  "crud.email_placeholder.title",
+  "crud.email_placeholder.trigger",
+  "crud.email_placeholder.hint",
+  "crud.email_placeholder.quick.label",
+  "crud.email_placeholder.chip.remove",
+  "crud.email_placeholder.search.label",
+  "crud.email_placeholder.search.placeholder",
+  "crud.email_placeholder.loading",
+  "crud.email_placeholder.error",
+  "crud.email_placeholder.empty.title",
+  "crud.email_placeholder.empty.hint",
+  "crud.email_placeholder.empty_search",
+  "crud.email_placeholder.example",
+  "crud.email_placeholder.action.close"
 ];
 
 const LANGUAGES = ["en", "th", "cn"] as const;
@@ -41,7 +63,11 @@ const resolveKey = (catalog: Record<string, unknown>, key: string): unknown =>
     return undefined;
   }, catalog);
 
-const ALL_KEYS = [...Object.values(RICH_TEXT_LABELS), ...EMAIL_TEMPLATE_BODY_KEYS];
+const ALL_KEYS = [
+  ...Object.values(RICH_TEXT_LABELS),
+  ...MESSAGE_TEMPLATE_BODY_KEYS,
+  ...DATA_FIELD_KEYS
+];
 
 describe("rich text catalogue keys", () => {
   for (const language of LANGUAGES) {
@@ -64,6 +90,15 @@ describe("rich text catalogue keys", () => {
     for (const language of LANGUAGES) {
       const catalog = readCatalog(language);
       expect(resolveKey(catalog, RICH_TEXT_LABELS.heading)).toContain("{{level}}");
+    }
+  });
+
+  it("keeps the parameters the selector interpolates", () => {
+    // A translation that drops `{{label}}` renders a sentence with a hole in it,
+    // which is worse than the raw key.
+    for (const language of LANGUAGES) {
+      const catalog = readCatalog(language);
+      expect(resolveKey(catalog, "crud.email_placeholder.chip.remove")).toContain("{{label}}");
     }
   });
 });

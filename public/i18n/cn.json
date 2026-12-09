@@ -1167,7 +1167,7 @@
                 "device": "设备管理",
                 "skill": "技能管理",
                 "case_result": "结案结果管理",
-                "email_template": "邮件模板",
+                "message_template": "消息模板",
                 "email_escalation": "Email Escalation",
                 "area": "区域管理",
                 "area_template": "区域模板",
@@ -3751,26 +3751,26 @@
         "inactive": "已停用结案结果"
       }
     },
-    "email_template": {
-      "name": "邮件模板",
+    "message_template": {
+      "name": "消息模板",
       "list": {
-        "title": "邮件模板",
-        "subtitle": "用于通知和升级的可复用邮件内容",
+        "title": "消息模板",
+        "subtitle": "用于通知与升级的可复用消息内容",
         "header": {
           "name": "模板名称",
           "type": "类型",
           "status": "状态"
         },
         "empty": {
-          "title": "暂无邮件模板",
-          "hint": "添加第一个邮件模板以开始使用",
+          "title": "暂无消息模板",
+          "hint": "添加第一个消息模板即可开始。",
           "page": "此页面没有模板"
         }
       },
       "form": {
         "header": {
-          "create": "新建邮件模板",
-          "edit": "编辑邮件模板"
+          "create": "新建消息模板",
+          "edit": "编辑消息模板"
         },
         "loading": "正在加载模板...",
         "name": {
@@ -3780,13 +3780,13 @@
         },
         "type": {
           "label": "模板类型",
-          "hint": "邮件模板的类型固定为 \"email\""
+          "hint": "选择该模板用于哪种消息；服务器支持更多类型后将在此显示。"
         },
         "body": {
-          "label": "邮件内容",
-          "placeholder": "Dear {{assigneeName}},",
+          "label": "消息内容",
+          "placeholder": "在此输入消息内容",
           "required": "邮件内容为必填项",
-          "hint": "格式和诸如 {{caseId}} 的占位符将以 HTML 保存，用于发送邮件",
+          "hint": "输入消息内容后，用「快速插入」或「插入数据」添加系统数据，无需输入任何代码。",
           "incompatible": {
             "title": "此模板包含编辑器无法保留的 HTML",
             "detail": "从编辑器保存时将丢失：{{elements}}",
@@ -3800,12 +3800,12 @@
         }
       },
       "view": {
-        "title": "邮件模板详情",
-        "body": "邮件内容（HTML 源码）",
+        "title": "消息模板详情",
+        "body": "消息内容（HTML 源码）",
         "body_empty": "此模板暂无内容"
       },
       "delete": {
-        "title": "删除邮件模板",
+        "title": "删除消息模板",
         "message": "确定要删除 \"{{name}}\" 吗？此操作无法撤销",
         "notice": "如果邮件升级仍在使用此模板，服务器将拒绝删除",
         "deleting": "正在删除..."
@@ -3822,29 +3822,36 @@
         "close": "关闭"
       },
       "toast": {
-        "created": "邮件模板创建成功",
-        "updated": "邮件模板更新成功",
-        "deleted": "邮件模板删除成功",
-        "save_error": "保存邮件模板失败",
-        "delete_error": "删除邮件模板失败",
-        "load_error": "加载邮件模板失败"
+        "created": "消息模板创建成功",
+        "updated": "消息模板更新成功",
+        "deleted": "消息模板删除成功",
+        "save_error": "保存消息模板失败",
+        "delete_error": "删除消息模板失败",
+        "load_error": "加载消息模板失败"
       }
     },
     "email_placeholder": {
-      "name": "Placeholder",
-      "trigger": "Insert Placeholder",
-      "title": "Insert Placeholder",
+      "name": "系统数据",
+      "trigger": "插入数据",
+      "title": "插入数据",
+      "hint": "发送邮件时，系统会自动替换为实际内容",
+      "quick": {
+        "label": "快速插入"
+      },
+      "chip": {
+        "remove": "移除 {{label}}"
+      },
       "search": {
-        "label": "Search placeholders",
-        "placeholder": "Search by name, key or token..."
+        "label": "搜索系统数据",
+        "placeholder": "按名称搜索……"
       },
-      "loading": "Loading placeholders...",
-      "error": "Failed to load placeholders",
+      "loading": "正在加载系统数据...",
+      "error": "加载系统数据失败",
       "empty": {
-        "title": "No placeholders available",
-        "hint": "The server returned no placeholder variables."
+        "title": "暂无可用的系统数据",
+        "hint": "服务器未返回任何数据项。"
       },
-      "empty_search": "No placeholders match \"{{term}}\".",
+      "empty_search": "没有与 \"{{term}}\" 匹配的数据项。",
       "example": "e.g. {{value}}",
       "action": {
         "close": "Close"
@@ -3896,7 +3903,7 @@
         "subject": {
           "label": "Email Subject",
           "placeholder": "e.g. Case {{caseId}} requires attention",
-          "hint": "Insert a placeholder to add the variable at the cursor."
+          "hint": "插入系统数据，在光标处添加对应的值。"
         }
       },
       "draft": {

@@ -1,4 +1,4 @@
-// src/core/components/admin/email-template/EmailTemplateFormModal.tsx
+// src/core/components/admin/message-template/MessageTemplateFormModal.tsx
 //
 // Create/Edit one Email Template.
 //
@@ -19,7 +19,7 @@
 // naming what would be lost, so an existing template is never silently rewritten.
 // `inspectRichTextHtml` decides that, and the "open in the editor anyway" action
 // keeps the lossy path available but explicit.
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Modal } from "@/core/components/ui/modal";
 import Button from "@/core/components/ui/button/Button";
 import { PermissionGate } from "@/core/components/auth/PermissionGate";
@@ -32,32 +32,40 @@ import { useEmailPlaceholders } from "@/core/components/email-placeholder/useEma
 import { useTranslation } from "@/core/hooks/useTranslation";
 import { readEnvelopeMessage, readMutationError } from "@/core/utils/apiResponseStatus";
 import { capitalizeWords } from "@/core/utils/stringFormatters";
-import {
-  describeRichTextInspection,
-  inspectRichTextHtml,
-  isRichTextHtmlEmpty,
-  type RichTextHtmlInspection
-} from "@/core/utils/richTextSchema";
+import Select from "@/core/components/form/Select";
+import { describeRichTextInspection, inspectRichTextHtml, isRichTextHtmlEmpty, type RichTextHtmlInspection } from "@/core/utils/richTextSchema";
+import { resolveEmailPlaceholderLabel } from "@/core/utils/emailPlaceholder";
 import {
   useCreateMessageTemplateMutation,
   useGetMessageTemplateByIdQuery,
   useUpdateMessageTemplateMutation,
 } from "@/core/store/api/messageTemplateApi";
 import { toMessageTemplate } from "@/core/utils/messageTemplate";
-import { EMAIL_TEMPLATE_DELETE_PERMISSION } from "./permissions";
+import { MESSAGE_TEMPLATE_DELETE_PERMISSION } from "./permissions";
 
-/** The only template kind this module manages. */
-const TEMPLATE_TYPE = "email";
+/**
+ * Template kinds this form offers even before any record exists.
+ *
+ * `email` is the only one the BFF currently accepts: a create with `type: "sms"`
+ * was refused with `status: "-1"` on 2026-12-09, which is why this is a picker over
+ * a known list rather than free text. Add a kind here once the backend accepts it.
+ */
+const MESSAGE_TEMPLATE_TYPES = ["email"] as const;
 
 /** Ids that tie the body label, hint and error to the editor's editable element. */
 const BODY_FIELD_ID = "message-template-body";
 const BODY_HINT_ID = "message-template-body-hint";
 const BODY_ERROR_ID = "message-template-body-error";
 
-interface EmailTemplateFormModalProps {
+interface MessageTemplateFormModalProps {
   mode: "create" | "edit";
   /** Required for edit; the latest record is re-read before the form is shown. */
   templateId?: string;
+  /**
+   * Kinds already in use, so the picker also offers a type another feature created.
+   * Ignored when it is just `email` — `MESSAGE_TEMPLATE_TYPES` already covers it.
+   */
+  availableTypes?: string[];
   onClose: () => void;
   onSaved: (message: string) => void;
   /** Edit only: hand the record to the delete confirmation dialog. */
@@ -65,15 +73,16 @@ interface EmailTemplateFormModalProps {
   onError: (message: string) => void;
 }
 
-const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
+const MessageTemplateFormModal: React.FC<MessageTemplateFormModalProps> = ({
   mode,
   templateId,
+  availableTypes,
   onClose,
   onSaved,
   onDelete,
   onError
 }) => {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const isEdit = mode === "edit";
 
   const [createMessageTemplate] = useCreateMessageTemplateMutation();
@@ -94,7 +103,7 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
   const [name, setName] = useState("");
   const [body, setBody] = useState("");
   const [active, setActive] = useState(true);
-  const [templateType, setTemplateType] = useState(TEMPLATE_TYPE);
+  const [templateType, setTemplateType] = useState<string>(MESSAGE_TEMPLATE_TYPES[0]);
   const [isPopulated, setIsPopulated] = useState(!isEdit);
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({ name: "", body: "" });
@@ -112,6 +121,41 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
   // cache: this component never fetches the definitions itself.
   const placeholderSource = useEmailPlaceholders();
 
+  // Key -> label in the active language, so a token already in the body is shown as
+  // "Country"/"ประเทศ" inside the editor instead of `{{country}}`. The document
+  // keeps the raw token, so what the backend receives is unchanged.
+  const tokenLabels = useMemo(() => {
+    const labels: Record<string, string> = {};
+    for (const placeholder of placeholderSource.placeholders) {
+      labels[placeholder.key] = resolveEmailPlaceholderLabel(placeholder, language);
+    }
+    return labels;
+  }, [placeholderSource.placeholders, language]);
+
+  // Rebuilt per render on purpose: the editor reads it through a ref and only
+  // redraws the badges when `labels` changes, so a fresh object costs nothing —
+  // whereas memoising on `t` would either warn or freeze the remove wording.
+  const tokenChips = {
+    labels: tokenLabels,
+    removeLabel: (label: string) => t("crud.email_placeholder.chip.remove", { label })
+  };
+
+  // Known kinds plus whatever is already stored, so a template made by another
+  // feature can still be opened and saved without changing its type.
+  const typeOptions = useMemo(() => {
+    const seen = new Set<string>();
+    const options: { value: string; label: string }[] = [];
+    for (const type of [...MESSAGE_TEMPLATE_TYPES, ...(availableTypes ?? []), templateType]) {
+      const value = typeof type === "string" ? type.trim() : "";
+      if (!value || seen.has(value)) {
+        continue;
+      }
+      seen.add(value);
+      options.push({ value, label: capitalizeWords(value) });
+    }
+    return options;
+  }, [availableTypes, templateType]);
+
   useEffect(() => {
     // Populate once: a tag invalidation from an unrelated mutation would
     // otherwise overwrite what the user has typed since the first load.
@@ -126,7 +170,7 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
     setName(template.name);
     setBody(template.body);
     setActive(template.active);
-    setTemplateType(template.type || TEMPLATE_TYPE);
+    setTemplateType(template.type || MESSAGE_TEMPLATE_TYPES[0]);
     setInitialValues({ name: template.name, body: template.body, active: template.active });
     setBodyInspection(inspection);
     setUsesRawBody(!inspection.isRepresentable);
@@ -162,12 +206,12 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
 
   const validate = (): boolean => {
     const next = {
-      name: name.trim() ? "" : t("crud.email_template.form.name.required"),
+      name: name.trim() ? "" : t("crud.message_template.form.name.required"),
       // The body is only checked for content; the submitted value stays untouched.
       // The editor serializes an untouched document as "<p></p>", which is not
       // content - a plain trim() would accept it and create an empty template. A
       // placeholder token does count, because it is text in the body.
-      body: isRichTextHtmlEmpty(body) ? t("crud.email_template.form.body.required") : ""
+      body: isRichTextHtmlEmpty(body) ? t("crud.message_template.form.body.required") : ""
     };
     setErrors(next);
     return !next.name && !next.body;
@@ -186,24 +230,26 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
       if (isEdit && templateId) {
         const response = await updateMessageTemplate({
           id: templateId,
-          data: { name: name.trim(), body, active }
+          // `type` is part of `MessageTemplateUpdateInput`, and the field is now
+          // editable, so the chosen kind travels with the rest of the record.
+          data: { name: name.trim(), type: templateType, body, active }
         }).unwrap();
-        onSaved(readEnvelopeMessage(response) || t("crud.email_template.toast.updated"));
+        onSaved(readEnvelopeMessage(response) || t("crud.message_template.toast.updated"));
       }
       else {
         const response = await createMessageTemplate({
           name: name.trim(),
-          type: TEMPLATE_TYPE,
+          type: templateType,
           body,
           active
         }).unwrap();
-        onSaved(readEnvelopeMessage(response) || t("crud.email_template.toast.created"));
+        onSaved(readEnvelopeMessage(response) || t("crud.message_template.toast.created"));
       }
     }
     catch (error) {
       // A conclusive backend failure is already an RTK rejection here, so the
       // server's own wording (e.g. the deactivation restriction) is what shows.
-      onError(readMutationError(error) || t("crud.email_template.toast.save_error"));
+      onError(readMutationError(error) || t("crud.message_template.toast.save_error"));
     }
     finally {
       setIsSaving(false);
@@ -211,8 +257,8 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
   };
 
   const title = isEdit
-    ? t("crud.email_template.form.header.edit")
-    : t("crud.email_template.form.header.create");
+    ? t("crud.message_template.form.header.edit")
+    : t("crud.message_template.form.header.create");
 
   const isWaitingForDetail = isEdit && isLoadingDetail;
 
@@ -230,12 +276,12 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
 
       {isWaitingForDetail ? (
         <p className="py-10 text-center text-gray-500 dark:text-gray-400">
-          {t("crud.email_template.form.loading")}
+          {t("crud.message_template.form.loading")}
         </p>
       ) : isEdit && isDetailError ? (
         <div className="py-10 text-center">
           <p className="mb-4 text-red-500 dark:text-red-400">
-            {t("crud.email_template.toast.load_error")}
+            {t("crud.message_template.toast.load_error")}
           </p>
           <Button onClick={() => refetchDetail()} variant="primary">
             {t("common.retry")}
@@ -245,12 +291,12 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
         <div className="space-y-4">
           <div>
             <label htmlFor="message-template-name" className="text-sm font-medium text-gray-700 dark:text-gray-200">
-              {t("crud.email_template.form.name.label")}
+              {t("crud.message_template.form.name.label")}
             </label>
             <Input
               id="message-template-name"
               value={name}
-              placeholder={t("crud.email_template.form.name.placeholder")}
+              placeholder={t("crud.message_template.form.name.placeholder")}
               onChange={(e) => setName(e.target.value)}
               error={Boolean(errors.name)}
               disabled={isSaving}
@@ -262,17 +308,23 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
 
           <div>
             <label htmlFor="message-template-type" className="text-sm font-medium text-gray-700 dark:text-gray-200">
-              {t("crud.email_template.form.type.label")}
+              {t("crud.message_template.form.type.label")}
             </label>
-            {/* Fixed, not a picker: Email is the only kind this module manages. */}
-            <Input
-              id="message-template-type"
-              value={capitalizeWords(templateType)}
-              disabled
-              readOnly
+            {/* Editable, because this module is meant to serve more than email later.
+                The options are the types this backend actually accepts plus the ones
+                already in use — a free Text input would let a typo create a template
+                no feature can find, and the API rejects kinds it does not know
+                (`sms` was refused with status "-1" on 2026-12-09). */}
+            <Select
+              options={typeOptions}
+              value={templateType}
+              onChange={setTemplateType}
+              disabled={isSaving}
+              placeholder={t("crud.message_template.form.type.label")}
+              className="text-sm"
             />
             <span className="text-xs text-gray-500 dark:text-gray-400">
-              {t("crud.email_template.form.type.hint")}
+              {t("crud.message_template.form.type.hint")}
             </span>
           </div>
 
@@ -284,16 +336,16 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
               htmlFor={isRawBodyField ? undefined : BODY_FIELD_ID}
               className="text-sm font-medium text-gray-700 dark:text-gray-200"
             >
-              {t("crud.email_template.form.body.label")}
+              {t("crud.message_template.form.body.label")}
             </label>
 
             {isBodyIncompatible && (
               <div className="mt-2 rounded-lg border border-yellow-300 bg-yellow-50 p-3 dark:border-yellow-500/40 dark:bg-yellow-500/10">
                 <p className="text-xs font-medium text-yellow-800 dark:text-yellow-300">
-                  {t("crud.email_template.form.body.incompatible.title")}
+                  {t("crud.message_template.form.body.incompatible.title")}
                 </p>
                 <p className="mt-1 break-words text-xs text-yellow-700 dark:text-yellow-200/80">
-                  {t("crud.email_template.form.body.incompatible.detail", {
+                  {t("crud.message_template.form.body.incompatible.detail", {
                     elements: bodyInspection ? describeRichTextInspection(bodyInspection) : ""
                   })}
                 </p>
@@ -305,8 +357,8 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
                   disabled={isSaving}
                 >
                   {usesRawBody
-                    ? t("crud.email_template.form.body.incompatible.use_editor")
-                    : t("crud.email_template.form.body.incompatible.use_raw")}
+                    ? t("crud.message_template.form.body.incompatible.use_editor")
+                    : t("crud.message_template.form.body.incompatible.use_raw")}
                 </Button>
               </div>
             )}
@@ -316,7 +368,7 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
                 <TextArea
                   value={body}
                   rows={12}
-                  placeholder={t("crud.email_template.form.body.placeholder")}
+                  placeholder={t("crud.message_template.form.body.placeholder")}
                   onChange={setBody}
                   error={Boolean(errors.body)}
                   disabled={isSaving}
@@ -328,10 +380,11 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
                   value={body}
                   onChange={setBody}
                   disabled={isSaving}
-                  placeholder={t("crud.email_template.form.body.placeholder")}
-                  ariaLabel={t("crud.email_template.form.body.label")}
+                  placeholder={t("crud.message_template.form.body.placeholder")}
+                  ariaLabel={t("crud.message_template.form.body.label")}
                   ariaDescribedBy={errors.body ? BODY_ERROR_ID : BODY_HINT_ID}
                   isInvalid={Boolean(errors.body)}
+                  tokenChips={tokenChips}
                   renderToolbarActions={(insertText) => (
                     // The same selector and the same placeholder source as Email
                     // Escalation; only the field it inserts into is different.
@@ -339,10 +392,19 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
                       source={placeholderSource}
                       onSelect={insertText}
                       disabled={isSaving}
-                      fieldLabel={t("crud.email_template.form.body.label")}
+                      fieldLabel={t("crud.message_template.form.body.label")}
                       // The trigger sits at the right end of the toolbar, so the
                       // panel must grow leftwards to stay inside the modal.
                       align="end"
+                    />
+                  )}
+                  renderFooterActions={(insertText) => (
+                    // The most-used fields, one click each, outside the toolbar.
+                    <PlaceholderSelector
+                      source={placeholderSource}
+                      onSelect={insertText}
+                      disabled={isSaving}
+                      variant="chips"
                     />
                   )}
                 />
@@ -359,19 +421,19 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
               </span>
             )}
             <p id={BODY_HINT_ID} className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {t("crud.email_template.form.body.hint")}
+              {t("crud.message_template.form.body.hint")}
             </p>
           </div>
 
           <div>
             <Switch
-              label={t("crud.email_template.form.active.label")}
+              label={t("crud.message_template.form.active.label")}
               checked={active}
               onChange={setActive}
               disabled={isSaving}
             />
             <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-              {t("crud.email_template.form.active.hint")}
+              {t("crud.message_template.form.active.hint")}
             </p>
           </div>
         </div>
@@ -381,13 +443,13 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
         <div>
           {/* Edit only: hand off to the delete confirmation instead of saving. */}
           {isEdit && templateId && (
-            <PermissionGate permission={EMAIL_TEMPLATE_DELETE_PERMISSION}>
+            <PermissionGate permission={MESSAGE_TEMPLATE_DELETE_PERMISSION}>
               <Button
                 onClick={handleDelete}
                 variant="outline-error"
                 disabled={isSaving || !isPopulated}
               >
-                {t("crud.email_template.action.delete")}
+                {t("crud.message_template.action.delete")}
               </Button>
             </PermissionGate>
           )}
@@ -399,10 +461,10 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
             variant="outline"
             disabled={isSaving || (isEdit && !isPopulated)}
           >
-            {t("crud.email_template.action.reset")}
+            {t("crud.message_template.action.reset")}
           </Button>
           <Button onClick={handleClose} variant="outline" disabled={isSaving}>
-            {t("crud.email_template.action.cancel")}
+            {t("crud.message_template.action.cancel")}
           </Button>
           <Button
             onClick={handleSubmit}
@@ -410,8 +472,8 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
             disabled={isSaving || (isEdit && (!isPopulated || isDetailError))}
           >
             {isSaving
-              ? t("crud.email_template.action.saving")
-              : t("crud.email_template.action.save")}
+              ? t("crud.message_template.action.saving")
+              : t("crud.message_template.action.save")}
           </Button>
         </div>
       </div>
@@ -419,4 +481,4 @@ const EmailTemplateFormModal: React.FC<EmailTemplateFormModalProps> = ({
   );
 };
 
-export default EmailTemplateFormModal;
+export default MessageTemplateFormModal;

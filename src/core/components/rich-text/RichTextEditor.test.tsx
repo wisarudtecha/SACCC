@@ -136,8 +136,11 @@ describe("RichTextEditor", () => {
     render(<Harness value="" onChange={onChange} />);
     clickInsert();
 
+    // One change per insertion (token and its separator travel together) and the
+    // separator is part of the emitted HTML: it is what keeps the caret visible
+    // next to the badge.
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(onChange).toHaveBeenCalledWith("<p>{{caseId}}</p>");
+    expect(onChange).toHaveBeenCalledWith("<p>{{caseId}} </p>");
     expect(content()).toContain("{{caseId}}");
   });
 
@@ -148,7 +151,7 @@ describe("RichTextEditor", () => {
     clickInsert();
     clickInsert();
 
-    expect(onChange).toHaveBeenLastCalledWith("<p>{{caseId}}{{caseId}}</p>");
+    expect(onChange).toHaveBeenLastCalledWith("<p>{{caseId}} {{caseId}} </p>");
   });
 
   it("shows the empty hint only while the document is empty", () => {

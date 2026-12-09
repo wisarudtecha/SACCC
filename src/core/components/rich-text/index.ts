@@ -8,4 +8,4 @@
 // module so the editor's public API stays small, while still building the exact
 // schema this component uses.
 export { default as RichTextEditor } from "./RichTextEditor";
-export type { RichTextEditorProps } from "./RichTextEditor";
+export type { RichTextEditorProps, TokenChipSetup } from "./RichTextEditor";
