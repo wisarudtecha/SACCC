@@ -3031,3 +3031,212 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
 - **Root Cause:** The replacement strings were assembled from many literals joined with CRLF in a command that itself travels through several layers of quoting. Whatever arrived at the file was not exactly what was written in the command — but `.Replace` reports "1 occurrence replaced" whether the *replacement* text survived intact. JSON is also furniture-sensitive: a blanked line leaves valid-looking whitespace, so `ConvertFrom-Json` (lenient) passed while `JSON.parse` (strict) failed later. The exact same class of failure as "an edit anchored on part of a line deletes the rest of it", one layer up: the anchor was right, the *payload* was mangled.
 - **Correct Behavior:** Put the edit in a `.mjs` file, build the new text in memory, run `JSON.parse(text)` on it, and only then `writeFileSync`. Iterate on the script, not on the command line. Verify afterwards by reading the block back, not by trusting the script's own success message.
 - **Prevention Rule:** Never edit a structured file (JSON, YAML, XML) from an inline shell command whose replacement text is longer than one short line. Write a script file, validate the result with the strict parser before writing, and re-read the region afterwards. A lenient parser passing (`ConvertFrom-Json`) is not evidence: check with the parser the application actually uses.
+
+### `readEnvelopeStatus`'s "unknown" bucket is not a success — and a mutation must not toast over a 401
+
+- **Date:** 2026-12-14
+- **Mistake:** Building Case Escalation Management, the save path was written the established way: `await saveMutation(payload).unwrap()` then toast "Configuration saved." A live anonymous probe of the BFF — the same document, no token — showed the answer to an unauthenticated call is **HTTP 200** with `{ status: "401", msg: "Unauthorized", data: null, desc: "Missing Authorization header" }`. `readEnvelopeStatus("401")` returns **"unknown"**, because its "unknown" bucket deliberately shares the `-1` that `normalizeToApiResponse` substitutes when a server omits `status`; `hybridBaseQuery` therefore resolves instead of rejecting, `.unwrap()` fulfils, and the screen would have announced a save that never happened. The list had the mirror-image defect and was worse in kind: `data: null` → `[]` groups → "No configuration exists for this case type yet", inviting the admin to overwrite a configuration that was really sitting there.
+- **Root Cause:** `readEnvelopeStatus` answers "is this envelope a conclusive failure", which is the right question for code that must not break endpoints omitting `status`. It is the WRONG question for a write whose visible effect is "the data is now stored" — there, "unknown" and "success" are different answers, and the shared classifier collapses them. HTTP-style codes are the one `"unknown"` case with an unambiguous meaning, and nothing promoted them.
+- **Correct Behavior:** A feature that reports a write as done classifies HTTP-style numeric codes itself: `hasCaseEscalationEnvelopeFailure` (`src/cms/case-escalation/utils/caseEscalationEnvelope.ts`) treats `failure` **and** any status of 400 or above as a failure, leaves the genuinely-ambiguous `-1`/absent case as success so status-omitting endpoints keep working, and returns the server's own sentence for the toast. The read paths OR the same check into their error state so a rejected read shows an error instead of an empty list. Guarded by `caseEscalationEnvelope.test.ts`, seeded with the captured 401 envelope.
+- **Prevention Rule:** `readEnvelopeStatus(...) !== "failure"` is not permission to claim a write succeeded — it is permission to proceed, and "unknown" is a real answer. Before toasting success, decide what the screen will do in each of the three outcomes and, when a numeric HTTP-style code would silently land in "unknown", promote it locally with a comment saying why the shared classifier does not. Apply the same test to reads: a rejected read whose payload is `null` is indistinguishable from "no records" once it has been through `normalizeToApiResponse`, so the envelope has to be checked before the empty-state copy is trusted. And the cheapest way to learn any of this is one anonymous request — the shape of an auth failure is observable without a token.
+- **Example:**
+  ```ts
+  // WRONG - a 401 satisfies this, and the toast lies
+  await saveMutation(payload).unwrap();
+  addToast("success", t("saved"));
+
+  // CORRECT - "unknown" is not "stored"
+  const response = await saveMutation(payload).unwrap();
+  if (hasCaseEscalationEnvelopeFailure(response)) {
+    return { ok: false, reason: "request", message: readCaseEscalationFailureMessage(response) };
+  }
+  ```
+
+### A nullable input field can still be required by the resolver - and a list row may be a SUMMARY, not a record
+
+- **Date:** 2026-12-14
+- **Mistake:** Two contract facts were read off the GraphQL schema and the sample
+  document during the Case Escalation build, and both were wrong in ways no type
+  check could see. (1) `CaseEscalationRuleLevelInput.msgId: String` is nullable, so
+  the client treated the Email Template as optional and would let the admin save a
+  level without one — the resolver answers `{ status: "-1", desc: "msgId must be a
+  valid uuid for every level" }`. (2) The list was assumed to return one row per
+  LEVEL, so the group summary counted levels from the list row; the API returns one
+  row per CONFIGURATION (its level-0 row) and `totalRecords` counts configurations.
+  The evidence for (2) was already in the captured sample — `totalRecords: 1` for a
+  group whose by-id response carried four rows — and it was read as a truncated list.
+- **Root Cause:** The schema models the SHAPE, not the business contract: a nullable
+  field means "may be absent from the JSON", which is not "the operation will accept
+  its absence". And a list projection is a different read model from a detail
+  projection — the same entity can be summarised in one and complete in the other, so
+  `totalRecords` counts whatever the list returns rows FOR.
+- **Correct Behavior:** Both facts were established by running the operations against
+  staging with a test configuration: the no-`msgId` save was attempted and refused
+  (proving the rule, and proving it is the *only* thing missing), then a two-level
+  configuration was saved, read back by id field-by-field, re-saved with one level to
+  prove replace-all, and deleted. The client now blocks `msgId` locally
+  (`empty_msgId`) and the list summary describes the row it actually holds instead of
+  counting levels.
+- **Prevention Rule:** Treat "nullable in the schema" as a statement about the
+  transport only. Before shipping a form that lets a field be omitted, attempt the
+  omit against the real endpoint with disposable data and read `desc`. And when one
+  operation returns a collection of records while another returns the whole entity,
+  assume the collection one is a SUMMARY until proven otherwise: check what
+  `totalRecords` counts by comparing it with the detail call for the same id, and
+  never derive per-parent counts from a list row. The cheapest proof is one throwaway
+  record: create, inspect every field, change one thing, compare, delete.
+- **Example:**
+  ```
+  WRONG  msgId: String  ->  "the template is optional"        -> save rejected by the resolver
+  RIGHT  msgId: String  ->  schema says nullable; the probe says required -> block it in the form
+
+  WRONG  list totalRecords = 1  ->  "this group has 1 level"  -> summary understates a 4-level config
+  RIGHT  list totalRecords = 1  ->  "this scope has 1 configuration"; only GetById counts levels
+  ```
+
+### An object literal built in a render is not a dependency - it re-fires every effect it is keyed on
+
+- **Date:** 2026-12-14
+- **Mistake:** Adding the page sweep to Case Escalation, `useCaseEscalation` took the
+  scope as an object (`{ typeId, sTypeId }`) built inline by the screen on every
+  render. `loadGroups` was a `useCallback` over `[scope, triggerList]` and an effect
+  called it on `[loadGroups]`, so every render produced a new `scope`, a new callback,
+  and a new effect run - which loaded pages, set state, and rendered again. The tab
+  hung. The component test caught it as a run that never finished; the production
+  symptom would have been the same endless request loop.
+- **Root Cause:** `useCallback`/`useEffect` compare dependencies by reference. An
+  object literal created in a render body is a new reference every time, so a callback
+  "depending on the scope" depends on nothing stable, and an effect keyed on that
+  callback re-fires forever. Nothing warns: the dependency is spelled correctly, it
+  just never compares equal.
+- **Correct Behavior:** The hook now derives `scopeTypeId`/`scopeSubTypeId` strings and
+  keys the callback and the effect on those, so it re-runs exactly when the pair
+  changes. This is the same failure family as "`t` from useTranslation is a new
+  function every render" - the rule is about identity, not about React.
+- **Prevention Rule:** Never put an object, array or inline function in a dependency
+  array. Derive primitives from props/state first and depend on those, or memoise the
+  object at its source. When a hook takes a small value object, destructure it to
+  primitives inside the hook and treat the object as an input, not as a dependency.
+  Recognise the symptom as a HANG rather than a wrong value: a test that never
+  finishes, or a network tab with an unbounded loop of identical requests, is usually
+  an unstable dependency and not a slow backend.
+- **Example:**
+  ```tsx
+  // WRONG - a new object every render, so the effect re-fires forever
+  const scope = typeId && sTypeId ? { typeId, sTypeId } : null;
+  const load = useCallback(async () => { /* ...uses scope... */ }, [scope]);
+  useEffect(() => { void load(); }, [load]);
+
+  // RIGHT - primitives compare by value
+  const scopeTypeId = scope?.typeId ?? "";
+  const scopeSubTypeId = scope?.sTypeId ?? "";
+  const load = useCallback(async () => { /* uses the two strings */ }, [scopeTypeId, scopeSubTypeId]);
+  useEffect(() => { void load(); }, [load]);
+  ```
+### Setting a nested key through a path that "creates missing objects" destroys a leaf that was there
+
+- **Date:** 2026-12-14
+- **Mistake:** Reworking the Case Escalation i18n block, a helper wrote new keys by walking
+  a dotted path and creating an object wherever it found something that was not one. Adding
+  `list.empty.page` therefore replaced the STRING `list.empty` ("No configuration exists for
+  this case type and sub-type yet.") with `{ page: … }`, and the screen fell back to
+  rendering the raw key. The edit reported success for all three catalogs, because every
+  assertion it made was about the keys it ADDED.
+- **Root Cause:** The helper's contract was "create the shape I want", which silently means
+  "overwrite whatever is in the way". A JSON key can be either a string or a container, so a
+  path segment that is legal in one depth is destructive in another, and nothing in the
+  operation distinguishes "absent" from "present with an incompatible type". The assertions
+  were one-directional (new keys exist) with no statement about old keys surviving.
+- **Correct Behavior:** Build the sub-object explicitly (`block.list.empty = { title, page,
+  hint }`), assert afterwards that each of the three sentences is a non-empty STRING, and
+  assert a list of ~70 untouched keys still resolves. That cross-check is now the standing
+  verification for this catalog: used-but-missing, defined-but-unused, and per-language
+  parity, all in one run.
+- **Prevention Rule:** A path-writing helper that "creates what is missing" is a
+  destructive operation on every leaf it passes through. Before using one on structured
+  data, list what currently occupies each intermediate segment; if any is a leaf, replace
+  it deliberately and say so. After ANY programmatic edit of a catalog or config, verify in
+  three directions in the same run: the new keys resolve, the OLD keys still resolve, and
+  every language has the same key set. An edit that only proves it added something proves
+  nothing about what it removed.
+- **Example:**
+  ```js
+  // WRONG - silently turns the string "No configuration…" into { page: "…" }
+  const setPath = (target, path, value) => {
+    let cursor = target;
+    for (const key of path.split(".").slice(0, -1)) {
+      if (!cursor[key] || typeof cursor[key] !== "object") cursor[key] = {};  // clobbers leaves
+      cursor = cursor[key];
+    }
+  };
+  setPath(block, "list.empty.page", "This page has no configurations.");
+
+  // RIGHT - build the leaf object in one place, then prove both directions
+  block.list.empty = { title, page, hint };
+  for (const key of ["title", "page", "hint"]) {
+    if (typeof rebuilt.list.empty[key] !== "string") throw new Error(`list.empty.${key} lost`);
+  }
+  for (const key of mustRemain) if (getPath(rebuilt, key) === undefined) throw new Error(`lost ${key}`);
+  ```
+
+### A reset guarded by an "already done" marker never runs again
+
+- **Date:** 2026-12-14
+- **Mistake:** "Discard changes" on an open escalation configuration did nothing. The screen
+  called `refetchDetail()`, which re-read the group, but the hook's seed effect opened with
+  `if (seededGroupIdRef.current === selectedGroupId) return;` - the group was already marked
+  as seeded, so the refreshed rules never reached the draft and the admin's edits stayed on
+  screen after they had confirmed discarding them.
+- **Root Cause:** The marker exists for a good reason (a background refetch must not
+  overwrite what the user is typing), and it answers "has this group been seeded?", not "is
+  the current draft the seeded one?". Every explicit reset therefore has an invisible
+  precondition - clear the marker - that the calling code had no way to know about. A guard
+  whose purpose is to SUPPRESS a behaviour must not be the only thing standing between a
+  feature and that behaviour.
+- **Correct Behavior:** The hook owns a `discardDraft()` that clears the marker and re-seeds
+  (or resets a new draft), so "throw my changes away" is one call and its precondition lives
+  with the guard. The screen calls that instead of a plain refetch.
+- **Prevention Rule:** When a "do not overwrite the user's work" guard exists, the deliberate
+  overwrite path must be an exported operation that clears the guard, not a caller-side
+  refetch that happens to look equivalent. State the precondition in the operation's own
+  comment. And when a UI action's only visible effect is "reload the data", prove it by
+  asserting the RESULT (the value in the field changed back), never that the request was
+  sent - a refetch that returns the same payload changes nothing a user can see.
+- **Example:**
+  ```ts
+  // WRONG - the seed guard swallows it; the edits stay on screen
+  const discard = () => refetchDetail();
+
+  // RIGHT - the precondition (the seed marker) is cleared where the guard lives
+  const discardDraft = useCallback(async () => {
+    if (!selectedGroupId) { startNewConfiguration(); return; }
+    seededGroupIdRef.current = null;                 // allow the seed to run again
+    const refreshed = await detailQuery.refetch();
+    const seeded = mapCaseEscalationToDraft(mapCaseEscalationResponse(refreshed.data?.data));
+    setLevels(seeded);
+    setOriginal(seeded);
+    seededGroupIdRef.current = selectedGroupId;
+  }, [detailQuery, selectedGroupId, startNewConfiguration]);
+  ```
+
+### `Modal` wraps its children, so a layout class on the modal surface styles the wrapper
+
+- **Date:** 2026-12-14
+- **Mistake:** Making the escalation editor a dialog with a pinned footer, the class
+  `flex max-h-[85vh] flex-col overflow-hidden` was put on `Modal`'s `className`. The result was
+  a modal whose content was clipped and whose Save button was unreachable: the visible output
+  looked like a CSS mistake, twice, across two attempts.
+- **Root Cause:** `Modal` renders `<div className={contentClasses + className}>{children}</div>`
+  - and then `<div>{children}</div>` inside it. The flex container therefore had exactly ONE
+  child (that inner wrapper), so "header / scroll area / footer" were not flex items at all;
+  the children simply stacked inside a height-capped box with `overflow: hidden`.
+- **Correct Behavior:** Put the column layout on the component's OWN root element rendered
+  inside the modal (`<div className="flex max-h-[85vh] flex-col">`), and keep `Modal`'s
+  className for the surface (width, padding, rounding). Verified by screenshot: the footer
+  is visible while the rules scroll.
+- **Prevention Rule:** Before styling a shared dialog's `className`, open the component and
+  read what it puts around `children`. A layout prop handed to a wrapper that adds an element
+  of its own describes that wrapper, not your markup. The check that catches it costs one
+  screenshot with the content taller than the cap - and a "flexbox is not working" symptom in
+  a wrapper component should be read as "there is an extra element in between", not as a
+  Tailwind problem.
