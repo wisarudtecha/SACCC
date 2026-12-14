@@ -11,7 +11,6 @@ import { EntitlementGate } from "@/core/components/entitlements/EntitlementGate"
 import { ProtectedRoute } from "@/core/components/auth/ProtectedRoute";
 import AuditLog from "@/core/pages/Admin/AuditLog";
 import MessageTemplateManagementPage from "@/core/pages/Admin/MessageTemplateManagement";
-import EmailEscalationManagementPage from "@/core/pages/Admin/EmailEscalationManagement";
 import OrganizationManagementPage from "@/core/pages/Admin/OrganizationManagement";
 import RolePrivilegeManagementPage from "@/core/pages/Admin/RolePrivilegeManagement";
 import UserForm from "@/core/pages/Admin/UserForm";
@@ -76,11 +75,10 @@ export default function App() {
             CMS sidebar; escalation-level selection and subjects belong to Email
             Escalation Management and are not wired here. */}
         <Route path="/message-template" element={<MessageTemplateManagementPage />} />
-        {/* Three-level email escalation (preliminary). Core-level for the same
-            reason as /message-template: it is reached from the SuperTopbar's
-            System Configuration menu. Only the level subjects are implemented —
-            the Escalation API (recipients, timing, save) does not exist yet. */}
-        <Route path="/email-escalation" element={<EmailEscalationManagementPage />} />
+        {/* Email escalation moved to CMS as Case Escalation Management, which is a
+            real API-backed configuration (levels, recipients, SLA, templates):
+            /cms/case-escalation. The static three-level draft that lived here is
+            gone - do not re-add a route for it. */}
         <Route path="/avatars" element={<Avatars />} />
         <Route path="/badge" element={<Badges />} />
         <Route path="/bar-chart" element={<BarChart />} />

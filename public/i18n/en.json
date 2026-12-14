@@ -1267,7 +1267,7 @@
                 "skill": "Skill Management",
                 "case_result": "Case Result Management",
                 "message_template": "Message Templates",
-                "email_escalation": "Email Escalation",
+                "case_escalation": "Case Escalation Management",
                 "area": "Area Management",
                 "area_template": "Area Templates",
                 "organization_settings": "Organization Settings"
@@ -1498,6 +1498,7 @@
             },
             "skill_management": "Skill Management",
             "case_result_management": "Case Result Management",
+            "case_escalation_management": "Case Escalation Management",
             "property_management": "Property Management",
             "place_management": "Place Management",
             "device_management": "Device Management",
@@ -4009,31 +4010,186 @@
         "cancel": "Cancel"
       }
     },
-    "email_escalation": {
-      "name": "Email Escalation",
-      "title": "Email Escalation",
-      "subtitle": "The email subject each of the three escalation levels sends.",
+    "case_escalation": {
+      "subtitle": "Configure the escalation rules that apply to a case type and sub-type. Each rule sends its own email, with its own recipients, time limit and template.",
       "level": "Level {{level}}",
-      "level_name": {
-        "initial": "Initial Escalation",
-        "secondary": "Secondary Escalation",
-        "final": "Final Escalation"
+      "status": {
+        "active": "Active",
+        "inactive": "Inactive"
       },
-      "level_hint": {
-        "initial": "Subject used by the first escalation.",
-        "secondary": "Subject used by the second escalation.",
-        "final": "Subject used by the final escalation."
+      "summary": {
+        "sla": "SLA {{value}} min",
+        "sla_unset": "No SLA",
+        "template_none": "No template",
+        "invalid": "Needs attention"
+      },
+      "type": {
+        "assign": "Assign",
+        "escalate": "Escalate",
+        "unsupported": "Unsupported: {{type}}",
+        "none": "Not set"
+      },
+      "levels": {
+        "title": "Escalation rules",
+        "count": "{{count}} of {{max}} levels",
+        "over_limit": "This configuration holds {{count}} levels, which is more than the {{max}} this screen can manage. Nothing has been removed - reduce it to {{max}} levels or fewer before saving.",
+        "empty": "No escalation rules yet. Add one to start configuring this case type."
+      },
+      "list": {
+        "error": "The configurations could not be loaded.",
+        "empty": {
+          "title": "No configuration exists for this case type and sub-type yet.",
+          "page": "This page has no configurations. Go back to the first page.",
+          "hint": "Create one to start configuring the escalation rules for this case type."
+        },
+        "partial": "Showing the first {{shown}} configurations only: the server holds more rows than this screen fetched.",
+        "header": {
+          "configuration": "Configuration",
+          "first_level": "First level",
+          "status": "Status",
+          "action": "Action"
+        },
+        "first_level_value": "Level {{level}} | {{type}}"
+      },
+      "scope": {
+        "type": "Case Type",
+        "sub_type": "Case Sub-Type",
+        "ids": "Identifiers",
+        "type_placeholder": "Choose a case type",
+        "sub_type_placeholder": "Choose a case sub-type",
+        "sub_type_first": "Choose a case type first",
+        "error": "The case types could not be loaded.",
+        "required": "Choose a case type and a case sub-type to see its escalation configuration."
+      },
+      "form": {
+        "new": "New configuration",
+        "unsaved": "Unsaved changes",
+        "loading": "Loading the configuration...",
+        "detail_error": "This configuration could not be loaded.",
+        "level_errors": "{{count}} issue(s) in the levels below must be fixed before saving.",
+        "save_hint": "Saving replaces the whole configuration: removed levels are deleted, and every submitted level is stored as shown.",
+        "create_title": "New escalation configuration",
+        "edit_title": "Edit escalation configuration",
+        "subtitle": "Escalation rules for {{type}} / {{subType}}",
+        "group": "Configuration"
       },
       "field": {
+        "level": {
+          "label": "Level",
+          "hint": "Level numbers are assigned automatically and cannot be edited."
+        },
+        "type": {
+          "label": "Rule type",
+          "hint": "Assign is the first notification, Escalate is a follow-up. At least one Assign rule is required."
+        },
         "subject": {
-          "label": "Email Subject",
-          "placeholder": "e.g. Case {{caseId}} requires attention",
-          "hint": "Insert data to add the value at the cursor."
+          "label": "Email subject",
+          "placeholder": "e.g. A new case needs attention",
+          "hint": "Required. Use Insert data to add a value at the cursor."
+        },
+        "recipients": {
+          "to": {
+            "label": "To",
+            "hint": "Required: at least one address. Press Enter or Add to add it."
+          },
+          "cc": {
+            "label": "Cc",
+            "hint": "Press Enter or Add to add an address."
+          },
+          "bcc": {
+            "label": "Bcc",
+            "hint": "Press Enter or Add to add an address."
+          }
+        },
+        "sla": {
+          "label": "SLA",
+          "unit": "minutes",
+          "hint": "A whole number of minutes, 0 or more. Leave it empty when this level has no time limit."
+        },
+        "template": {
+          "label": "Email template",
+          "placeholder": "Choose a template",
+          "loading": "Loading templates...",
+          "error": "The templates could not be loaded.",
+          "hint": "Required. Only active templates can be chosen, and several levels may use the same template.",
+          "partial": "Showing {{shown}} of {{total}} templates. The rest are not in the list, so an existing choice may not appear here.",
+          "unknown": "Template {{id}} (not in the loaded list)",
+          "load_more": "Load more templates",
+          "inactive_option": "{{name}} (inactive)"
+        },
+        "active": {
+          "label": "Active",
+          "hint_on": "This level will send its email.",
+          "hint_off": "This level is kept but skipped when escalation runs."
         }
       },
-      "draft": {
-        "title": "Draft configuration",
-        "body": "These subjects are kept in this browser only. Saving email escalation is not available yet, so nothing is sent to the server."
+      "recipient": {
+        "placeholder": "name@example.com",
+        "add": "Add",
+        "invalid": "\"{{email}}\" is not a valid email address.",
+        "duplicate": "\"{{email}}\" is already in this list.",
+        "remove": "Remove {{email}}"
+      },
+      "action": {
+        "add_level": "Add level",
+        "add_level_limit": "The maximum of {{max}} levels is already reached",
+        "remove_level": "Remove level",
+        "remove_level_label": "Remove level {{level}}",
+        "save": "Save configuration",
+        "saving": "Saving...",
+        "save_blocked": "Fix the issues shown before saving",
+        "delete": "Delete",
+        "deleting": "Deleting...",
+        "delete_configuration": "Delete configuration",
+        "create": "Create configuration",
+        "delete_label": "Delete configuration {{id}}",
+        "edit": "Edit",
+        "edit_label": "Edit configuration {{id}}",
+        "cancel": "Cancel"
+      },
+      "dialog": {
+        "keep_editing": "Keep editing",
+        "cancel": "Cancel",
+        "discard": {
+          "title": "Discard unsaved changes?",
+          "body": "This configuration has changes that have not been saved. They will be lost.",
+          "confirm": "Discard changes"
+        },
+        "delete": {
+          "title": "Delete this configuration?",
+          "body": "Every escalation rule for {{type}} / {{subType}} will be deleted. This removes the whole configuration, not a single level.",
+          "irreversible": "This cannot be undone.",
+          "confirm": "Confirm delete"
+        },
+        "save": {
+          "title": "Save this configuration?",
+          "body": "The escalation rules for {{type}} / {{subType}} will be stored as {{count}} level(s). Saving replaces the whole configuration, so any level that is no longer listed is deleted.",
+          "note": "This changes what the server stores, not just this screen.",
+          "confirm": "Confirm save"
+        }
+      },
+      "toast": {
+        "save_success": "Configuration saved.",
+        "save_invalid": "The configuration is not valid yet.",
+        "save_error": "The configuration could not be saved: {{message}}",
+        "delete_success": "Configuration deleted.",
+        "delete_error": "The configuration could not be deleted: {{message}}",
+        "unknown_error": "the server did not give a reason"
+      },
+      "validation": {
+        "no_levels": "Add at least one level.",
+        "missing_assign": "At least one level must be an Assign rule.",
+        "too_many_levels": "This configuration has more levels than the {{max}} this screen can manage. Reduce the number of levels before saving.",
+        "duplicate_level": "Two levels share the same level number ({{value}}).",
+        "level_start": "Level numbers must start at 0, but the first one is {{value}}.",
+        "level_sequential": "Level numbers must have no gaps: the level at position {{value}} is out of sequence.",
+        "invalid_type": "Level {{level}} has a rule type this screen cannot save: {{value}}.",
+        "invalid_sla": "Level {{level}} has an SLA that is not a whole number of minutes of at least 0: {{value}}.",
+        "empty_subject": "Level {{level}} has no email subject. A rule without a subject sends an untitled email.",
+        "empty_to": "Level {{level}} has no To recipient. Add at least one address.",
+        "empty_msgId": "Level {{level}} has no email template. The server requires a template for every level.",
+        "invalid_recipient": "Level {{level}} has an invalid address in {{field}}: {{value}}",
+        "no_active_assign": "No Assign rule is active. The configuration can be saved, but no assignment email will be sent until one is turned on."
       }
     },
     "property": {

@@ -1,4 +1,20 @@
 // /src/components/form/CustomizableSelect.tsx
+//
+// A single/multi choice picker the user can TYPE into.
+//
+// Shared control: the Store form's Location levels, the district picker and the Case
+// Escalation configuration screen all use it, so changes here reach all of them.
+//
+// KEYBOARD + ARIA (added 2026-12-14): the options used to be plain `<div onClick>`
+// elements with no roles and no keyboard path - usable with a mouse only. The control
+// now exposes the combobox pattern: the trigger is focusable and announces itself,
+// ArrowDown/Up move through the options, Enter chooses, Escape closes, and each option
+// carries `role="option"` + `aria-selected`. The search box is the element that holds
+// focus while the list is open, which is where the arrow keys are handled.
+//
+// `placeholder` is now used as given. It was previously read as
+// `t("common.search_placeholder") || placeholder`, and since `t` returns the key when it
+// resolves (and that key DOES resolve) the caller's placeholder could never appear.
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import Input from "@/core/components/form/input/InputField";
@@ -21,6 +37,12 @@ interface CustomSelectProps {
   asyncFetch?: (query: string, page: number) => Promise<Option[]>;
   onCallback?: (value: boolean) => void;
   onChange: (value: string[] | string) => void;
+  /** Element id of the trigger, so a `<label htmlFor>` can point at this control. */
+  id?: string;
+  /** Id of the element that names this control (alternative to `id` + `<label>`). */
+  ariaLabelledBy?: string;
+  /** Marks the control when a validator has reported it. */
+  hasError?: boolean;
 }
 
 const CustomizableSelect: React.FC<CustomSelectProps> = ({
@@ -30,11 +52,14 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
   multiple = true,
   onModal = false,
   options = [],
-  placeholder = "Select...",
+  placeholder,
   value = [],
   asyncFetch,
   onCallback,
-  onChange
+  onChange,
+  id,
+  ariaLabelledBy,
+  hasError = false
 }) => {
   const { t } = useTranslation();
   const [inputValue, setInputValue] = useState("");
@@ -43,19 +68,21 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
+  /** Which option keyboard navigation is on; -1 = none. */
+  const [activeIndex, setActiveIndex] = useState(-1);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const pageSize = 10;
 
-  // const loadOptions = async (query: string, page: number) => {
-  //   if (!asyncFetch) {
-  //     return;
-  //   }
-  //   const newOptions = await asyncFetch(query, page);
-  //   setFetchedOptions(prev => (page === 1 ? newOptions : [...prev, ...newOptions]));
-  // };
+  // Default only when the caller gives none: "Search..." is what this control said
+  // before, so an existing caller that passes nothing keeps its wording.
+  const resolvedPlaceholder = placeholder ?? t("common.search_placeholder");
+
+  const listboxId = id ? `${id}-listbox` : undefined;
+  const optionId = (index: number): string | undefined =>
+    id ? `${id}-option-${index}` : undefined;
 
   useEffect(() => {
     if (!asyncFetch) {
@@ -116,13 +143,14 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
       setIsLoading(false);
     }, 300);
 
-    // const delayDebounce = setTimeout(() => {
-    //   loadOptions(inputValue, page);
-    // }, 3000); // Wait 3 seconds
-
     return () => clearTimeout(delayDebounce);
   // // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inputValue, page, asyncFetch, options]);
+
+  // A stale highlight would choose an option the user can no longer see.
+  useEffect(() => {
+    setActiveIndex(-1);
+  }, [inputValue, isOpen]);
 
   const toggleOption = (val: string) => {
     if (!multiple) {
@@ -182,10 +210,12 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
     if (optionLabel) {
       return optionLabel;
     }
-    
+
     // Fallback to fetchedOptions (for async loaded items)
     const fetchedLabel = fetchedOptions.find(opt => opt.value === val)?.label;
 
+    // Last resort: the raw value, so a stored choice that is not in the list still
+    // reads as something instead of rendering blank.
     return fetchedLabel || val;
   };
 
@@ -196,7 +226,67 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
 
     setPage(1);
     setHasMore(true);
+    setActiveIndex(-1);
     setIsOpen(prev => !prev);
+  };
+
+  const closeList = () => {
+    setInputValue("");
+    setPage(1);
+    setIsOpen(false);
+  };
+
+  /** Keys on the trigger: open it without a mouse. */
+  const handleTriggerKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (disabled) {
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (!isOpen) {
+        handleOpen();
+      }
+    }
+    if (event.key === "Escape" && isOpen) {
+      event.preventDefault();
+      closeList();
+    }
+  };
+
+  /** Keys inside the open list: move, choose, dismiss. */
+  const handleSearchKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeList();
+      return;
+    }
+
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex(previous =>
+        fetchedOptions.length === 0
+          ? -1
+          : Math.min(previous + 1, fetchedOptions.length - 1)
+      );
+      return;
+    }
+
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex(previous => Math.max(previous - 1, 0));
+      return;
+    }
+
+    if (event.key === "Enter") {
+      const active = fetchedOptions[activeIndex];
+      if (active) {
+        // Only intercept Enter when an option is highlighted: otherwise the key is
+        // the user's business and the surrounding form must not be submitted by this
+        // control's doing.
+        event.preventDefault();
+        toggleOption(active.value);
+      }
+    }
   };
 
   const hasValue = Array.isArray(value) ? value.length > 0 : Boolean(value);
@@ -208,13 +298,26 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
     setInputValue("");
   };
 
+  const errorClasses = hasError
+    ? "border-error-500 dark:border-error-500"
+    : "border-gray-300 dark:border-gray-700";
+
   return (
     <div ref={containerRef} className={`relative ${className}`}>
       <div
+        id={id}
+        role="combobox"
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        aria-controls={isOpen ? listboxId : undefined}
+        aria-labelledby={ariaLabelledBy}
+        aria-disabled={disabled || undefined}
+        tabIndex={disabled ? -1 : 0}
+        onKeyDown={handleTriggerKeyDown}
         className={`
           min-h-11 w-full appearance-none rounded-lg border px-4 py-2.5 pr-11 text-sm shadow-theme-xs focus:outline-hidden focus:ring-3 cursor-pointer 
-          border-gray-300 bg-transparent placeholder:text-gray-400 focus:border-brand-300 focus:ring-brand-500/10 text-gray-400 
-          dark:border-gray-700 dark:bg-gray-900 dark:placeholder:text-white/30 dark:focus:border-brand-800 dark:text-gray-400 
+          ${errorClasses} bg-transparent placeholder:text-gray-400 focus:border-brand-300 focus:ring-brand-500/10 text-gray-400 
+          dark:bg-gray-900 dark:placeholder:text-white/30 dark:focus:border-brand-800 dark:text-gray-400 
           ${disabled && "opacity-50" || ""}
         `}
         onClick={handleOpen}
@@ -241,7 +344,7 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
             }) || <span className="text-gray-800 dark:text-white/90">{getOptionLabel(value as string)}</span>}
           </div>
         ) : (
-          <span className="text-gray-400 dark:text-gray-500">{t("common.search_placeholder") || placeholder}</span>
+          <span className="text-gray-400 dark:text-gray-500">{resolvedPlaceholder}</span>
         )}
       </div>
 
@@ -258,6 +361,9 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
 
       {isOpen && (
         <div
+          id={listboxId}
+          role="listbox"
+          aria-multiselectable={multiple || undefined}
           onScroll={handleScroll}
           className={`
             ${!onModal && "absolute max-h-60" || ""}
@@ -272,20 +378,30 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
               setPage(1);
               setInputValue(e.target.value);
             }}
+            onKeyDown={handleSearchKeyDown}
+            aria-activedescendant={
+              activeIndex >= 0 ? optionId(activeIndex) : undefined
+            }
             className="rounded-none border-0 border-b-2"
-            placeholder={t("common.search_placeholder")}
+            placeholder={resolvedPlaceholder}
           />
-          {fetchedOptions?.length && (fetchedOptions.map(opt => (
+          {fetchedOptions?.length && (fetchedOptions.map((opt, index) => (
             <div
               key={opt.value}
-              // key={`${opt.value}-${new Date().getTime()}`}
-              // key={opt.label}
+              id={optionId(index)}
+              role="option"
+              aria-selected={
+                Array.isArray(value) ? value.includes(opt.value) : value === opt.value
+              }
               onClick={() => toggleOption(opt.value)}
               className={`
                 px-3 py-2 cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-900 dark:text-white
-                ${Array.isArray(value) ? value.includes(opt.value) : value === opt.value // value.includes(opt.value)
-                  && "bg-blue-100 dark:bg-blue-800 text-gray-900 dark:text-white"
-                  || ""
+                ${index === activeIndex ? "bg-gray-200 dark:bg-gray-700" : ""}
+                ${Array.isArray(value) && value.includes(opt.value)
+                  ? "bg-blue-100 dark:bg-blue-800 text-gray-900 dark:text-white"
+                  : value === opt.value
+                    ? "bg-blue-100 dark:bg-blue-800 text-gray-900 dark:text-white"
+                    : ""
                 }
               `}
             >

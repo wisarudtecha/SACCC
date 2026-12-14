@@ -14,6 +14,15 @@ interface Option {
 interface SelectProps {
   options: Option[];
   placeholder?: string;
+  /**
+   * Element id for the native `<select>`.
+   *
+   * Needed by any caller that labels the field with `<label htmlFor>`: without it the
+   * label points at nothing, which is silent to the compiler and to every linter but
+   * leaves screen-reader and click-to-focus users with an unlabelled control.
+   * Optional and additive - existing callers are unaffected.
+   */
+  id?: string;
   // onChange: (value: string) => void;
   onChange: (value: string) => void;
   // onChange: (e: React.ChangeEvent<HTMLSelectElement>) => void; // Changed: now passes the event
@@ -28,6 +37,7 @@ interface SelectProps {
 const Select: React.FC<SelectProps> = ({
   options,
   placeholder = "Select an option",
+  id,
   onChange,
   className = "",
   // defaultValue = "",
@@ -69,6 +79,7 @@ const Select: React.FC<SelectProps> = ({
 
   return (
     <select
+      id={id}
       className={`h-11 w-full appearance-none rounded-lg border border-gray-300 bg-transparent px-4 py-2.5 pr-11 text-sm shadow-theme-xs placeholder:text-gray-400 focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 dark:placeholder:text-white/30 dark:focus:border-brand-800 ${
         selectedValue
           ? "text-gray-800 dark:text-white/90"

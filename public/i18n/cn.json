@@ -1168,7 +1168,7 @@
                 "skill": "技能管理",
                 "case_result": "结案结果管理",
                 "message_template": "消息模板",
-                "email_escalation": "Email Escalation",
+                "case_escalation": "用例升级管理",
                 "area": "区域管理",
                 "area_template": "区域模板",
                 "organization_settings": "组织设置"
@@ -1390,6 +1390,7 @@
             },
             "skill_management": "技能管理",
             "case_result_management": "结案结果管理",
+            "case_escalation_management": "用例升级管理",
             "property_management": "属性管理",
             "place_management": "地点管理",
             "device_management": "设备管理",
@@ -3898,31 +3899,186 @@
         "cancel": "取消"
       }
     },
-    "email_escalation": {
-      "name": "Email Escalation",
-      "title": "Email Escalation",
-      "subtitle": "The email subject each of the three escalation levels sends.",
-      "level": "Level {{level}}",
-      "level_name": {
-        "initial": "Initial Escalation",
-        "secondary": "Secondary Escalation",
-        "final": "Final Escalation"
+    "case_escalation": {
+      "subtitle": "为用例类型和子类型配置升级规则。每条规则可设置自己的邮件、收件人、时限和模板。",
+      "level": "第 {{level}} 级",
+      "status": {
+        "active": "启用",
+        "inactive": "停用"
       },
-      "level_hint": {
-        "initial": "Subject used by the first escalation.",
-        "secondary": "Subject used by the second escalation.",
-        "final": "Subject used by the final escalation."
+      "summary": {
+        "sla": "SLA {{value}} 分钟",
+        "sla_unset": "未设置 SLA",
+        "template_none": "未使用模板",
+        "invalid": "需要处理"
+      },
+      "type": {
+        "assign": "指派",
+        "escalate": "升级",
+        "unsupported": "不支持：{{type}}",
+        "none": "未设置"
+      },
+      "levels": {
+        "title": "升级规则",
+        "count": "{{count}} / {{max}} 级",
+        "over_limit": "此配置共有 {{count}} 级，超过本页可管理的 {{max}} 级。系统未删除任何数据，请在保存前将级数减少到 {{max}} 级以内。",
+        "empty": "尚无升级规则。添加一条即可开始配置此用例类型。"
+      },
+      "list": {
+        "error": "无法加载配置组。",
+        "empty": {
+          "title": "此用例类型和子类型尚无配置。",
+          "page": "此页没有配置组。请返回第一页。",
+          "hint": "创建一个以开始配置此用例类型的升级规则。"
+        },
+        "partial": "仅显示前 {{shown}} 个配置组：服务器上的数据多于此页已获取的数量。",
+        "header": {
+          "configuration": "配置组",
+          "first_level": "第一级",
+          "status": "状态",
+          "action": "操作"
+        },
+        "first_level_value": "第 {{level}} 级 | {{type}}"
+      },
+      "scope": {
+        "type": "用例类型",
+        "sub_type": "用例子类型",
+        "ids": "标识",
+        "type_placeholder": "选择用例类型",
+        "sub_type_placeholder": "选择用例子类型",
+        "sub_type_first": "请先选择用例类型",
+        "error": "无法加载用例类型。",
+        "required": "选择用例类型和子类型以查看其升级配置。"
+      },
+      "form": {
+        "new": "新配置",
+        "unsaved": "未保存的更改",
+        "loading": "正在加载配置...",
+        "detail_error": "无法加载此配置。",
+        "level_errors": "保存前必须修复下面级别中的 {{count}} 个问题。",
+        "save_hint": "保存会替换整个配置：被移除的级别会被删除，所有提交的级别都会按所示保存。",
+        "create_title": "新建升级配置",
+        "edit_title": "编辑升级配置",
+        "subtitle": "{{type}} / {{subType}} 的升级规则",
+        "group": "配置组"
       },
       "field": {
+        "level": {
+          "label": "级别",
+          "hint": "级别编号自动分配，无法编辑。"
+        },
+        "type": {
+          "label": "规则类型",
+          "hint": "指派是首次通知，升级是后续跟进。至少需要一条指派规则。"
+        },
         "subject": {
-          "label": "Email Subject",
-          "placeholder": "e.g. Case {{caseId}} requires attention",
-          "hint": "插入系统数据，在光标处添加对应的值。"
+          "label": "邮件主题",
+          "placeholder": "例如：有新用例需要处理",
+          "hint": "必填。使用插入数据可在光标位置添加值。"
+        },
+        "recipients": {
+          "to": {
+            "label": "收件人",
+            "hint": "必填：至少一个地址。按 Enter 或“添加”来添加。"
+          },
+          "cc": {
+            "label": "抄送",
+            "hint": "按 Enter 或“添加”来添加地址。"
+          },
+          "bcc": {
+            "label": "密送",
+            "hint": "按 Enter 或“添加”来添加地址。"
+          }
+        },
+        "sla": {
+          "label": "SLA",
+          "unit": "分钟",
+          "hint": "以分钟为单位的整数，0 或更大。若此级别没有时限可留空。"
+        },
+        "template": {
+          "label": "邮件模板",
+          "placeholder": "选择模板",
+          "loading": "正在加载模板...",
+          "error": "无法加载模板。",
+          "hint": "必填。只能选择已启用的模板，多个级别可以使用同一个模板。",
+          "partial": "仅显示 {{shown}} / {{total}} 个模板，其余不在列表中。",
+          "unknown": "模板 {{id}}（不在已加载列表中）",
+          "load_more": "加载更多模板",
+          "inactive_option": "{{name}}（已停用）"
+        },
+        "active": {
+          "label": "启用",
+          "hint_on": "此级别会发送邮件。",
+          "hint_off": "此级别会保留，但在执行升级时被跳过。"
         }
       },
-      "draft": {
-        "title": "Draft configuration",
-        "body": "These subjects are kept in this browser only. Saving email escalation is not available yet, so nothing is sent to the server."
+      "recipient": {
+        "placeholder": "name@example.com",
+        "add": "添加",
+        "invalid": "“{{email}}”不是有效的邮箱地址。",
+        "duplicate": "“{{email}}”已在此列表中。",
+        "remove": "移除 {{email}}"
+      },
+      "action": {
+        "add_level": "添加级别",
+        "add_level_limit": "已达到 {{max}} 级的上限",
+        "remove_level": "移除级别",
+        "remove_level_label": "移除第 {{level}} 级",
+        "save": "保存配置",
+        "saving": "正在保存...",
+        "save_blocked": "请先修复所示问题再保存",
+        "delete": "删除",
+        "deleting": "正在删除...",
+        "delete_configuration": "删除配置",
+        "create": "创建配置",
+        "delete_label": "删除配置 {{id}}",
+        "edit": "编辑",
+        "edit_label": "编辑配置 {{id}}",
+        "cancel": "取消"
+      },
+      "dialog": {
+        "keep_editing": "继续编辑",
+        "cancel": "取消",
+        "discard": {
+          "title": "放弃未保存的更改？",
+          "body": "此配置有尚未保存的更改，它们将丢失。",
+          "confirm": "放弃更改"
+        },
+        "delete": {
+          "title": "删除此配置？",
+          "body": "{{type}} / {{subType}} 的所有升级规则都将被删除。这会删除整个配置，而不是单个级别。",
+          "irreversible": "此操作无法撤销。",
+          "confirm": "确认删除"
+        },
+        "save": {
+          "title": "保存此配置？",
+          "body": "{{type}} / {{subType}} 的升级规则将保存为 {{count}} 个级别。保存会替换整个配置，不再列出的级别将被删除。",
+          "note": "这会更改服务器存储的数据，而不仅是界面。",
+          "confirm": "确认保存"
+        }
+      },
+      "toast": {
+        "save_success": "配置已保存。",
+        "save_invalid": "配置尚不合法。",
+        "save_error": "无法保存配置：{{message}}",
+        "delete_success": "配置已删除。",
+        "delete_error": "无法删除配置：{{message}}",
+        "unknown_error": "服务器未提供原因"
+      },
+      "validation": {
+        "no_levels": "请至少添加一个级别。",
+        "missing_assign": "至少需要一个级别是指派规则。",
+        "too_many_levels": "此配置的级别数超过本页可管理的 {{max}} 级，请在保存前减少级别数。",
+        "duplicate_level": "有两个级别使用了相同的级别编号（{{value}}）。",
+        "level_start": "级别编号必须从 0 开始，但当前第一个是 {{value}}。",
+        "level_sequential": "级别编号不能有间隔：位置 {{value}} 处的级别不连续。",
+        "invalid_type": "第 {{level}} 级的规则类型本页无法保存：{{value}}。",
+        "invalid_sla": "第 {{level}} 级的 SLA 不是不小于 0 的整数分钟：{{value}}。",
+        "empty_subject": "第 {{level}} 级没有邮件主题。没有主题的规则会发送无标题邮件。",
+        "empty_to": "第 {{level}} 级没有收件人。请至少添加一个地址。",
+        "empty_msgId": "第 {{level}} 级没有邮件模板。服务器要求每个级别都必须有模板。",
+        "invalid_recipient": "第 {{level}} 级的 {{field}} 中有无效地址：{{value}}",
+        "no_active_assign": "没有启用的指派规则。可以保存，但在启用之前不会发送指派邮件。"
       }
     },
     "property": {

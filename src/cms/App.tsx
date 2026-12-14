@@ -49,6 +49,7 @@ import AreaTemplateDetailPage from "@/cms/pages/Admin/AreaTemplateDetail";
 import AreaTemplateManagementPage from "@/cms/pages/Admin/AreaTemplateManagement";
 import AreaTemplateVersionsPage from "@/cms/pages/Admin/AreaTemplateVersions";
 import CaseResultManagementPage from "@/cms/pages/Admin/CaseResultManagement";
+import CaseEscalationManagementPage from "@/cms/pages/Admin/CaseEscalationManagement";
 import OrganizationSettingsManagementPage from "@/cms/pages/Admin/OrganizationSettingsManagement";
 import PlaceManagementPage from "@/cms/pages/Admin/PlaceManagement";
 import DeviceManagementPage from "@/cms/pages/Admin/DeviceManagement";
@@ -205,6 +206,9 @@ export default function CmsApp() {
           <Route path="/service" element={<ServiceManagementPage />} />
           <Route path="/skill" element={<SkillManagementPage />} />
           <Route path="/case-result" element={<CaseResultManagementPage />} />
+          {/* Case Escalation Management: dynamic rule configuration per Case Type
+              and Sub-Type. Replaces the static core-level /email-escalation draft. */}
+          <Route path="/case-escalation" element={<CaseEscalationManagementPage />} />
           <Route path="/settings/organization" element={<OrganizationSettingsManagementPage />} />
           <Route path="/unit" element={<UnitManagementPage />} />
           <Route path="/unit/create" element={<UnitFormPage />} />

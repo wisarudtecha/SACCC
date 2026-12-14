@@ -1,31 +1,43 @@
-// src/core/components/email-escalation/EscalationSubjectInput.tsx
-//
-// One level's Email Subject field, with a Placeholder Selector beside it.
-//
-// The caret contract: the selector reports a token, and THIS component decides
-// where it goes — at the current cursor position (or over the current selection),
-// preserving the text on both sides, and then restores focus with the caret after
-// the inserted token. Appending every placeholder to the end of the field is
-// explicitly not acceptable, so the caret is remembered from the real input.
-//
-// Controlled by the caller: `value` in, `onChange` out. No escalation state, no
-// API call, no persistence — the subject is a local draft.
+// src/cms/case-escalation/components/EscalationSubjectInput.tsx
+/**
+ * One Level's Email Subject field, with the shared Placeholder Selector beside it.
+ *
+ * The caret contract (the reason this is a component and not an `<Input>` with a
+ * button next to it): the selector reports a token and THIS component decides where
+ * it goes - at the current cursor position, or over the current selection - keeping
+ * the text on both sides, then restoring focus with the caret after the inserted
+ * token. Appending every placeholder to the end of the field is explicitly not
+ * acceptable.
+ *
+ * Controlled by the caller: `value` in, `onChange` out. There is no subject state
+ * here and no persistence, which is what makes each Level's subject independent by
+ * construction - the caller keeps one value per Level, so one subject can never
+ * leak into another.
+ *
+ * The placeholder DEFINITIONS are shared: `source` is the single
+ * `useEmailPlaceholders()` read, passed down. This component never fetches, so ten
+ * Levels still cost one request.
+ *
+ * The placeholder syntax is never shown or rewritten: the token is inserted exactly
+ * as the backend defines it, and any token the admin typed is preserved.
+ */
 import React, { useEffect, useRef, useState } from "react";
 import Input from "@/core/components/form/input/InputField";
 import PlaceholderSelector from "@/core/components/email-placeholder/PlaceholderSelector";
 import type { EmailPlaceholderSource } from "@/core/components/email-placeholder/useEmailPlaceholders";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import { insertPlaceholderToken } from "@/core/utils/emailPlaceholderInsertion";
-import type { EscalationLevel } from "@/core/types/emailEscalation";
 
 export interface EscalationSubjectInputProps {
-  level: EscalationLevel;
-  /** Current subject text. */
+  id: string;
+  /** Accessible label, e.g. "Level 2 — Email Subject". */
+  label: string;
   value: string;
-  /** Receives the whole next value (insertion already applied). */
   onChange: (value: string) => void;
-  /** The shared placeholder collection — the same object for every level. */
+  /** The shared placeholder collection - the same object for every Level. */
   source: EmailPlaceholderSource;
+  disabled?: boolean;
+  hasError?: boolean;
 }
 
 interface CaretPosition {
@@ -34,10 +46,13 @@ interface CaretPosition {
 }
 
 const EscalationSubjectInput: React.FC<EscalationSubjectInputProps> = ({
-  level,
+  id,
+  label,
   value,
   onChange,
-  source
+  source,
+  disabled = false,
+  hasError = false
 }) => {
   const { t } = useTranslation();
 
@@ -46,8 +61,7 @@ const EscalationSubjectInput: React.FC<EscalationSubjectInputProps> = ({
   const caretRef = useRef<CaretPosition | null>(null);
   const [pendingCaret, setPendingCaret] = useState<number | null>(null);
 
-  const fieldId = `escalation-level-${level}-subject`;
-  const hintId = `${fieldId}-hint`;
+  const hintId = `${id}-hint`;
 
   const rememberCaret = () => {
     const input = inputRef.current;
@@ -76,7 +90,7 @@ const EscalationSubjectInput: React.FC<EscalationSubjectInputProps> = ({
   };
 
   // Apply the caret once the new value is in the DOM, and put focus back on the
-  // field so the user can keep typing where they left off.
+  // field so the admin can keep typing where they left off.
   useEffect(() => {
     if (pendingCaret === null) {
       return;
@@ -85,33 +99,30 @@ const EscalationSubjectInput: React.FC<EscalationSubjectInputProps> = ({
     if (input) {
       input.focus();
       input.setSelectionRange(pendingCaret, pendingCaret);
-      // `focus()` fires this field's onFocus, which re-reads the caret from the
-      // DOM (the browser's focus selection, not ours) — re-assert the intended
-      // position so the next insertion starts where this one ended.
+      // `focus()` fires this field's onFocus, which re-reads the caret from the DOM
+      // (the browser's focus selection, not ours) - re-assert the intended position
+      // so the next insertion starts where this one ended.
       caretRef.current = { start: pendingCaret, end: pendingCaret };
     }
     setPendingCaret(null);
   }, [pendingCaret, value]);
 
-  const levelLabel = t("crud.email_escalation.level", { level });
-
   return (
     <div className="flex flex-col gap-1">
-      <label
-        htmlFor={fieldId}
-        className="text-sm font-medium text-gray-700 dark:text-gray-200"
-      >
-        {t("crud.email_escalation.field.subject.label")}
+      <label htmlFor={id} className="text-sm font-medium text-gray-700 dark:text-gray-200">
+        {label}
       </label>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
         <div className="min-w-0 flex-1">
           <Input
             ref={inputRef}
-            id={fieldId}
+            id={id}
             value={value}
-            placeholder={t("crud.email_escalation.field.subject.placeholder")}
-            onChange={(event) => onChange(event.target.value)}
+            disabled={disabled}
+            error={hasError}
+            placeholder={t("crud.case_escalation.field.subject.placeholder")}
+            onChange={event => onChange(event.target.value)}
             // Every way the caret can move, so the insertion point is never stale.
             onKeyUp={rememberCaret}
             onClick={rememberCaret}
@@ -124,12 +135,13 @@ const EscalationSubjectInput: React.FC<EscalationSubjectInputProps> = ({
         <PlaceholderSelector
           source={source}
           onSelect={handleSelectPlaceholder}
-          fieldLabel={`${levelLabel} — ${t("crud.email_escalation.field.subject.label")}`}
+          disabled={disabled}
+          fieldLabel={label}
         />
       </div>
 
       <p id={hintId} className="text-xs text-gray-500 dark:text-gray-400">
-        {t("crud.email_escalation.field.subject.hint")}
+        {t("crud.case_escalation.field.subject.hint")}
       </p>
     </div>
   );

@@ -32,6 +32,9 @@ import { GQL_CASE } from "@/cms/store/api/graphql/caseQueries";
 import { GQL_CASE_HISTORY } from "@/cms/store/api/graphql/caseHistoryQueries";
 import { GQL_CASE_RESULT } from "@/cms/store/api/graphql/caseResultQueries";
 import { GQL_CASE_TYPE, GQL_CASE_SUB_TYPE } from "@/cms/store/api/graphql/caseTypeQueries";
+// Case Escalation Management (CMS): GetList/GetById/Save/Delete on the
+// CaseEscalationRule root - see the file for the introspected contract.
+import { GQL_CASE_ESCALATION } from "@/cms/store/api/graphql/caseEscalationQueries";
 import { GQL_DEVICE_IOT } from "@/cms/store/api/graphql/deviceIoTQueries";
 import { GQL_DISPATCH } from "@/cms/store/api/graphql/dispatchQueries";
 import { GQL_FORM } from "@/cms/store/api/graphql/formQueries";
@@ -93,6 +96,7 @@ const GQL_MAP: Record<string, GqlMapConfig | Record<string, GqlMapConfig>> = {
   ...GQL_CASE,
   ...GQL_CASE_HISTORY,
   ...GQL_CASE_RESULT,
+  ...GQL_CASE_ESCALATION,
   ...GQL_CASE_SUB_TYPE,
   ...GQL_CASE_TYPE,
   ...GQL_DASHBOARD_LAYOUT,

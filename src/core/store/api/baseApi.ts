@@ -77,7 +77,12 @@ const commonTagTypes = [
   "CallCenterDashboard",
   // emailApi tags - FE-10. A tag not in this list is silently ignored.
   "Email",
-  "EmailInbox"
+  "EmailInbox",
+  // caseEscalationApi's /case_escalation_rules read + write (Case Escalation
+  // Management). Same reason as "Place"/"MessageTemplate": an unregistered tag is
+  // silently inert, so saving or deleting a Configuration would leave the list
+  // showing the previous state until a reload.
+  "CaseEscalation"
 ];
 
 // v1.0 - Initial version with simple baseQuery

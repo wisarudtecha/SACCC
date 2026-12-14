@@ -273,6 +273,14 @@ const AppSidebar: React.FC = () => {
           permission: permissions.hasPermission("settings.view"),
         },
         {
+          // Case Escalation Management: dynamic escalation rules per Case Type and
+          // Sub-Type. Mirrored in SuperTopbar's "More" menu - both lists are
+          // hand-maintained, so keep them in step.
+          name: t("navigation.sidebar.main.system_configuration.nested.case_escalation_management"),
+          path: "/case-escalation",
+          permission: permissions.hasPermission("settings.view"),
+        },
+        {
           name: t("navigation.sidebar.main.system_configuration.nested.area_management"),
           path: "/area",
           permission: permissions.hasPermission("settings.view"),

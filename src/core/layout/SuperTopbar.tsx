@@ -423,12 +423,13 @@ const SuperTopbar = (
           permission: permissions.hasPermission("settings.view")
         },
         {
-          // Core page, same reason as /message-template: the three escalation
-          // levels and their subjects. The CMS sidebar cannot list it because it
-          // renders under /cms while this route is mounted at the root.
+          // Case Escalation Management (CMS): dynamic escalation rules per Case
+          // Type / Sub-Type - levels, rule kinds, subjects, recipients, SLA and
+          // templates. Replaces the old static three-level /email-escalation draft,
+          // which never had an API behind it.
           icon: <Mail />,
-          name: t("navigation.super_app.topbar.more.menu.system_config.sub_menu.email_escalation"),
-          path: "/email-escalation",
+          name: t("navigation.super_app.topbar.more.menu.system_config.sub_menu.case_escalation"),
+          path: "/cms/case-escalation",
           permission: permissions.hasPermission("settings.view")
         },
         {
