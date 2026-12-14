@@ -1,4 +1,10 @@
 {
+  "0.117.0": {
+    "date": "2026-12-14",
+    "segment": "MINOR",
+    "notes": "feat(cms): escalation rules are configured per case type and sub-type\n- System Configuration has a new Case Escalation Management screen. Each case type and sub-type can have its own escalation configuration made of levels, and each level carries a rule type, the subject of the email it sends, who receives it (to, cc and bcc), which message template it uses, and whether it is switched on.\n- Data fields can be inserted into a level's subject at the cursor, so a subject can name the case or the assignee without anyone having to type a field's code.\n- Saving and deleting ask for confirmation naming the case type and sub-type first. Saving replaces the whole configuration, so a level left out would be removed, and this screen has no undo for that.\n- Deleting removes the whole configuration for that case type and sub-type. A single level is removed by editing the configuration and saving it, because the system has no delete for one level.\n- Placeholder and template lists are loaded once for the whole screen, so a configuration with many levels does not repeat those requests.\n- The earlier draft Email Escalation page is gone; the new screen replaces it.",
+    "author": "Wisarud Techa"
+  },
   "0.116.0": {
     "date": "2026-12-09",
     "segment": "MINOR",
