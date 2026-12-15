@@ -259,7 +259,9 @@ export function SmtpFieldset({
       </div>
 
       <div>
-        <label htmlFor="email-active" className="flex cursor-pointer items-start gap-2 text-sm text-gray-700 dark:text-gray-300">
+        {/* The help text sits OUTSIDE the <label> so the control's accessible name is the label
+            alone. Nested, the whole sentence becomes part of the name. */}
+        <label htmlFor="email-active" className="flex cursor-pointer items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
           <input
             id="email-active"
             type="checkbox"
@@ -267,15 +269,13 @@ export function SmtpFieldset({
             disabled={disabled}
             aria-describedby="email-active-help"
             onChange={event => onChange({ active: event.target.checked })}
-            className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-brand-500 dark:border-gray-600"
+            className="h-4 w-4 rounded border-gray-300 accent-brand-500 dark:border-gray-600"
           />
-          <span>
-            <span className="font-medium">{t("settings.email.field.active.label")}</span>
-            <span id="email-active-help" className={`block ${HELP_CLASSES}`}>
-              {t("settings.email.field.active.help")}
-            </span>
-          </span>
+          <span className="font-medium">{t("settings.email.field.active.label")}</span>
         </label>
+        <p id="email-active-help" className={HELP_CLASSES}>
+          {t("settings.email.field.active.help")}
+        </p>
       </div>
     </div>
   );
