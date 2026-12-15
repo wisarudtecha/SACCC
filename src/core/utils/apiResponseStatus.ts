@@ -200,3 +200,19 @@ export const readEntityVerdict = <T>(
   // Inconclusive status: let the payload decide.
   return { ok: entity !== undefined, outcome, message, entity };
 };
+
+/**
+ * Wording the BFF uses when a record has simply never been created (as opposed to a request that
+ * failed). Deliberately short and only ever used to pick between two labels — both states render
+ * defaults and allow a save.
+ *
+ * Kept here rather than copied per feature: "nothing stored yet" and "we could not read it" are
+ * different screens, and a second spelling of this list is how two surfaces start disagreeing
+ * about the same answer. `useOrgConfigProperties` still carries its own copy from before this
+ * helper existed; new code should use this one.
+ */
+const NOT_STORED_PATTERN = /not\s*found|no\s*(?:record|data)|does\s*not\s*exist|ไม่พบ/i;
+
+/** True when the server's own wording says the record does not exist (first run, not a fault). */
+export const isNotStoredMessage = (message: string | null | undefined): boolean =>
+  NOT_STORED_PATTERN.test(message ?? "");
