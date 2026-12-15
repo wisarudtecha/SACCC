@@ -5,7 +5,86 @@
       "map": "地图设置",
       "assignment_rules": "分派规则",
       "subscription": "订阅与授权",
-      "escalation_rules": "升级规则"
+      "escalation_rules": "升级规则",
+      "email": "电子邮件"
+    },
+    "email": {
+      "group": {
+        "title": "邮件服务器",
+        "help": "用于发送案件升级邮件通知的 SMTP 账户。"
+      },
+      "provider": {
+        "smtp": "SMTP"
+      },
+      "field": {
+        "provider": {
+          "label": "服务提供商",
+          "help": "仅支持 SMTP。由其他客户端保存的值会原样回传。"
+        },
+        "host": {
+          "label": "SMTP 主机",
+          "placeholder": "smtp.example.com",
+          "help": "邮件服务器的主机名。"
+        },
+        "port": {
+          "label": "端口",
+          "help": "587 使用 STARTTLS，465 使用隐式 TLS。"
+        },
+        "username": {
+          "label": "用户名",
+          "help": "用于向邮件服务器进行身份验证的账户。"
+        },
+        "password": {
+          "label": "密码",
+          "placeholder": "留空以保留当前密码",
+          "help": "保存在服务器上且从不显示。留空以保留当前密码。"
+        },
+        "from_email": {
+          "label": "发件地址",
+          "help": "升级邮件的发件地址。"
+        },
+        "from_name": {
+          "label": "发件人名称",
+          "help": "显示在地址旁边的名称。可选。"
+        },
+        "secure": {
+          "label": "使用隐式 TLS（SSL）",
+          "help": "端口 465 时开启，端口 587（STARTTLS）时关闭。"
+        },
+        "active": {
+          "label": "启用邮件发送",
+          "help": "关闭时，案件升级通知不会通过电子邮件发送。"
+        }
+      },
+      "banner": {
+        "load_failed": {
+          "title": "无法加载邮件设置",
+          "body": "无法读取已保存的配置，因此已禁用保存——用默认值覆盖会替换正在使用的邮件服务器。",
+          "retry": "重试"
+        },
+        "not_configured": {
+          "title": "尚未配置邮件服务器",
+          "body": "请填写下方的 SMTP 信息并保存一次，以启用邮件通知。"
+        },
+        "not_saved": {
+          "title": "未保存",
+          "body": "服务器拒绝了该更改，因此没有写入任何内容。您的修改保留在此处。",
+          "dismiss": "关闭"
+        },
+        "password_missing": "已启用发送但尚未输入密码。如果已保存的密码仍然有效，可以忽略此项。"
+      },
+      "action": {
+        "save": {
+          "success": "邮件设置已保存"
+        }
+      },
+      "validation": {
+        "host_required": "请输入邮件服务器主机。",
+        "port_range": "请输入 1 到 65535 之间的端口。",
+        "from_email_required": "请输入发件地址。",
+        "from_email_invalid": "请输入有效的电子邮件地址。",
+        "from_name_too_long": "请不超过 100 个字符。"
+      }
     },
     "shell": {
       "dirty": "有未保存的更改",

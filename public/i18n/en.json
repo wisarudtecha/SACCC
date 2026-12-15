@@ -5,7 +5,86 @@
       "map": "Map Settings",
       "assignment_rules": "Assignment Rules",
       "subscription": "Subscription & Entitlements",
-      "escalation_rules": "Escalation Rules"
+      "escalation_rules": "Escalation Rules",
+      "email": "Email"
+    },
+    "email": {
+      "group": {
+        "title": "Mail server",
+        "help": "The SMTP account used to send Case Escalation email notifications."
+      },
+      "provider": {
+        "smtp": "SMTP"
+      },
+      "field": {
+        "provider": {
+          "label": "Provider",
+          "help": "Only SMTP is supported. A value saved by another client is sent back unchanged."
+        },
+        "host": {
+          "label": "SMTP host",
+          "placeholder": "smtp.example.com",
+          "help": "Hostname of the mail server."
+        },
+        "port": {
+          "label": "Port",
+          "help": "587 for STARTTLS, 465 for implicit TLS."
+        },
+        "username": {
+          "label": "Username",
+          "help": "Account used to authenticate with the mail server."
+        },
+        "password": {
+          "label": "Password",
+          "placeholder": "Leave blank to keep the current password",
+          "help": "Stored on the server and never displayed. Leave blank to keep the current password."
+        },
+        "from_email": {
+          "label": "From address",
+          "help": "Address the escalation emails are sent from."
+        },
+        "from_name": {
+          "label": "From name",
+          "help": "Display name shown beside the address. Optional."
+        },
+        "secure": {
+          "label": "Use implicit TLS (SSL)",
+          "help": "On for port 465, off for port 587 (STARTTLS)."
+        },
+        "active": {
+          "label": "Enable email sending",
+          "help": "When off, Case Escalation notifications are not sent by email."
+        }
+      },
+      "banner": {
+        "load_failed": {
+          "title": "Could not load the mail settings",
+          "body": "The stored configuration could not be read, so saving is disabled - writing defaults over it would replace a working mail server.",
+          "retry": "Retry"
+        },
+        "not_configured": {
+          "title": "No mail server configured yet",
+          "body": "Fill in the SMTP details below and save once to enable email notifications."
+        },
+        "not_saved": {
+          "title": "Not saved",
+          "body": "The server rejected the change, so nothing was written. Your edits are kept here.",
+          "dismiss": "Dismiss"
+        },
+        "password_missing": "Sending is enabled but no password has been entered. Ignore this if the stored password is still valid."
+      },
+      "action": {
+        "save": {
+          "success": "Mail settings saved"
+        }
+      },
+      "validation": {
+        "host_required": "Enter the mail server host.",
+        "port_range": "Enter a port between 1 and 65535.",
+        "from_email_required": "Enter the address emails are sent from.",
+        "from_email_invalid": "Enter a valid email address.",
+        "from_name_too_long": "Use 100 characters or fewer."
+      }
     },
     "shell": {
       "dirty": "Unsaved changes",
