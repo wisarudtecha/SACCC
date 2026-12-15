@@ -23,6 +23,9 @@ import { GQL_MESSAGE_TEMPLATE } from "@/core/store/api/graphql/messageTemplateQu
 // Placeholder variables (Global Variable root) - read-only, used by the email
 // escalation subjects. Only GetPlaceholders is mapped; CRUD is out of scope.
 import { GQL_EMAIL_PLACEHOLDER } from "@/core/store/api/graphql/emailPlaceholderQueries";
+// Organization mail integration (OrganizationIntegration root) - the SMTP server the
+// Case Escalation notifications are sent through.
+import { GQL_EMAIL_INTEGRATION } from "@/core/store/api/graphql/emailIntegrationQueries";
 // CMS Import
 import { GQL_AREA } from "@/cms/store/api/graphql/areaQueries";
 import { GQL_AREA_IMPORT } from "@/cms/store/api/graphql/areaImportQueries";
@@ -78,6 +81,7 @@ const GQL_MAP: Record<string, GqlMapConfig | Record<string, GqlMapConfig>> = {
   ...GQL_AUDIT,
   ...GQL_AUTH,
   ...GQL_CONFIG_PROPERTY,
+  ...GQL_EMAIL_INTEGRATION,
   ...GQL_NOTIFICATION,
   ...GQL_ORGANIZATION,
   ...GQL_PERMISSION,

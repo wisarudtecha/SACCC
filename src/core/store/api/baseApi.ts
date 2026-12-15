@@ -82,7 +82,12 @@ const commonTagTypes = [
   // Management). Same reason as "Place"/"MessageTemplate": an unregistered tag is
   // silently inert, so saving or deleting a Configuration would leave the list
   // showing the previous state until a reload.
-  "CaseEscalation"
+  "CaseEscalation",
+  // emailIntegrationApi's /organization/integrations/email read + write (the SMTP
+  // mail server behind Case Escalation notifications). Same registration rule as
+  // "Place" above: a tag that is not in this list is silently ignored, so saving
+  // the mail settings would leave the section showing the previous values.
+  "EmailIntegration"
 ];
 
 // v1.0 - Initial version with simple baseQuery
