@@ -5,7 +5,7 @@
 // invented here - a hand-written fixture would only confirm what the author already
 // believed, which is how a wrong element type once made a column render empty.
 import { describe, expect, it } from "vitest";
-import type { CaseEscalationLevel } from "@/cms/case-escalation/types/caseEscalation.types";
+import type { CaseEscalationLevel } from "@/cms/types/caseEscalation";
 import {
   groupCaseEscalationRules,
   hasActiveCaseEscalationAssignRule,
@@ -16,7 +16,7 @@ import {
   mapCaseEscalationRule,
   mapCaseEscalationToDraft,
   serializeCaseEscalationDraft
-} from "@/cms/case-escalation/utils/caseEscalationMapper";
+} from "./caseEscalationMapper";
 
 const GROUP_ID = "bdc2be11-eb76-4159-b61a-8fbc6fbf82f8";
 const TYPE_ID = "961a66be-1f90-4ce8-92c9-3de8ca65a21d";
@@ -258,10 +258,9 @@ describe("mapCaseEscalationDraftToPayload", () => {
     }
   });
 
-  it("omits an unset SLA and an unset template, and keeps SLA 0", () => {
-    // NOTE: an unset `msgId` is OMITTED here, not sent as null - but it is not a
-    // submittable configuration: the server rejects such a save and the validator
-    // blocks it before that (`empty_msgId`). This test is about the mapper's shape.
+  it("always sends an SLA number, turning a cleared field into 0", () => {
+    // The product reads "the admin left it empty" as "no delay", so the payload carries
+    // 0 rather than omitting the field (which would leave the stored value untouched).
     const draft = draftFrom();
     const [first, second, third] = mapCaseEscalationDraftToPayload(scope, [
       { ...draft[0], sla: 0, msgId: null },
@@ -270,8 +269,11 @@ describe("mapCaseEscalationDraftToPayload", () => {
     ]).levels;
 
     expect(first.sla).toBe(0);
+    // An unset `msgId` is OMITTED, not sent as null - but it is not a submittable
+    // configuration: the server rejects such a save and the validator blocks it first
+    // (`empty_msgId`). This test is about the mapper's shape.
     expect(first).not.toHaveProperty("msgId");
-    expect(second).not.toHaveProperty("sla");
+    expect(second.sla).toBe(0);
     expect(third.sla).toBe(15);
   });
 

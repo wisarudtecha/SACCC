@@ -34,6 +34,23 @@ describe("createPreviewTokenResolver", () => {
       expect(resolve(key)).not.toContain("{{");
     }
   });
+
+  it("matches a namespaced key against the plain sample name", () => {
+    // The backend's keys look like `case.id`; the sample map is written in plain names.
+    const resolve = createPreviewTokenResolver({ "case.id": "เลขที่เคส" });
+    expect(resolve("case.id")).toBe(PREVIEW_SAMPLE_VALUES.id);
+    expect(resolve("case.typeName")).toBe(PREVIEW_SAMPLE_VALUES.typeName);
+  });
+
+  it("still prefers the exact key over the trailing segment", () => {
+    const resolve = createPreviewTokenResolver({}, { "case.id": "EXACT", id: "PLAIN" });
+    expect(resolve("case.id")).toBe("EXACT");
+  });
+
+  it("falls back to the label when neither the key nor its segment has a sample", () => {
+    const resolve = createPreviewTokenResolver({ "crm.name": "ชื่อลูกค้า" }, {});
+    expect(resolve("crm.name")).toBe("[ชื่อลูกค้า]");
+  });
 });
 
 describe("maskTokensForPreviewSource", () => {

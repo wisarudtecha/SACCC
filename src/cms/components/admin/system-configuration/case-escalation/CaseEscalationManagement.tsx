@@ -2,31 +2,30 @@
 /**
  * Case Escalation Management — the screen.
  *
- * Layout, mirroring the Email Template screen so System Configuration reads as one
- * area: a card with a description and an "Add" action, a scope row, then a TABLE of
- * configurations with its own pager. Creating and editing happen in a MODAL
- * (`CaseEscalationFormModal`), never inline, and every write is confirmed first.
+ * Layout, mirroring the Email Template screen so System Configuration reads as one area:
+ * a card with a description and an "Add" action, optional FILTERS, then a TABLE of every
+ * configuration with its own pager. Create, Edit and View are modals, and every write is
+ * confirmed first.
  *
- * The screen owns:
- *   - the SCOPE selection (the pair every configuration belongs to);
- *   - the page slice of the list (the hook gives it every group);
- *   - the DIALOGS (form, save confirmation, delete confirmation, discard warning);
- *   - the FEEDBACK (toasts).
- * Everything about the draft itself lives in `useCaseEscalation`.
+ * THE LIST IS NOT SCOPED TO ONE PAIR. `GetListCaseEscalationRule` does not require
+ * `typeId`/`sTypeId`, so the screen reads the organisation's whole list and the two
+ * filters narrow it afterwards - client-side, over the groups already fetched, so changing
+ * a filter never re-runs the sweep. The pair is chosen where it is actually needed: in the
+ * Create dialog (and locked in Edit, because Save identifies the group by it).
  *
- * WHY EVERY WRITE IS TWO-STEP. `SaveCaseEscalationRule` replaces the whole group: the
- * backend deletes every level the payload omits. A stray click on Save is therefore a
- * data change with no undo here, so the form's Save opens a confirmation that names the
- * scope, and only that confirmation calls the API. The same applies to Delete.
+ * FILTER RULES, shared with the Create dialog (`applyCaseEscalationScopeChange`): either
+ * half may be picked first; picking a Sub-Type fills in its Type; a Sub-Type that does not
+ * belong to the chosen Type is cleared; clearing the Type clears the Sub-Type.
  *
- * ONE PLACEHOLDER READ and ONE TEMPLATE READ for the whole screen: both are passed to
- * every level, so ten levels cost one request each.
+ * The screen owns the filters, the page slice, the DIALOGS (editor, viewer, save
+ * confirmation, delete confirmation, discard warning) and the FEEDBACK. Everything about
+ * the draft itself lives in `useCaseEscalation`.
  *
  * UNSAVED-CHANGES COVERAGE, stated honestly: this screen guards every action that would
- * replace the draft (switch scope, open another configuration, close the editor,
- * discard) and registers a `beforeunload` warning for a full page unload. An in-app
- * ROUTE change cannot be intercepted here: this router is declarative (`<Routes>`), so
- * `useBlocker` is not available - only a data router provides it.
+ * replace the draft (change a filter, open another configuration, close the editor,
+ * discard) and registers a `beforeunload` warning for a full page unload. An in-app ROUTE
+ * change cannot be intercepted here: this router is declarative (`<Routes>`), so
+ * `useBlocker` is not available.
  */
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { PlusIcon } from "@/core/icons";
@@ -41,50 +40,51 @@ import { useEmailPlaceholders } from "@/core/components/email-placeholder/useEma
 import { useGetMessageTemplatesQuery } from "@/core/store/api/messageTemplateApi";
 import { useGetCaseTypesSubTypesQuery } from "@/cms/store/api/serviceApi";
 import type { CaseTypeSubType } from "@/cms/types/case";
+import type { CaseEscalationGroup } from "@/cms/types/caseEscalation";
+import { useCaseEscalation } from "@/cms/hooks/useCaseEscalation";
 import {
-  type CaseEscalationGroup,
-  type CaseEscalationScope
-} from "@/cms/case-escalation/types/caseEscalation.types";
-import { useCaseEscalation } from "@/cms/case-escalation/hooks/useCaseEscalation";
-import CaseEscalationList from "@/cms/case-escalation/components/CaseEscalationList";
-import CaseEscalationFormModal from "@/cms/case-escalation/components/CaseEscalationFormModal";
-import CaseEscalationConfirmDialog from "@/cms/case-escalation/components/CaseEscalationConfirmDialog";
+  applyCaseEscalationScopeChange,
+  buildCaseEscalationScopeIndex,
+  readCaseEscalationSubTypeOptions,
+  readCaseEscalationTypeOptions,
+  type CaseEscalationScopeSelection
+} from "@/cms/utils/caseEscalationScope";
+import CaseEscalationList from "./CaseEscalationList";
+import CaseEscalationFormModal from "./CaseEscalationFormModal";
+import CaseEscalationViewModal from "./CaseEscalationViewModal";
+import CaseEscalationConfirmDialog from "./CaseEscalationConfirmDialog";
 
 /**
  * How many Email Templates the pickers ask for per page.
  *
  * `GetMessageTemplateLists` is paginated and has no "all" or "active only" contract, so
- * this is a page size, not a completeness claim: the screen offers "load more" while
- * the server reports more rows than were fetched. One request feeds EVERY level.
+ * this is a page size, not a completeness claim: the screen offers "load more" while the
+ * server reports more rows than were fetched. One request feeds EVERY level.
  */
 const TEMPLATE_PAGE_SIZE = 50;
 
 /** Rows of configurations per page. Mirrors the Email Template list's default. */
 const DEFAULT_GROUP_PAGE_SIZE = 10;
 
-/** Locale-correct label for a Case Type row. */
-const readTypeLabel = (row: CaseTypeSubType, isThai: boolean): string => {
-  const label = isThai ? row.th : row.en;
-  return label || row.en || row.th || row.typeId;
-};
+/** Select option value for "no filter". */
+const ANY = "";
 
-/** Locale-correct label for a Case Sub-Type row. */
-const readSubTypeLabel = (row: CaseTypeSubType, isThai: boolean): string => {
-  const label = isThai ? row.subTypeTh : row.subTypeEn;
-  return label || row.subTypeEn || row.subTypeTh || row.sTypeCode || row.sTypeId;
-};
+/** The label of one option, or the raw value when the list does not carry it. */
+const readOptionLabel = (
+  options: { value: string; label: string }[],
+  value: string
+): string => options.find(option => option.value === value)?.label ?? value;
 
 const CaseEscalationManagement: React.FC = () => {
   const { t, language } = useTranslation();
   const isThai = language === "th";
   const { toasts, addToast, removeToast } = useToast();
 
-  // ---------------------------------------------------------------- scope state
-  const [typeId, setTypeId] = useState("");
-  const [subTypeId, setSubTypeId] = useState("");
-
-  const scope: CaseEscalationScope | null =
-    typeId && subTypeId ? { typeId, sTypeId: subTypeId } : null;
+  // -------------------------------------------------------------------- filters
+  const [filters, setFilters] = useState<CaseEscalationScopeSelection>({
+    typeId: ANY,
+    sTypeId: ANY
+  });
 
   // -------------------------------------------------------------- shared sources
   const placeholderSource = useEmailPlaceholders();
@@ -121,40 +121,38 @@ const CaseEscalationManagement: React.FC = () => {
     [caseTypesData]
   );
 
-  const typeOptions = useMemo(() => {
-    const seen = new Map<string, { value: string; label: string }>();
-    for (const row of caseTypeRows) {
-      if (!row?.typeId || seen.has(row.typeId)) {
-        continue;
-      }
-      seen.set(row.typeId, { value: row.typeId, label: readTypeLabel(row, isThai) });
-    }
-    return [...seen.values()];
-  }, [caseTypeRows, isThai]);
+  /** `typeId`/`sTypeId` -> names, from the ONE type-list read. */
+  const scopeIndex = useMemo(
+    () => buildCaseEscalationScopeIndex(caseTypeRows),
+    [caseTypeRows]
+  );
 
-  const subTypeOptions = useMemo(() => {
-    const seen = new Map<string, { value: string; label: string }>();
-    for (const row of caseTypeRows) {
-      if (!row?.sTypeId || row.typeId !== typeId || seen.has(row.sTypeId)) {
-        continue;
-      }
-      seen.set(row.sTypeId, { value: row.sTypeId, label: readSubTypeLabel(row, isThai) });
-    }
-    return [...seen.values()];
-  }, [caseTypeRows, isThai, typeId]);
+  const typeOptions = useMemo(
+    () => [
+      { value: ANY, label: t("crud.case_escalation.scope.any_type") },
+      ...readCaseEscalationTypeOptions(scopeIndex, isThai)
+    ],
+    [scopeIndex, isThai, t]
+  );
 
-  const typeLabel = typeOptions.find(option => option.value === typeId)?.label ?? typeId;
-  const subTypeLabel =
-    subTypeOptions.find(option => option.value === subTypeId)?.label ?? subTypeId;
+  const subTypeOptions = useMemo(
+    () => [
+      { value: ANY, label: t("crud.case_escalation.scope.any_sub_type") },
+      // Narrowed to the chosen Type: the pair rules make a mismatched child impossible.
+      ...readCaseEscalationSubTypeOptions(scopeIndex, isThai, filters.typeId)
+    ],
+    [scopeIndex, isThai, filters.typeId, t]
+  );
 
   // --------------------------------------------------------------- the draft
   const {
     groups,
-    groupTotal,
     isListLoading,
     isListError,
     isListPartial,
     refetchList,
+    draftScope,
+    setDraftScope,
     selectedGroupId,
     isDetailLoading,
     isDetailError,
@@ -173,21 +171,22 @@ const CaseEscalationManagement: React.FC = () => {
     deleteConfiguration,
     isSaving,
     isDeleting
-  } = useCaseEscalation(scope);
+  } = useCaseEscalation({ filters });
 
   // ------------------------------------------------------------------- UI state
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_GROUP_PAGE_SIZE);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isSaveConfirmOpen, setIsSaveConfirmOpen] = useState(false);
+  const [viewingGroup, setViewingGroup] = useState<CaseEscalationGroup | null>(null);
   const [groupToDelete, setGroupToDelete] = useState<CaseEscalationGroup | null>(null);
   /** The action a dirty draft is blocking. `null` means no warning is open. */
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
 
-  const totalConfigurations = groupTotal > 0 ? groupTotal : groups.length;
-  const pageCount = Math.max(1, Math.ceil(groups.length / pageSize));
-  // Clamp rather than trust: deleting the last row on a later page must not leave the
-  // list pointing at a page that no longer exists.
+  // Paging is over the FILTERED groups, which is what the admin is looking at; the count
+  // shown is that same number, not the server's organisation-wide total.
+  const filteredTotal = groups.length;
+  const pageCount = Math.max(1, Math.ceil(filteredTotal / pageSize));
   const currentPage = Math.min(page, pageCount);
   const pageStart = (currentPage - 1) * pageSize;
   const visibleGroups = groups.slice(pageStart, pageStart + pageSize);
@@ -209,8 +208,8 @@ const CaseEscalationManagement: React.FC = () => {
     [isDirty]
   );
 
-  // A full page unload (reload, close, external link) cannot show a dialog, so it gets
-  // the browser's own confirmation.
+  // A full page unload (reload, close, external link) cannot show a dialog, so it gets the
+  // browser's own confirmation.
   useEffect(() => {
     if (!isDirty) {
       return;
@@ -224,45 +223,39 @@ const CaseEscalationManagement: React.FC = () => {
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [isDirty]);
 
-  // ---------------------------------------------------------------- scope actions
-  const handleTypeChange = (nextTypeId: string) => {
-    // Changing the Type invalidates the Sub-Type: the pair is the scope.
+  // ---------------------------------------------------------------- filter actions
+  const handleFilterChange = (change: { typeId?: string; sTypeId?: string }) => {
     runGuarded(() => {
-      setTypeId(nextTypeId);
-      setSubTypeId("");
-      setPage(1);
-    });
-  };
-
-  const handleSubTypeChange = (nextSubTypeId: string) => {
-    runGuarded(() => {
-      setSubTypeId(nextSubTypeId);
+      setFilters(current => applyCaseEscalationScopeChange(current, change, scopeIndex));
       setPage(1);
     });
   };
 
   // ------------------------------------------------------------------- form actions
   const handleCreate = () => {
-    if (!scope) {
-      return;
-    }
     runGuarded(() => {
-      startNewConfiguration();
+      // Prefill from the filters when they already name a pair: the admin filtered down to
+      // a configuration, so that is almost certainly the one they mean to add to.
+      const seed =
+        filters.typeId && filters.sTypeId
+          ? { typeId: filters.typeId, sTypeId: filters.sTypeId }
+          : null;
+      startNewConfiguration(seed);
       setIsFormOpen(true);
     });
   };
 
-  const handleEdit = (groupId: string) => {
+  const handleEdit = (group: CaseEscalationGroup) => {
     runGuarded(() => {
-      openGroup(groupId);
+      setViewingGroup(null);
+      openGroup(group);
       setIsFormOpen(true);
     });
   };
 
   const handleRequestCloseForm = () => {
-    // Closing with unsaved work asks first. Discarding re-reads the open group (or
-    // resets a new draft), so the editor never reopens showing edits the admin
-    // believed they had thrown away.
+    // Closing with unsaved work asks first. Discarding re-reads the open group (or resets a
+    // new draft), so the editor never reopens showing edits the admin threw away.
     runGuarded(() => {
       void discardDraft();
       closeForm();
@@ -280,8 +273,8 @@ const CaseEscalationManagement: React.FC = () => {
       return;
     }
     if (result.reason === "invalid") {
-      // The Save button is disabled in this state; this branch exists so the guard
-      // cannot be silent if that ever changes.
+      // The Save button is disabled in this state; this branch exists so the guard cannot
+      // be silent if that ever changes.
       addToast("error", t("crud.case_escalation.toast.save_invalid"));
       return;
     }
@@ -295,9 +288,10 @@ const CaseEscalationManagement: React.FC = () => {
   };
 
   const requestDelete = (group: CaseEscalationGroup) => {
-    // One dialog at a time: the editor closes before the confirmation opens, so the
-    // user never confirms against a dialog they cannot see.
+    // One dialog at a time: the editor and the viewer close before the confirmation opens,
+    // so the user never confirms against a dialog they cannot see.
     closeForm();
+    setViewingGroup(null);
     setGroupToDelete(group);
   };
 
@@ -330,6 +324,12 @@ const CaseEscalationManagement: React.FC = () => {
   };
 
   const isPastTheEnd = visibleGroups.length === 0 && groups.length > 0;
+  const draftTypeName = draftScope
+    ? readOptionLabel(typeOptions, draftScope.typeId)
+    : "";
+  const draftSubTypeName = draftScope
+    ? readOptionLabel(subTypeOptions, draftScope.sTypeId)
+    : "";
 
   return (
     <div className="rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-white/3">
@@ -345,61 +345,54 @@ const CaseEscalationManagement: React.FC = () => {
           onClick={handleCreate}
           variant="primary"
           className="h-11"
-          disabled={!scope || isListLoading}
+          disabled={isListLoading}
           startIcon={<PlusIcon className="h-4 w-4 fill-current" />}
-          title={
-            scope
-              ? t("crud.case_escalation.action.create")
-              : t("crud.case_escalation.scope.required")
-          }
         >
           {t("crud.case_escalation.action.create")}
         </Button>
       </div>
 
-      {/* ------------------------------------------------------------- scope */}
+      {/* ------------------------------------------------------------ filters */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1">
           <label
-            htmlFor="case-escalation-type"
+            htmlFor="case-escalation-filter-type"
             className="text-sm font-medium text-gray-700 dark:text-gray-200"
           >
             {t("crud.case_escalation.scope.type")}
           </label>
           <CustomizableSelect
-            id="case-escalation-type"
+            id="case-escalation-filter-type"
             multiple={false}
             options={typeOptions}
-            value={typeId}
+            value={filters.typeId}
             disabled={isScopeLoading || isScopeError}
-            onChange={next =>
-              handleTypeChange(typeof next === "string" ? next : next[0] ?? "")
-            }
-            placeholder={t("crud.case_escalation.scope.type_placeholder")}
+            onChange={next => {
+              const chosen = typeof next === "string" ? next : next[0] ?? "";
+              handleFilterChange({ typeId: chosen });
+            }}
+            placeholder={t("crud.case_escalation.scope.any_type")}
           />
         </div>
 
         <div className="flex flex-col gap-1">
           <label
-            htmlFor="case-escalation-sub-type"
+            htmlFor="case-escalation-filter-sub-type"
             className="text-sm font-medium text-gray-700 dark:text-gray-200"
           >
             {t("crud.case_escalation.scope.sub_type")}
           </label>
           <CustomizableSelect
-            id="case-escalation-sub-type"
+            id="case-escalation-filter-sub-type"
             multiple={false}
             options={subTypeOptions}
-            value={subTypeId}
-            disabled={!typeId || isScopeLoading || isScopeError}
-            onChange={next =>
-              handleSubTypeChange(typeof next === "string" ? next : next[0] ?? "")
-            }
-            placeholder={
-              typeId
-                ? t("crud.case_escalation.scope.sub_type_placeholder")
-                : t("crud.case_escalation.scope.sub_type_first")
-            }
+            value={filters.sTypeId}
+            disabled={isScopeLoading || isScopeError}
+            onChange={next => {
+              const chosen = typeof next === "string" ? next : next[0] ?? "";
+              handleFilterChange({ sTypeId: chosen });
+            }}
+            placeholder={t("crud.case_escalation.scope.any_sub_type")}
           />
         </div>
       </div>
@@ -410,97 +403,102 @@ const CaseEscalationManagement: React.FC = () => {
         </p>
       )}
 
-      {/* -------------------------------------------------------------- list */}
-      {!scope ? (
-        <p className="rounded-lg border border-dashed border-gray-300 py-12 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
-          {t("crud.case_escalation.scope.required")}
-        </p>
-      ) : (
-        <>
-          <CaseEscalationList
-            groups={visibleGroups}
-            isLoading={isListLoading}
-            isError={isListError}
-            isPartial={isListPartial}
-            isPastTheEnd={isPastTheEnd}
-            isDeleting={isDeleting}
-            onRefresh={() => void refetchList()}
-            onEdit={handleEdit}
-            onDelete={group => requestDelete(group)}
-          />
+      {/* --------------------------------------------------------------- list */}
+      <CaseEscalationList
+        groups={visibleGroups}
+        scopeIndex={scopeIndex}
+        isThai={isThai}
+        templateNamesById={templateNamesById}
+        isLoading={isListLoading}
+        isError={isListError}
+        isPartial={isListPartial}
+        isPastTheEnd={isPastTheEnd}
+        isDeleting={isDeleting}
+        onRefresh={() => void refetchList()}
+        onView={group => setViewingGroup(group)}
+        onEdit={handleEdit}
+        onDelete={group => requestDelete(group)}
+      />
 
-          {!isListLoading && !isListError && totalConfigurations > 0 && (
-            <div className="mt-4">
-              <Pagination
-                endEntry={Math.min(pageStart + visibleGroups.length, groups.length)}
-                pagination={{ page: currentPage, pageSize, total: totalConfigurations }}
-                startEntry={visibleGroups.length > 0 ? pageStart + 1 : 0}
-                totalPages={pageCount}
-                onPageChange={nextPage =>
-                  setPage(Math.min(Math.max(1, nextPage), pageCount))
-                }
-                onPageSizeChange={nextSize => {
-                  setPageSize(nextSize);
-                  setPage(1);
-                }}
-              />
-            </div>
-          )}
-        </>
+      {!isListLoading && !isListError && filteredTotal > 0 && (
+        <div className="mt-4">
+          <Pagination
+            endEntry={Math.min(pageStart + visibleGroups.length, filteredTotal)}
+            pagination={{ page: currentPage, pageSize, total: filteredTotal }}
+            startEntry={visibleGroups.length > 0 ? pageStart + 1 : 0}
+            totalPages={pageCount}
+            onPageChange={nextPage => setPage(Math.min(Math.max(1, nextPage), pageCount))}
+            onPageSizeChange={nextSize => {
+              setPageSize(nextSize);
+              setPage(1);
+            }}
+          />
+        </div>
       )}
 
       {/* --------------------------------------------------------- editor modal */}
-      {scope && (
-        <CaseEscalationFormModal
-          isOpen={isFormOpen}
-          scope={scope}
-          typeLabel={typeLabel}
-          subTypeLabel={subTypeLabel}
-          selectedGroupId={selectedGroupId}
-          levels={levels}
-          validation={validation}
-          isDirty={isDirty}
-          canAddLevel={canAddLevel}
-          isSaving={isSaving}
-          isDeleting={isDeleting}
-          isDetailLoading={isDetailLoading}
-          isDetailError={isDetailError}
-          onRefreshDetail={() => void refetchDetail()}
-          onAddLevel={addLevel}
-          onRemoveLevel={removeLevel}
-          onChangeLevel={updateLevel}
-          onRequestSave={() => setIsSaveConfirmOpen(true)}
-          onRequestDelete={groupId =>
-            requestDelete(
-              groups.find(group => group.groupId === groupId) ?? {
-                groupId,
-                typeId: scope.typeId,
-                sTypeId: scope.sTypeId,
-                levels: []
-              }
-            )
-          }
-          onRequestClose={handleRequestCloseForm}
-          placeholderSource={placeholderSource}
-          templates={templates}
-          isTemplatesLoading={isTemplatesLoading}
-          isTemplatesError={isTemplatesError}
-          templateTotalRecords={templateTotalRecords}
-          templateNamesById={templateNamesById}
-          templateHasMore={templateHasMore}
-          onShowMoreTemplates={() =>
-            setTemplateLength(previous => previous + TEMPLATE_PAGE_SIZE)
-          }
-        />
-      )}
+      <CaseEscalationFormModal
+        isOpen={isFormOpen}
+        draftScope={draftScope}
+        onScopeChange={setDraftScope}
+        scopeIndex={scopeIndex}
+        isThai={isThai}
+        selectedGroupId={selectedGroupId}
+        levels={levels}
+        validation={validation}
+        isDirty={isDirty}
+        canAddLevel={canAddLevel}
+        isSaving={isSaving}
+        isDeleting={isDeleting}
+        isDetailLoading={isDetailLoading}
+        isDetailError={isDetailError}
+        onRefreshDetail={() => void refetchDetail()}
+        onAddLevel={addLevel}
+        onRemoveLevel={removeLevel}
+        onChangeLevel={updateLevel}
+        onRequestSave={() => setIsSaveConfirmOpen(true)}
+        onRequestDelete={groupId =>
+          requestDelete(
+            groups.find(group => group.groupId === groupId) ?? {
+              groupId,
+              typeId: draftScope?.typeId ?? "",
+              sTypeId: draftScope?.sTypeId ?? "",
+              levels: []
+            }
+          )
+        }
+        onRequestClose={handleRequestCloseForm}
+        placeholderSource={placeholderSource}
+        templates={templates}
+        isTemplatesLoading={isTemplatesLoading}
+        isTemplatesError={isTemplatesError}
+        templateTotalRecords={templateTotalRecords}
+        templateNamesById={templateNamesById}
+        templateHasMore={templateHasMore}
+        onShowMoreTemplates={() =>
+          setTemplateLength(previous => previous + TEMPLATE_PAGE_SIZE)
+        }
+      />
+
+      {/* ----------------------------------------------------------- view modal */}
+      <CaseEscalationViewModal
+        group={viewingGroup}
+        onClose={() => setViewingGroup(null)}
+        onEdit={handleEdit}
+        scopeIndex={scopeIndex}
+        isThai={isThai}
+        templates={templates}
+        templateNamesById={templateNamesById}
+        placeholderSource={placeholderSource}
+      />
 
       {/* --------------------------------------------------- save confirmation */}
       <CaseEscalationConfirmDialog
         isOpen={isSaveConfirmOpen}
         title={t("crud.case_escalation.dialog.save.title")}
         body={t("crud.case_escalation.dialog.save.body", {
-          type: typeLabel,
-          subType: subTypeLabel,
+          type: draftTypeName || "-",
+          subType: draftSubTypeName || "-",
           count: String(levels.length)
         })}
         note={t("crud.case_escalation.dialog.save.note")}
@@ -514,11 +512,15 @@ const CaseEscalationManagement: React.FC = () => {
       <CaseEscalationConfirmDialog
         isOpen={groupToDelete !== null}
         title={t("crud.case_escalation.dialog.delete.title")}
-        // Naming the scope is the point: the admin must see WHICH configuration they
-        // are about to remove, and that every rule in it goes with it.
+        // Naming the pair is the point: the admin must see WHICH configuration they are
+        // about to remove, and that every rule in it goes with it.
         body={t("crud.case_escalation.dialog.delete.body", {
-          type: typeLabel,
-          subType: subTypeLabel
+          type: groupToDelete
+            ? readOptionLabel(typeOptions, groupToDelete.typeId)
+            : "-",
+          subType: groupToDelete
+            ? readOptionLabel(subTypeOptions, groupToDelete.sTypeId)
+            : "-"
         })}
         note={t("crud.case_escalation.dialog.delete.irreversible")}
         confirmLabel={t("crud.case_escalation.dialog.delete.confirm")}

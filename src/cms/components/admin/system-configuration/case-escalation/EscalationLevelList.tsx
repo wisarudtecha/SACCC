@@ -17,14 +17,14 @@ import Button from "@/core/components/ui/button/Button";
 import {
   MAX_CASE_ESCALATION_LEVELS,
   type CaseEscalationLevel
-} from "@/cms/case-escalation/types/caseEscalation.types";
+} from "@/cms/types/caseEscalation";
 import type {
   CaseEscalationIssue,
   CaseEscalationValidationResult
-} from "@/cms/case-escalation/utils/caseEscalationValidator";
+} from "@/cms/utils/caseEscalationValidator";
 import type { EmailPlaceholderSource } from "@/core/components/email-placeholder/useEmailPlaceholders";
 import type { MessageTemplate } from "@/core/types/messageTemplate";
-import EscalationLevelItem from "@/cms/case-escalation/components/EscalationLevelItem";
+import EscalationLevelItem from "./EscalationLevelItem";
 
 export interface EscalationLevelListProps {
   levels: CaseEscalationLevel[];
@@ -66,30 +66,36 @@ const EscalationLevelList: React.FC<EscalationLevelListProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const [expandedIndexes, setExpandedIndexes] = useState<number[]>([0]);
+  /**
+   * ONE card open at a time, Level 0 by default.
+   *
+   * An accordion rather than a free-for-all: a configuration can hold ten Levels, and ten
+   * expanded forms make the dialog unusable. `null` means "all collapsed", which is a
+   * state the admin can reach by clicking the open card's header.
+   */
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(0);
 
   const toggle = useCallback((index: number) => {
-    setExpandedIndexes(previous =>
-      previous.includes(index)
-        ? previous.filter(entry => entry !== index)
-        : [...previous, index]
-    );
+    setExpandedIndex(current => (current === index ? null : index));
   }, []);
 
   /**
-   * Remove a Level, and keep the expansion pointing at the same CARDS.
+   * Remove a Level, and keep the open card pointing at the same CONFIGURATION.
    *
-   * Without this, removing Level 0 would leave the panel that belonged to Level 1
-   * open on what is now a different Level - the admin's open card would silently
-   * change identity.
+   * Without this, removing Level 0 would leave the panel that belonged to Level 1 open on
+   * what is now a different Level - the admin's open card would silently change identity.
    */
   const handleRemove = useCallback(
     (index: number) => {
-      setExpandedIndexes(previous =>
-        previous
-          .filter(entry => entry !== index)
-          .map(entry => (entry > index ? entry - 1 : entry))
-      );
+      setExpandedIndex(current => {
+        if (current === null) {
+          return null;
+        }
+        if (current === index) {
+          return null;
+        }
+        return current > index ? current - 1 : current;
+      });
       onRemoveLevel(index);
     },
     [onRemoveLevel]
@@ -156,7 +162,7 @@ const EscalationLevelList: React.FC<EscalationLevelListProps> = ({
               key={`level-${index}`}
               idBase={`case-escalation-level-${index}`}
               level={level}
-              isExpanded={expandedIndexes.includes(index)}
+              isExpanded={expandedIndex === index}
               onToggle={() => toggle(index)}
               onRemove={() => handleRemove(index)}
               onChange={patch => onChangeLevel(index, patch)}

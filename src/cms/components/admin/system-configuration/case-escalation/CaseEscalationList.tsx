@@ -6,19 +6,19 @@
  *
  * MEASURED 2026-12-14: `GetListCaseEscalationRule` returns ONE ROW PER CONFIGURATION
  * (that group's level-0 row), so each row here is one configuration. `groupId` is the
- * identity of every action: Edit loads the group by it and Delete removes the group by
- * it. A rule's own `id` never appears, because nothing at group level is keyed by it.
+ * identity of every action: View and Edit load the group by it and Delete removes the
+ * group by it. Neither a rule's `id` nor the group's is displayed: the row is named by
+ * the Case Type and Sub-Type it belongs to, which is what an admin recognises.
  *
- * A row may DESCRIBE a level but it cannot COUNT the group's levels, so the "First
- * level" column reports what the row actually holds. The number of levels is only
- * known once the configuration is opened, which is where it is shown.
- *
- * Paging is the screen's: it owns the page slice and renders `Pagination` beneath this
- * table, exactly as `MessageTemplateManagement` does.
+ * WHY THERE IS NO "first level" COLUMN: because that row is only ever level 0, the
+ * column read "Level 0 | Assign" on every line. The two facts worth a column instead are
+ * the TEMPLATE the configuration sends with and WHEN it was last touched - both are on
+ * the row itself, so neither costs a request.
  */
 import React from "react";
 import {
   CheckLineIcon,
+  EyeIcon,
   PencilIcon,
   TimeIcon,
   TrashBinIcon
@@ -26,25 +26,38 @@ import {
 import { useTranslation } from "@/core/hooks/useTranslation";
 import Button from "@/core/components/ui/button/Button";
 import { Table, TableBody, TableCell, TableHeader, TableRow } from "@/core/components/ui/table";
-import type { CaseEscalationGroup } from "@/cms/case-escalation/types/caseEscalation.types";
+import { formatDate } from "@/core/utils/crud";
+import type { CaseEscalationGroup } from "@/cms/types/caseEscalation";
+import {
+  readCaseEscalationSubTypeName,
+  readCaseEscalationTypeName,
+  type CaseEscalationScopeIndex
+} from "@/cms/utils/caseEscalationScope";
 
 export interface CaseEscalationListProps {
   /** The current page of configurations, already sliced by the screen. */
   groups: CaseEscalationGroup[];
+  /** Names for the pair each row belongs to. */
+  scopeIndex: CaseEscalationScopeIndex;
+  /** Which language the names are read in. */
+  isThai: boolean;
+  /** `msgId` -> template name, from the one shared template read. */
+  templateNamesById: Map<string, string>;
   isLoading: boolean;
   isError: boolean;
   /** The page sweep stopped at its cap, so the list is bounded rather than complete. */
   isPartial: boolean;
-  /** True when the list is empty because this page has no rows, not because there are none. */
+  /** True when this page is empty only because it is past the end of the list. */
   isPastTheEnd: boolean;
   isDeleting: boolean;
   onRefresh: () => void;
-  onEdit: (groupId: string) => void;
+  onView: (group: CaseEscalationGroup) => void;
+  onEdit: (group: CaseEscalationGroup) => void;
   onDelete: (group: CaseEscalationGroup) => void;
 }
 
 const HEADER_CLASS =
-  "px-6 py-3 text-center text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400";
+  "px-4 py-3 text-center text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400";
 
 const StatusBadge: React.FC<{ active: boolean }> = ({ active }) => {
   const { t } = useTranslation();
@@ -66,12 +79,16 @@ const StatusBadge: React.FC<{ active: boolean }> = ({ active }) => {
 
 const CaseEscalationList: React.FC<CaseEscalationListProps> = ({
   groups,
+  scopeIndex,
+  isThai,
+  templateNamesById,
   isLoading,
   isError,
   isPartial,
   isPastTheEnd,
   isDeleting,
   onRefresh,
+  onView,
   onEdit,
   onDelete
 }) => {
@@ -130,10 +147,16 @@ const CaseEscalationList: React.FC<CaseEscalationListProps> = ({
             <TableHeader className="bg-gray-50 dark:bg-gray-800">
               <TableRow>
                 <TableCell isHeader className={HEADER_CLASS}>
-                  {t("crud.case_escalation.list.header.configuration")}
+                  {t("crud.case_escalation.list.header.type")}
                 </TableCell>
                 <TableCell isHeader className={HEADER_CLASS}>
-                  {t("crud.case_escalation.list.header.first_level")}
+                  {t("crud.case_escalation.list.header.sub_type")}
+                </TableCell>
+                <TableCell isHeader className={HEADER_CLASS}>
+                  {t("crud.case_escalation.list.header.template")}
+                </TableCell>
+                <TableCell isHeader className={HEADER_CLASS}>
+                  {t("crud.case_escalation.list.header.updated")}
                 </TableCell>
                 <TableCell isHeader className={HEADER_CLASS}>
                   {t("crud.case_escalation.list.header.status")}
@@ -146,38 +169,80 @@ const CaseEscalationList: React.FC<CaseEscalationListProps> = ({
 
             <TableBody className="divide-y divide-gray-200 bg-white dark:divide-gray-700 dark:bg-gray-900">
               {groups.map(group => {
+                // The row the list API gave us for this group: its level 0 only.
                 const representative = group.levels[0];
-                const shortId = group.groupId.slice(0, 8);
+                const typeName = readCaseEscalationTypeName(scopeIndex, group.typeId, isThai);
+                const subTypeName = readCaseEscalationSubTypeName(
+                  scopeIndex,
+                  group.sTypeId,
+                  isThai
+                );
+                const templateName = representative?.msgId
+                  ? templateNamesById.get(representative.msgId)
+                  : undefined;
+                const updatedAt = representative?.updatedAt ?? null;
+                const updatedBy = representative?.updatedBy ?? null;
 
                 return (
                   <TableRow key={group.groupId} className="hover:bg-gray-50 dark:hover:bg-gray-800">
-                    <TableCell className="px-6 py-4 text-sm font-medium text-gray-900 dark:text-white">
-                      <span className="font-mono">{shortId}</span>
+                    <TableCell className="px-4 py-4 text-sm font-medium text-gray-900 dark:text-white">
+                      {typeName}
                     </TableCell>
 
-                    <TableCell className="px-6 py-4 text-sm text-gray-700 dark:text-gray-300">
-                      {representative
-                        ? t("crud.case_escalation.list.first_level_value", {
-                            level: String(representative.level),
-                            type: t(`crud.case_escalation.type.${representative.type}`, {
-                              type: representative.type
-                            })
-                          })
-                        : "-"}
+                    <TableCell className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">
+                      {subTypeName}
                     </TableCell>
 
-                    <TableCell className="px-6 py-4 text-sm">
+                    <TableCell className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">
+                      {templateName ?? (
+                        <span className="text-gray-400 dark:text-gray-500">
+                          {t("crud.case_escalation.list.template_none")}
+                        </span>
+                      )}
+                    </TableCell>
+
+                    <TableCell className="px-4 py-4 text-xs text-gray-600 dark:text-gray-400">
+                      {updatedAt ? (
+                        <span className="flex flex-col">
+                          <span>{formatDate(updatedAt)}</span>
+                          {updatedBy && <span className="text-gray-400">{updatedBy}</span>}
+                        </span>
+                      ) : (
+                        <span className="text-gray-400 dark:text-gray-500">
+                          {t("crud.case_escalation.list.never_updated")}
+                        </span>
+                      )}
+                    </TableCell>
+
+                    <TableCell className="px-4 py-4 text-sm">
                       <StatusBadge active={representative?.active === true} />
                     </TableCell>
 
-                    <TableCell className="px-6 py-4 text-center">
+                    <TableCell className="px-4 py-4 text-center">
                       <div className="flex flex-wrap items-center justify-center gap-2">
                         <Button
                           size="xs"
+                          variant="outline-info"
+                          onClick={() => onView(group)}
+                          title={t("crud.case_escalation.action.view")}
+                          ariaLabel={t("crud.case_escalation.action.view_label", {
+                            type: typeName,
+                            subType: subTypeName
+                          })}
+                        >
+                          <EyeIcon className="h-4 w-4 fill-current" />
+                          {t("crud.case_escalation.action.view")}
+                        </Button>
+
+                        <Button
+                          size="xs"
                           variant="warning"
-                          onClick={() => onEdit(group.groupId)}
+                          onClick={() => onEdit(group)}
                           title={t("crud.case_escalation.action.edit")}
-                          ariaLabel={t("crud.case_escalation.action.edit_label", { id: shortId })}
+                          ariaLabel={t("crud.case_escalation.action.edit_label", {
+                            type: typeName,
+                            subType: subTypeName
+                          })}
                         >
                           <PencilIcon className="h-4 w-4" />
                           {t("crud.case_escalation.action.edit")}
@@ -189,7 +254,10 @@ const CaseEscalationList: React.FC<CaseEscalationListProps> = ({
                           onClick={() => onDelete(group)}
                           disabled={isDeleting}
                           title={t("crud.case_escalation.action.delete")}
-                          ariaLabel={t("crud.case_escalation.action.delete_label", { id: shortId })}
+                          ariaLabel={t("crud.case_escalation.action.delete_label", {
+                            type: typeName,
+                            subType: subTypeName
+                          })}
                         >
                           <TrashBinIcon className="h-4 w-4" />
                           {t("crud.case_escalation.action.delete")}

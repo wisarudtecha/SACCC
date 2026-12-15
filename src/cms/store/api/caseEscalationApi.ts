@@ -24,14 +24,17 @@ import type { ApiResponse } from "@/core/types";
 import type {
   CaseEscalationListParams,
   CaseEscalationSaveInput
-} from "@/cms/case-escalation/types/caseEscalation.types";
+} from "@/cms/types/caseEscalation";
 
 export const caseEscalationApi = baseApi.injectEndpoints({
   endpoints: builder => ({
     // GET /case_escalation_rules?typeId=&sTypeId=&start=0&length=n
     //
-    // Returns ONE ROW PER LEVEL (flattened), so responses are grouped by `groupId`
-    // before they are presented - see `groupCaseEscalationRules`.
+    // The screen calls this WITHOUT the pair, so it answers every configuration in the
+    // organisation; the filters narrow that in the view rather than in the request
+    // (`typeId`/`sTypeId` are optional in `CaseEscalationRuleListInput`).
+    // Returns ONE ROW PER CONFIGURATION, so responses are grouped by `groupId` -
+    // see `groupCaseEscalationRules`.
     getCaseEscalationRules: builder.query<ApiResponse<unknown>, CaseEscalationListParams>({
       query: params => ({
         url: "/case_escalation_rules",

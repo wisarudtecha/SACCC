@@ -4044,25 +4044,26 @@
         },
         "partial": "Showing the first {{shown}} configurations only: the server holds more rows than this screen fetched.",
         "header": {
-          "configuration": "Configuration",
-          "first_level": "First level",
           "status": "Status",
-          "action": "Action"
+          "action": "Action",
+          "type": "Case Type",
+          "sub_type": "Case Sub-Type",
+          "template": "Template",
+          "updated": "Last updated"
         },
-        "first_level_value": "Level {{level}} | {{type}}"
+        "template_none": "No template",
+        "never_updated": "Never edited"
       },
       "scope": {
         "type": "Case Type",
         "sub_type": "Case Sub-Type",
-        "ids": "Identifiers",
         "type_placeholder": "Choose a case type",
         "sub_type_placeholder": "Choose a case sub-type",
-        "sub_type_first": "Choose a case type first",
         "error": "The case types could not be loaded.",
-        "required": "Choose a case type and a case sub-type to see its escalation configuration."
+        "any_type": "All case types",
+        "any_sub_type": "All sub-types"
       },
       "form": {
-        "new": "New configuration",
         "unsaved": "Unsaved changes",
         "loading": "Loading the configuration...",
         "detail_error": "This configuration could not be loaded.",
@@ -4071,7 +4072,9 @@
         "create_title": "New escalation configuration",
         "edit_title": "Edit escalation configuration",
         "subtitle": "Escalation rules for {{type}} / {{subType}}",
-        "group": "Configuration"
+        "scope_hint": "Choose the case type and sub-type this configuration belongs to, then add its escalation rules.",
+        "scope_required": "Choose both a case type and a sub-type before saving",
+        "pair_locked": "The case type and sub-type cannot be changed here: a configuration is identified by them. Create a new configuration instead."
       },
       "field": {
         "level": {
@@ -4085,7 +4088,8 @@
         "subject": {
           "label": "Email subject",
           "placeholder": "e.g. A new case needs attention",
-          "hint": "Required. Use Insert data to add a value at the cursor."
+          "hint": "Required. Use Insert data to add a value at the cursor.",
+          "remove_token": "Remove {{label}}"
         },
         "recipients": {
           "to": {
@@ -4145,7 +4149,11 @@
         "delete_label": "Delete configuration {{id}}",
         "edit": "Edit",
         "edit_label": "Edit configuration {{id}}",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "view": "View",
+        "view_label": "View configuration for {{type}} / {{subType}}",
+        "preview": "Preview",
+        "close": "Close"
       },
       "dialog": {
         "keep_editing": "Keep editing",
@@ -4190,6 +4198,20 @@
         "empty_msgId": "Level {{level}} has no email template. The server requires a template for every level.",
         "invalid_recipient": "Level {{level}} has an invalid address in {{field}}: {{value}}",
         "no_active_assign": "No Assign rule is active. The configuration can be saved, but no assignment email will be sent until one is turned on."
+      },
+      "view": {
+        "title": "Escalation configuration",
+        "no_levels": "This configuration has no levels.",
+        "sla": "SLA {{value}} min"
+      },
+      "preview": {
+        "title": "Preview · {{level}}",
+        "subtitle": "What this level's email will read like, using sample data.",
+        "subject": "Subject",
+        "subject_empty": "No subject yet.",
+        "body": "Email body",
+        "no_template": "No email template has been chosen for this level yet.",
+        "hint": "The values shown are samples, not a real case."
       }
     },
     "property": {

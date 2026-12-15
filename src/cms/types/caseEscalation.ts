@@ -115,6 +115,13 @@ export interface CaseEscalationRuleRecord {
   /** Email template id. `null` when the server holds no value. */
   msgId: string | null;
   active: boolean;
+  /**
+   * Audit fields the list row carries. Read for the "last updated" column: an ISO
+   * timestamp and the username that wrote it, both `null` for a row the server has not
+   * stamped (a just-created record has `updatedAt: null` - measured 2026-12-14).
+   */
+  updatedAt: string | null;
+  updatedBy: string | null;
 }
 
 /**
@@ -170,7 +177,12 @@ export interface CaseEscalationSaveLevel {
   to: string[];
   cc: string[];
   bcc: string[];
-  sla?: number;
+  /**
+   * Minutes, always a number: a level the admin left blank is sent as 0, because the
+   * product reads "not specified" as "no delay". `CaseEscalationRuleLevelInput.sla` is
+   * nullable, so sending it on every level is legal.
+   */
+  sla: number;
   msgId?: string;
   active?: boolean;
 }
@@ -182,10 +194,16 @@ export interface CaseEscalationSaveInput {
   levels: CaseEscalationSaveLevel[];
 }
 
-/** Query arguments for `GetListCaseEscalationRule`. */
+/**
+ * Query arguments for `GetListCaseEscalationRule`.
+ *
+ * `typeId` / `sTypeId` are OPTIONAL and this screen omits them: the list shows every
+ * configuration in the organisation and filters in the view. Both are nullable in
+ * `CaseEscalationRuleListInput`, so an unfiltered read is a supported request.
+ */
 export interface CaseEscalationListParams {
-  typeId: string;
-  sTypeId: string;
+  typeId?: string;
+  sTypeId?: string;
   start: number;
   length: number;
 }

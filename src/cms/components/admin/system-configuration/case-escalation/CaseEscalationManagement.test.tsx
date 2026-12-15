@@ -1,0 +1,642 @@
+// @vitest-environment jsdom
+//
+// The screen's WIRING, driven the way an admin drives it: the list opens on EVERY
+// configuration, the filters narrow it, Create/Edit/View are dialogs, and a save only
+// happens after a confirmation.
+//
+// The pure helpers are covered separately; this file is about the parts unit tests cannot
+// reach - the hook's draft state, the sweep, the pair pickers inside the dialog, the
+// single-open accordion, and the payload shape.
+//
+// No network: the API hooks (escalation list/detail, case types, templates,
+// placeholders) are mocked, so nothing here can touch a backend.
+//
+// ONE THING IT CANNOT PROVE: that the catalog carries these keys. `t` echoes the key here
+// on purpose (see the anti-regression note on key-echoing mocks); the keys are verified
+// against `public/i18n/{en,th,cn}.json` by machine instead.
+import { act } from "react";
+import type { ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LanguageContext } from "@/core/context/LanguageContextObject";
+import type { I18nContextType } from "@/core/types/i18n";
+import CaseEscalationManagement from "./CaseEscalationManagement";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+// ---------------------------------------------------------------- API boundaries
+vi.mock("@/cms/store/api/serviceApi", () => ({
+  useGetCaseTypesSubTypesQuery: () => ({
+    data: {
+      data: [
+        {
+          typeId: "type-1", th: "เหตุขัดข้อง", en: "Incident",
+          sTypeId: "sub-1", sTypeCode: "INC-01", subTypeTh: "เน็ตล่ม", subTypeEn: "Network Outage"
+        },
+        {
+          typeId: "type-1", th: "เหตุขัดข้อง", en: "Incident",
+          sTypeId: "sub-2", sTypeCode: "INC-02", subTypeTh: "ไฟดับ", subTypeEn: "Power Outage"
+        },
+        {
+          typeId: "type-2", th: "คำขอบริการ", en: "Service Request",
+          sTypeId: "sub-3", sTypeCode: "SRV-01", subTypeTh: "ติดตั้งใหม่", subTypeEn: "New Installation"
+        }
+      ]
+    },
+    isLoading: false,
+    isError: false
+  })
+}));
+
+let templateTotal = 1;
+let templateRequests: number[] = [];
+
+vi.mock("@/core/store/api/messageTemplateApi", () => ({
+  useGetMessageTemplatesQuery: (arg: { length: number }) => {
+    templateRequests.push(arg?.length ?? 0);
+    return {
+      data: {
+        data: [
+          {
+            msgId: "template-1",
+            name: "Escalation template",
+            type: "email",
+            body: "<p>Hello about {{case.id}}</p>",
+            active: true
+          }
+        ],
+        totalRecords: templateTotal
+      },
+      isLoading: false,
+      isError: false
+    };
+  }
+}));
+
+vi.mock("@/core/components/email-placeholder/useEmailPlaceholders", () => ({
+  useEmailPlaceholders: () => ({
+    placeholders: [
+      {
+        key: "case.id",
+        token: "{{case.id}}",
+        label: "Case number",
+        labelTh: "เลขที่เคส",
+        category: "cms",
+        description: "",
+        example: ""
+      }
+    ],
+    isLoading: false,
+    isError: false,
+    refetch: () => {}
+  })
+}));
+
+// The stored group: level 0 assign (inactive) with a token in its subject, level 1
+// escalate. Both are valid as stored, so saving them exercises the real path.
+const STORED_GROUP_ROWS = [
+  {
+    id: 19,
+    groupId: "group-1",
+    typeId: "type-1",
+    sTypeId: "sub-1",
+    level: 0,
+    type: "assign",
+    subject: "{{case.id}} requires attention",
+    to: ["a@example.com"],
+    cc: [],
+    bcc: [],
+    sla: 30,
+    msgId: "template-1",
+    active: false,
+    updatedAt: "2026-12-14T08:37:05Z",
+    updatedBy: "wisarud.tec"
+  },
+  {
+    id: 20,
+    groupId: "group-1",
+    typeId: "type-1",
+    sTypeId: "sub-1",
+    level: 1,
+    type: "escalate",
+    subject: "Follow up",
+    to: ["b@example.com"],
+    cc: [],
+    bcc: [],
+    sla: 40,
+    msgId: "template-1",
+    active: true,
+    updatedAt: "2026-12-14T08:37:05Z",
+    updatedBy: "wisarud.tec"
+  }
+];
+
+const saveMutation = vi.fn(async () => ({ unwrap: async () => ({ status: "0", msg: "Success" }) }));
+const deleteMutation = vi.fn(async () => ({ unwrap: async () => ({ status: "0", msg: "Success" }) }));
+
+let listRows: unknown[] = [];
+let listRequests: { start: number; length: number }[] = [];
+let listFailure: unknown = null;
+let storedRows: unknown[] = [];
+
+/**
+ * Stands in for `useLazyGetCaseEscalationRulesQuery` and honours PAGING.
+ *
+ * The shape matters: RTK Query's trigger is called as `trigger(arg).unwrap()`, i.e. the
+ * RETURNED PROMISE carries `unwrap`.
+ */
+type ListTriggerResult = Promise<unknown> & { unwrap: () => Promise<unknown> };
+
+const triggerList = vi.fn((arg: { start: number; length: number }): ListTriggerResult => {
+  listRequests.push({ start: arg.start, length: arg.length });
+  const settled = listFailure
+    ? Promise.reject(listFailure)
+    : Promise.resolve({
+        status: "0",
+        totalRecords: listRows.length,
+        data: listRows.slice(arg.start, arg.start + arg.length)
+      });
+
+  const withUnwrap = settled as ListTriggerResult;
+  withUnwrap.unwrap = () => settled;
+  return withUnwrap;
+});
+
+vi.mock("@/cms/store/api/caseEscalationApi", () => ({
+  useLazyGetCaseEscalationRulesQuery: () => [triggerList],
+  useGetCaseEscalationRulesByGroupIdQuery: () => ({
+    currentData: storedRows.length > 0 ? { status: "0", data: storedRows } : undefined,
+    isLoading: false,
+    isError: false,
+    refetch: async () => ({ data: { status: "0", data: storedRows } })
+  }),
+  useSaveCaseEscalationRuleMutation: () => [saveMutation, { isLoading: false }],
+  useDeleteCaseEscalationRuleMutation: () => [deleteMutation, { isLoading: false }]
+}));
+
+// --------------------------------------------------------------------- harness
+const languageValue: I18nContextType = {
+  language: "en",
+  setLanguage: async () => {},
+  languages: [{ code: "en", name: "English", nativeName: "English" }],
+  isLoading: false,
+  t: (key: string, params?: Record<string, string | number>) => {
+    if (!params) {
+      return key;
+    }
+    return Object.entries(params).reduce(
+      (text, [name, value]) => text.split(`{{${name}}}`).join(String(value)),
+      key
+    );
+  }
+};
+
+let container: HTMLDivElement;
+let root: Root;
+
+const settle = async (): Promise<void> => {
+  await act(async () => {
+    await Promise.resolve();
+  });
+};
+
+const renderScreen = async (): Promise<void> => {
+  await act(async () => {
+    root.render(
+      <LanguageContext.Provider value={languageValue}>
+        <CaseEscalationManagement />
+      </LanguageContext.Provider> as ReactNode
+    );
+  });
+  await settle();
+};
+
+const screenText = (): string => container.textContent ?? "";
+
+const query = <T extends Element>(selector: string): T => {
+  const element = container.querySelector<T>(selector);
+  if (!element) {
+    throw new Error(`not rendered: ${selector}`);
+  }
+  return element;
+};
+
+const queryAll = <T extends Element>(selector: string): T[] => [
+  ...container.querySelectorAll<T>(selector)
+];
+
+/** The visible label of a button, with the leading icon glyph (if any) removed. */
+const buttonText = (button: HTMLButtonElement): string =>
+  (button.textContent ?? "").replace(/^\+/, "").trim();
+
+const buttonsByText = (text: string): HTMLButtonElement[] =>
+  queryAll<HTMLButtonElement>("button").filter(button => buttonText(button) === text);
+
+const clickButton = async (text: string, index = 0): Promise<void> => {
+  const buttons = buttonsByText(text);
+  if (!buttons[index]) {
+    throw new Error(`no button "${text}" (found ${buttons.length})`);
+  }
+  await act(async () => {
+    buttons[index].click();
+  });
+  await settle();
+};
+
+/**
+ * Choose an option in one of the SEARCHABLE pickers: a `role="combobox"` trigger carrying
+ * the id, opening a `role="listbox"` of `role="option"` elements.
+ */
+const chooseFromPicker = async (pickerId: string, optionLabel: string): Promise<void> => {
+  const trigger = query<HTMLElement>(`#${pickerId}`);
+  await act(async () => {
+    trigger.click();
+  });
+  await settle();
+
+  const listbox = query<HTMLElement>(`#${pickerId}-listbox`);
+  const option = [...listbox.querySelectorAll<HTMLElement>('[role="option"]')].find(
+    candidate => (candidate.textContent ?? "").trim() === optionLabel
+  );
+  if (!option) {
+    throw new Error(
+      `picker ${pickerId} has no option "${optionLabel}" (has: ${[
+        ...listbox.querySelectorAll('[role="option"]')
+      ]
+        .map(node => node.textContent)
+        .join(", ")})`
+    );
+  }
+
+  await act(async () => {
+    option.click();
+  });
+  await settle();
+};
+
+const chooseTypeRadio = async (levelIndex: number, type: string): Promise<void> => {
+  const radio = query<HTMLInputElement>(`#case-escalation-level-${levelIndex}-type-${type}`);
+  await act(async () => {
+    radio.click();
+  });
+  await settle();
+};
+
+const checkedTypeRadio = (levelIndex: number): string => {
+  const radios = queryAll<HTMLInputElement>(
+    `input[type="radio"][name="case-escalation-level-${levelIndex}-type"]`
+  );
+  return radios.find(radio => radio.checked)?.value ?? "";
+};
+
+const toggleLevel = async (index: number): Promise<void> => {
+  const header = query<HTMLButtonElement>(`#case-escalation-level-${index}-header`);
+  await act(async () => {
+    header.click();
+  });
+  await settle();
+};
+
+const openEdit = async (): Promise<void> => {
+  await clickButton("crud.case_escalation.action.edit");
+  await settle();
+};
+
+beforeEach(() => {
+  listRows = [];
+  storedRows = [];
+  listRequests = [];
+  listFailure = null;
+  templateTotal = 1;
+  templateRequests = [];
+  saveMutation.mockClear();
+  deleteMutation.mockClear();
+  triggerList.mockClear();
+
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => {
+    root.unmount();
+  });
+  container.remove();
+});
+
+// ----------------------------------------------------------------------- tests
+describe("the list needs no scope", () => {
+  it("reads the organisation's configurations on mount, in one unfiltered request", async () => {
+    listRows = [STORED_GROUP_ROWS[0]];
+
+    await renderScreen();
+
+    expect(triggerList).toHaveBeenCalledTimes(1);
+    // No typeId / sTypeId in the argument: the filters are applied in the view.
+    expect(listRequests[0]).toEqual({ start: 0, length: 100 });
+    expect(screenText()).toContain("Incident");
+    expect(screenText()).toContain("Network Outage");
+  });
+
+  it("shows the Type name, the Sub-Type name and the template, and no record id", async () => {
+    listRows = [STORED_GROUP_ROWS[0]];
+
+    await renderScreen();
+
+    const text = screenText();
+    expect(text).toContain("Incident");
+    expect(text).toContain("Network Outage");
+    expect(text).toContain("Escalation template");
+    // The group id is never displayed: the pair names the configuration.
+    expect(text).not.toContain("group-1");
+  });
+
+  it("filters by Type in the view, without another request", async () => {
+    listRows = [
+      STORED_GROUP_ROWS[0],
+      { ...STORED_GROUP_ROWS[0], id: 30, groupId: "group-2", typeId: "type-2", sTypeId: "sub-3" }
+    ];
+
+    await renderScreen();
+    expect(buttonsByText("crud.case_escalation.action.edit")).toHaveLength(2);
+
+    await chooseFromPicker("case-escalation-filter-type", "Service Request");
+
+    expect(buttonsByText("crud.case_escalation.action.edit")).toHaveLength(1);
+    expect(screenText()).toContain("New Installation");
+    // The filters narrow what is already loaded.
+    expect(triggerList).toHaveBeenCalledTimes(1);
+  });
+
+  it("fills the Type in when a Sub-Type is filtered first", async () => {
+    listRows = [
+      STORED_GROUP_ROWS[0],
+      { ...STORED_GROUP_ROWS[0], id: 30, groupId: "group-2", typeId: "type-2", sTypeId: "sub-3" }
+    ];
+
+    await renderScreen();
+    await chooseFromPicker("case-escalation-filter-sub-type", "New Installation");
+
+    // Picking the child set its parent, which is why only that row remains.
+    expect(buttonsByText("crud.case_escalation.action.edit")).toHaveLength(1);
+    expect(query<HTMLElement>("#case-escalation-filter-type").textContent).toContain(
+      "Service Request"
+    );
+  });
+
+  it("reports a failed page as an error, never as an empty list", async () => {
+    listFailure = new Error("boom");
+
+    await renderScreen();
+
+    expect(screenText()).toContain("crud.case_escalation.list.error");
+    expect(screenText()).not.toContain("crud.case_escalation.list.empty.title");
+  });
+
+  it("sweeps further pages while one comes back full", async () => {
+    listRows = Array.from({ length: 150 }, (_, index) => ({
+      ...STORED_GROUP_ROWS[0],
+      id: 1000 + index,
+      groupId: `group-${index}`
+    }));
+
+    await renderScreen();
+
+    expect(listRequests.map(request => request.start)).toEqual([0, 100]);
+  });
+});
+
+describe("template list paging", () => {
+  it("offers load-more only while the server reports more templates", async () => {
+    templateTotal = 120;
+    listRows = [STORED_GROUP_ROWS[0]];
+
+    await renderScreen();
+    await openEdit();
+
+    expect(buttonsByText("crud.case_escalation.field.template.load_more")).toHaveLength(1);
+    expect(templateRequests.at(-1)).toBe(50);
+
+    await clickButton("crud.case_escalation.field.template.load_more");
+    expect(templateRequests.at(-1)).toBe(100);
+  });
+});
+
+describe("create", () => {
+  it("opens a dialog that asks for the pair, with Save blocked until it is complete", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+
+    expect(screenText()).toContain("crud.case_escalation.form.create_title");
+    // Both pickers exist inside the dialog, and a new draft has exactly one level.
+    expect(container.querySelector("#case-escalation-draft-type")).not.toBeNull();
+    expect(container.querySelector("#case-escalation-draft-sub-type")).not.toBeNull();
+    expect(checkedTypeRadio(0)).toBe("assign");
+
+    // No pair yet, so Save is unreachable - and the tooltip says why.
+    const save = buttonsByText("crud.case_escalation.action.save")[0];
+    expect(save.disabled).toBe(true);
+    expect(save.title).toBe("crud.case_escalation.form.scope_required");
+  });
+
+  it("reports the missing required fields of a new level", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+
+    expect(screenText()).toContain("crud.case_escalation.validation.empty_subject");
+    expect(screenText()).toContain("crud.case_escalation.validation.empty_to");
+    expect(screenText()).toContain("crud.case_escalation.validation.empty_msgId");
+  });
+
+  it("fills the Type in when the Sub-Type is chosen first, inside the dialog", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+
+    await chooseFromPicker("case-escalation-draft-sub-type", "New Installation");
+
+    expect(query<HTMLElement>("#case-escalation-draft-type").textContent).toContain(
+      "Service Request"
+    );
+  });
+
+  it("clears the Sub-Type when the Type moves to one it does not belong to", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+
+    await chooseFromPicker("case-escalation-draft-type", "Service Request");
+
+    // The pair would not exist, so the child is dropped: the draft is back to "no pair",
+    // which is what the Save tooltip reports.
+    expect(buttonsByText("crud.case_escalation.action.save")[0].title).toBe(
+      "crud.case_escalation.form.scope_required"
+    );
+  });
+
+  it("starts a new level with SLA 0", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+
+    expect(query<HTMLInputElement>("#case-escalation-level-0-sla").value).toBe("0");
+  });
+});
+
+describe("edit", () => {
+  beforeEach(() => {
+    listRows = STORED_GROUP_ROWS;
+    storedRows = STORED_GROUP_ROWS;
+  });
+
+  it("locks the pair, because Save identifies the group by it", async () => {
+    await renderScreen();
+    await openEdit();
+
+    expect(screenText()).toContain("crud.case_escalation.form.pair_locked");
+    const typePicker = query<HTMLElement>("#case-escalation-draft-type");
+    expect(typePicker.getAttribute("aria-disabled")).toBe("true");
+  });
+
+  it("shows the stored token as its label, not as the raw key", async () => {
+    await renderScreen();
+    await openEdit();
+
+    const badge = container.querySelector(".rc-token");
+    expect(badge).not.toBeNull();
+    expect(badge?.getAttribute("data-label")).toBe("Case number");
+  });
+
+  it("opens with level 0 expanded and collapses the rest", async () => {
+    await renderScreen();
+    await openEdit();
+
+    expect(container.querySelector("#case-escalation-level-0-panel")).not.toBeNull();
+    expect(container.querySelector("#case-escalation-level-1-panel")).toBeNull();
+
+    // One card at a time: opening level 1 closes level 0.
+    await toggleLevel(1);
+    expect(container.querySelector("#case-escalation-level-0-panel")).toBeNull();
+    expect(container.querySelector("#case-escalation-level-1-panel")).not.toBeNull();
+  });
+
+  it("does not call the API when Save is pressed: it asks for confirmation first", async () => {
+    await renderScreen();
+    await openEdit();
+
+    await clickButton("crud.case_escalation.action.save");
+    expect(saveMutation).not.toHaveBeenCalled();
+    expect(screenText()).toContain("crud.case_escalation.dialog.save.title");
+
+    await clickButton("crud.case_escalation.dialog.save.confirm");
+    expect(saveMutation).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the editor and the draft when the confirmation is cancelled", async () => {
+    await renderScreen();
+    await openEdit();
+    await clickButton("crud.case_escalation.action.save");
+    await clickButton("crud.case_escalation.dialog.cancel");
+
+    expect(saveMutation).not.toHaveBeenCalled();
+    expect(container.querySelector("#case-escalation-level-0-header")).not.toBeNull();
+  });
+
+  it("saves the whole group with the pair, a numeric SLA and no ids", async () => {
+    await renderScreen();
+    await openEdit();
+
+    await clickButton("crud.case_escalation.action.save");
+    await clickButton("crud.case_escalation.dialog.save.confirm");
+    await settle();
+
+    const payload = saveMutation.mock.calls[0][0] as unknown as {
+      typeId: string;
+      sTypeId: string;
+      levels: Record<string, unknown>[];
+    };
+
+    expect(payload.typeId).toBe("type-1");
+    expect(payload.sTypeId).toBe("sub-1");
+    expect(payload).not.toHaveProperty("groupId");
+    expect(payload.levels).toHaveLength(2);
+    for (const level of payload.levels) {
+      expect(Object.keys(level).sort()).toEqual(
+        ["active", "bcc", "cc", "level", "msgId", "sla", "subject", "to", "type"].sort()
+      );
+      expect(typeof level.sla).toBe("number");
+    }
+    // The token keeps its wire form on the way out.
+    expect(payload.levels[0].subject).toBe("{{case.id}} requires attention");
+  });
+
+  it("warns, but does not block, when the only Assign rule is inactive", async () => {
+    await renderScreen();
+    await openEdit();
+
+    expect(screenText()).toContain("crud.case_escalation.validation.no_active_assign");
+    expect(buttonsByText("crud.case_escalation.action.save")[0].disabled).toBe(false);
+  });
+
+  it("asks before throwing a dirty draft away", async () => {
+    await renderScreen();
+    await openEdit();
+
+    await toggleLevel(1);
+    await chooseTypeRadio(1, "assign");
+    expect(screenText()).toContain("crud.case_escalation.form.unsaved");
+
+    await clickButton("crud.case_escalation.action.cancel");
+    expect(screenText()).toContain("crud.case_escalation.dialog.discard.title");
+
+    await clickButton("crud.case_escalation.dialog.keep_editing");
+    expect(screenText()).toContain("crud.case_escalation.form.unsaved");
+  });
+
+  it("removes a level locally and never calls the delete API", async () => {
+    await renderScreen();
+    await openEdit();
+    await clickButton("crud.case_escalation.action.remove_level");
+
+    expect(deleteMutation).not.toHaveBeenCalled();
+    // The removed level is simply absent, which is what Save's replace-all acts on.
+    expect(container.querySelector("#case-escalation-level-1-header")).toBeNull();
+  });
+});
+
+describe("view", () => {
+  it("opens a read-only dialog showing every level, with the template preview", async () => {
+    listRows = STORED_GROUP_ROWS;
+    storedRows = STORED_GROUP_ROWS;
+
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.view");
+    await settle();
+
+    const text = screenText();
+    expect(text).toContain("crud.case_escalation.view.title");
+    // Both levels, and the body preview of the chosen template.
+    expect(text).toContain("Escalation template");
+    expect(text).toContain("crud.case_escalation.preview.body");
+    // A preview substitutes the demo value; the raw key is never printed.
+    expect(text).not.toContain("{{case.id}}");
+  });
+});
+
+describe("delete", () => {
+  it("deletes the group by groupId only through a confirmation", async () => {
+    listRows = STORED_GROUP_ROWS;
+    storedRows = STORED_GROUP_ROWS;
+
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.delete");
+
+    expect(deleteMutation).not.toHaveBeenCalled();
+    expect(screenText()).toContain("crud.case_escalation.dialog.delete.title");
+
+    await clickButton("crud.case_escalation.dialog.delete.confirm");
+    await settle();
+
+    expect(deleteMutation).toHaveBeenCalledTimes(1);
+    expect(deleteMutation.mock.calls[0][0]).toBe("group-1");
+  });
+});

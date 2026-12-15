@@ -11,13 +11,13 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_CASE_ESCALATION_LEVELS,
   type CaseEscalationLevel
-} from "@/cms/case-escalation/types/caseEscalation.types";
+} from "@/cms/types/caseEscalation";
 import {
   collectCaseEscalationIssueCodes,
   findInvalidCaseEscalationRecipients,
   isValidCaseEscalationSla,
   validateCaseEscalationConfiguration
-} from "@/cms/case-escalation/utils/caseEscalationValidator";
+} from "./caseEscalationValidator";
 
 const level = (
   number: number,

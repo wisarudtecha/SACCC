@@ -37,7 +37,8 @@ import type { MessageTemplate } from "@/core/types/messageTemplate";
 
 export interface EscalationTemplateSelectProps {
   id: string;
-  label: string;
+  /** Rendered above the control. Omit when the caller supplies its own label. */
+  label?: string;
   /** The selected template's id, or `null` when none is chosen. */
   value: string | null;
   onChange: (msgId: string | null) => void;
@@ -103,17 +104,20 @@ const EscalationTemplateSelect: React.FC<EscalationTemplateSelectProps> = ({
 
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={id} className="text-sm font-medium text-gray-700 dark:text-gray-200">
-        {label}
-      </label>
+      {label && (
+        <label htmlFor={id} className="text-sm font-medium text-gray-700 dark:text-gray-200">
+          {label}
+        </label>
+      )}
 
       <CustomizableSelect
         id={id}
         multiple={false}
         disabled={disabled || isLoading}
-        // Inside the form modal: an absolutely-positioned list would be clipped by the
-        // modal's scroll box, so it expands in flow instead.
-        onModal
+        // Inside the form modal: an `absolute` list would be clipped by the modal's scroll
+        // box, and an `inline` one RESIZES the dialog while it is open. "fixed" is an
+        // overlay at measured viewport coordinates, so it does neither.
+        placement="fixed"
         options={options}
         value={value ?? ""}
         hasError={hasError}

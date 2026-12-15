@@ -10,3 +10,9 @@ export { default as RichTextEditor } from "./RichTextEditor";
 export type { RichTextEditorProps, TokenChipSetup } from "./RichTextEditor";
 export { default as RichTextPreview } from "./RichTextPreview";
 export type { RichTextPreviewProps } from "./RichTextPreview";
+// The one-line variant: shows `{{key}}` as its label, stores plain text.
+export { default as PlaceholderChipInput } from "./PlaceholderChipInput";
+export type {
+  PlaceholderChipInputProps,
+  PlaceholderChipInputHandle
+} from "./PlaceholderChipInput";

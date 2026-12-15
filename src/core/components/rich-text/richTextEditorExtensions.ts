@@ -52,3 +52,46 @@ export const createRichTextExtensions = (
     renderRemoveLabel: options.renderTokenRemoveLabel ?? ((label: string) => label)
   })
 ];
+
+/**
+ * The SINGLE-LINE variant's schema: one paragraph of text, plus the same token badges.
+ *
+ * Used by `PlaceholderChipInput` (an escalation email subject), which must show
+ * `{{key}}` as its label exactly like the body editor does, but stores plain text and
+ * has no formatting, lists, headings or links to offer.
+ *
+ * Built from StarterKit with everything but document/paragraph/text switched off, and
+ * NOT by importing `@tiptap/extension-paragraph` & co. directly: those packages are not
+ * declared in `package.json`, so a direct import would resolve to a hoisted copy and
+ * risk the duplicate-instance problem this repo has already been bitten by (see the
+ * "phantom dependency" lesson). Disabling is the supported path and keeps one version.
+ */
+export const createChipInputExtensions = (
+  options: RichTextExtensionOptions = {}
+): Extensions => [
+  StarterKit.configure({
+    blockquote: false,
+    bold: false,
+    bulletList: false,
+    code: false,
+    codeBlock: false,
+    dropcursor: false,
+    gapcursor: false,
+    hardBreak: false,
+    heading: false,
+    undoRedo: false,
+    horizontalRule: false,
+    italic: false,
+    listItem: false,
+    listKeymap: false,
+    link: false,
+    orderedList: false,
+    strike: false,
+    underline: false,
+    trailingNode: false
+  }),
+  TokenChips.configure({
+    resolveLabel: options.resolveTokenLabel ?? (() => null),
+    renderRemoveLabel: options.renderTokenRemoveLabel ?? ((label: string) => label)
+  })
+];

@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_CASE_ESCALATION_LEVELS,
   type CaseEscalationLevel
-} from "@/cms/case-escalation/types/caseEscalation.types";
+} from "@/cms/types/caseEscalation";
 import {
   addCaseEscalationLevel,
   canAddCaseEscalationLevel,
@@ -18,7 +18,7 @@ import {
   removeCaseEscalationLevel,
   renumberCaseEscalationLevels,
   updateCaseEscalationLevel
-} from "@/cms/case-escalation/utils/caseEscalationLevel";
+} from "./caseEscalationLevel";
 
 /** A level with recognisable content, so a preservation bug is visible. */
 const level = (
@@ -59,12 +59,13 @@ describe("renumberCaseEscalationLevels", () => {
 });
 
 describe("createCaseEscalationLevel", () => {
-  it("defaults a newly added level to escalate and leaves config empty", () => {
+  it("defaults a newly added level to escalate, SLA 0 and empty config", () => {
     const created = createCaseEscalationLevel();
     expect(created.type).toBe("escalate");
     expect(created.subject).toBe("");
     expect(created.to).toEqual([]);
-    expect(created.sla).toBeNull();
+    // "Not specified" means "no delay", so a new level starts at 0 rather than blank.
+    expect(created.sla).toBe(0);
     expect(created.msgId).toBeNull();
   });
 

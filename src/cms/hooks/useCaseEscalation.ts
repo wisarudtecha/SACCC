@@ -5,22 +5,32 @@
  * Three kinds of state are kept apart on purpose (the save operation replaces the
  * whole group, so mixing them loses work):
  *
- *   SERVER  the group list and the selected group's stored rules. Owned by RTK
- *           Query; never written to directly.
- *   DRAFT   `levels` (what the admin is editing) plus `original` (what the server
- *           last confirmed). Dirty state is DERIVED by comparing their
- *           save-relevant content, never stored as a flag that can drift.
- *   UI      expansion, dialogs, pending actions. That lives in the screen
- *           component, not here.
+ *   SERVER  every configuration in the organisation, read in page-sized chunks. Owned
+ *           by RTK Query; never written to directly.
+ *   DRAFT   `levels` (what the admin is editing), `original` (what the server last
+ *           confirmed) and `draftScope` (the Type/Sub-Type pair the draft belongs to).
+ *           Dirty state is DERIVED by comparing save-relevant content, never stored as
+ *           a flag that can drift.
+ *   UI      expansion, dialogs, pending actions. That lives in the components.
  *
- * Two non-obvious behaviours, both deliberate:
+ * TWO THINGS THIS HOOK NO LONGER DOES, and why:
  *
- *   - The draft is seeded ONCE per group. A background refetch that returns the
- *     same group therefore never overwrites what the admin is typing; only an
- *     explicit action (open another group, a successful save) seeds again.
- *   - After a successful save the draft is rebuilt from the SERVER's answer, not
- *     from what was submitted. Save replaces the group, so the confirmed response
- *     is the only truthful description of what is now stored.
+ *   - It does not require a scope to read the list. `GetListCaseEscalationRule` does
+ *     not require `typeId`/`sTypeId` (both are nullable in
+ *     `CaseEscalationRuleListInput`), so the screen lists EVERY configuration and the
+ *     filters narrow it afterwards - CLIENT-SIDE, over the groups already fetched, so
+ *     changing a filter never re-runs the sweep.
+ *   - It does not receive the scope from outside. The pair belongs to the DRAFT, so the
+ *     Create dialog can pick it and the Edit dialog can show the pair it is bound to.
+ *     `SaveCaseEscalationRule` identifies the group by that pair.
+ *
+ * Non-obvious behaviours, all deliberate:
+ *
+ *   - The draft is seeded ONCE per group. A background refetch that returns the same
+ *     group never overwrites what the admin is typing; only an explicit action (open
+ *     another group, a successful save, `discardDraft`) seeds again.
+ *   - After a successful save the draft is rebuilt from the SERVER's answer, not from
+ *     what was submitted.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -34,40 +44,43 @@ import type {
   CaseEscalationLevel,
   CaseEscalationRuleRecord,
   CaseEscalationScope
-} from "@/cms/case-escalation/types/caseEscalation.types";
+} from "@/cms/types/caseEscalation";
 import {
   addCaseEscalationLevel,
   canAddCaseEscalationLevel,
   createInitialCaseEscalationLevels,
   removeCaseEscalationLevel,
   updateCaseEscalationLevel
-} from "@/cms/case-escalation/utils/caseEscalationLevel";
+} from "@/cms/utils/caseEscalationLevel";
 import {
   groupCaseEscalationRules,
   hasCaseEscalationDraftChanges,
   mapCaseEscalationDraftToPayload,
   mapCaseEscalationResponse,
   mapCaseEscalationToDraft
-} from "@/cms/case-escalation/utils/caseEscalationMapper";
+} from "@/cms/utils/caseEscalationMapper";
+import {
+  isCaseEscalationScopeComplete,
+  matchesCaseEscalationScope,
+  type CaseEscalationScopeSelection
+} from "@/cms/utils/caseEscalationScope";
 import {
   validateCaseEscalationConfiguration,
   type CaseEscalationValidationResult
-} from "@/cms/case-escalation/utils/caseEscalationValidator";
-import { hasCaseEscalationEnvelopeFailure, readCaseEscalationFailureMessage } from "@/cms/case-escalation/utils/caseEscalationEnvelope";
+} from "@/cms/utils/caseEscalationValidator";
+import {
+  hasCaseEscalationEnvelopeFailure,
+  readCaseEscalationFailureMessage
+} from "@/cms/utils/caseEscalationEnvelope";
 import { readMutationError } from "@/core/utils/apiResponseStatus";
 
 /**
- * How many rows the group list asks for.
+ * How many rows one list request asks for.
  *
- * The list returns ONE ROW PER LEVEL, so one configuration of 10 levels is 10 rows.
- * `GetListCaseEscalationRule` PAGES (one row per CONFIGURATION, measured 2026-12-14),
- * so a single request answers at most one page of configurations and a scope with more
- * than a page of them would silently lose the rest. The list is therefore built by
- * walking pages until one comes back short - the sweep `useCustomerContacts` uses for
- * the same reason - and `totalRecords` counts configurations, not levels.
- *
- * The sizes below are the sweep's, not a display limit: hitting the page cap is
- * reported as `isListPartial` rather than presented as a complete list.
+ * `GetListCaseEscalationRule` pages, and it returns ONE ROW PER CONFIGURATION (measured
+ * 2026-12-14), so one request answers at most one page of configurations. The list is
+ * built by walking pages until one comes back short - the sweep `useCustomerContacts`
+ * uses for the same reason - and `totalRecords` counts configurations.
  */
 export const GROUP_LIST_PAGE_SIZE = 100;
 
@@ -77,14 +90,9 @@ export const GROUP_LIST_MAX_PAGES = 10;
 /**
  * Why a write was refused, so the screen can say the right thing.
  *
- *   "invalid"  the configuration failed validation and nothing was sent
+ *   "invalid"  the draft failed validation (or has no complete pair) and nothing was sent
  *   "request"  a request was made and did not succeed; `message` is the server's own
- *              wording when it gave one, else `""` and the screen uses its own
- *              sentence
- *
- * `message` is extracted here rather than handed on as a raw error object because
- * two different shapes can refuse a write - an RTK rejection and an HTTP 200 whose
- * envelope carries a non-zero status - and only one of them fits `readMutationError`.
+ *              wording when it gave one, else `""` and the screen uses its own sentence
  */
 export type CaseEscalationWriteResult =
   | { ok: true }
@@ -92,9 +100,12 @@ export type CaseEscalationWriteResult =
   | { ok: false; reason: "request"; message: string };
 
 export interface UseCaseEscalationResult {
-  /** Every group under the current scope, assembled from the swept pages. */
+  /** Every configuration matching the current filters. */
   groups: CaseEscalationGroup[];
-  /** How many configurations the server reports for this scope (`totalRecords`). */
+  /**
+   * Configurations the server reports for the ORGANISATION (`totalRecords`), not for the
+   * filtered view: the filters are applied here, so they cannot change this number.
+   */
   groupTotal: number;
   isListLoading: boolean;
   isListError: boolean;
@@ -102,7 +113,12 @@ export interface UseCaseEscalationResult {
   isListPartial: boolean;
   refetchList: () => void;
 
-  /** The group currently open, or `null` when a brand-new Configuration is being drafted. */
+  /** The pair the draft belongs to; `null` until the Create dialog picks one. */
+  draftScope: CaseEscalationScope | null;
+  /** Set by the Create dialog's pickers. Ignored by an Edit-bound draft. */
+  setDraftScope: (selection: CaseEscalationScopeSelection) => void;
+
+  /** The group being edited, or `null` for a new Configuration. */
   selectedGroupId: string | null;
   isDetailLoading: boolean;
   isDetailError: boolean;
@@ -113,14 +129,10 @@ export interface UseCaseEscalationResult {
   canAddLevel: boolean;
   validation: CaseEscalationValidationResult;
 
-  openGroup: (groupId: string) => void;
-  startNewConfiguration: () => void;
-  /**
-   * Throw the draft away: re-read the open group from the server (or reset a new
-   * configuration to its single initial rule). A plain `refetchDetail()` cannot do this
-   * - the seed guard sees the group as already seeded and would leave the edits on
-   * screen.
-   */
+  /** Load one stored configuration into the draft, bound to its own pair. */
+  openGroup: (group: Pick<CaseEscalationGroup, "groupId" | "typeId" | "sTypeId">) => void;
+  startNewConfiguration: (scope?: CaseEscalationScopeSelection | null) => void;
+  /** Throw the draft away: re-read the open group, or reset a new configuration. */
   discardDraft: () => Promise<void>;
   updateLevel: (index: number, patch: Partial<Omit<CaseEscalationLevel, "level">>) => void;
   addLevel: () => void;
@@ -132,59 +144,37 @@ export interface UseCaseEscalationResult {
   isDeleting: boolean;
 }
 
-/**
- * @param scope the selected Case Type + Sub-Type, or `null` while the admin is
- *   still choosing. No list request is made without it: `GetListCaseEscalationRule`
- *   would answer every group in the organisation.
- */
-export const useCaseEscalation = (
-  scope: CaseEscalationScope | null
-): UseCaseEscalationResult => {
+export interface UseCaseEscalationOptions {
+  /**
+   * Optional filters. Either half may be empty, and an empty half means "every one" -
+   * which is what lets the screen open on the full list.
+   */
+  filters: CaseEscalationScopeSelection;
+}
+
+export const useCaseEscalation = ({
+  filters
+}: UseCaseEscalationOptions): UseCaseEscalationResult => {
+  // ------------------------------------------------------------------ draft state
+  const [draftScope, setDraftScopeState] = useState<CaseEscalationScope | null>(null);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [levels, setLevels] = useState<CaseEscalationLevel[]>([]);
   const [original, setOriginal] = useState<CaseEscalationLevel[]>([]);
 
-  // ---------------------------------------------------------------- server: list
-  //
-  // A LAZY query plus an explicit sweep, not a single hook call: the list is paginated
-  // and returns one row per level, so "one request" can neither see every group nor be
-  // sure a group arrived whole. The sweep result is the only list state the screen
-  // reads, which also makes the post-save reload a plain `await` instead of a race
-  // against an effect.
+  // ------------------------------------------------------------------ list state
   const [triggerList] = useLazyGetCaseEscalationRulesQuery();
-  const [groups, setGroups] = useState<CaseEscalationGroup[]>([]);
+  const [allGroups, setAllGroups] = useState<CaseEscalationGroup[]>([]);
   const [isListLoading, setIsListLoading] = useState(false);
   const [isListError, setIsListError] = useState(false);
   const [isListPartial, setIsListPartial] = useState(false);
-  /** How many configurations the server says the scope holds (`totalRecords`). */
   const [groupTotal, setGroupTotal] = useState(0);
 
-  /**
-   * The scope as two PRIMITIVES.
-   *
-   * `scope` is an object literal built by the caller on every render, so keying an
-   * effect (or a `useCallback` that an effect depends on) on it re-fires on every
-   * render. That is not theoretical: it made this hook sweep the list in an endless
-   * loop until the tab died. Strings compare by value, so they are a safe dependency.
-   */
-  const scopeTypeId = scope?.typeId ?? "";
-  const scopeSubTypeId = scope?.sTypeId ?? "";
-
-  /** Guards a slow sweep from overwriting a newer one (scope changed while in flight). */
+  /** Guards a slow sweep from overwriting a newer one. */
   const sweepIdRef = useRef(0);
 
   const loadGroups = useCallback(async (): Promise<CaseEscalationGroup[]> => {
     const requestId = sweepIdRef.current + 1;
     sweepIdRef.current = requestId;
-
-    if (!scopeTypeId || !scopeSubTypeId) {
-      setGroups([]);
-      setIsListLoading(false);
-      setIsListError(false);
-      setIsListPartial(false);
-      setGroupTotal(0);
-      return [];
-    }
 
     setIsListLoading(true);
     setIsListError(false);
@@ -195,22 +185,21 @@ export const useCaseEscalation = (
     /** `totalRecords` counts CONFIGURATIONS, not rows: the list is one row per group. */
     let reportedTotal = 0;
 
+    // No `typeId` / `sTypeId`: the organisation's whole list, filtered in the view.
     for (let page = 0; page < GROUP_LIST_MAX_PAGES; page += 1) {
       let response: unknown;
       try {
         response = await triggerList({
-          typeId: scopeTypeId,
-          sTypeId: scopeSubTypeId,
           start,
           length: GROUP_LIST_PAGE_SIZE
         }).unwrap();
       } catch {
-        // A lost page means the list would be silently short, so the whole sweep
-        // fails loudly instead of showing what it managed to collect.
+        // A lost page means the list would be silently short, so the whole sweep fails
+        // loudly instead of showing what it managed to collect.
         if (sweepIdRef.current === requestId) {
           setIsListLoading(false);
           setIsListError(true);
-          setGroups([]);
+          setAllGroups([]);
         }
         return [];
       }
@@ -224,7 +213,7 @@ export const useCaseEscalation = (
         if (sweepIdRef.current === requestId) {
           setIsListLoading(false);
           setIsListError(true);
-          setGroups([]);
+          setAllGroups([]);
         }
         return [];
       }
@@ -254,23 +243,35 @@ export const useCaseEscalation = (
       return swept;
     }
 
-    setGroups(swept);
+    setAllGroups(swept);
     setGroupTotal(reportedTotal > 0 ? reportedTotal : swept.length);
     setIsListLoading(false);
     setIsListPartial(partial);
     return swept;
-  }, [scopeTypeId, scopeSubTypeId, triggerList]);
+  }, [triggerList]);
 
-  // Load on mount and whenever the scope (the pair, not the object identity) changes.
   useEffect(() => {
     void loadGroups();
   }, [loadGroups]);
 
+  // The filter is applied here, on the PRIMITIVES, so a fresh selection object does not
+  // re-derive anything (see the "object literal is not a dependency" lesson).
+  const filterTypeId = filters.typeId;
+  const filterSubTypeId = filters.sTypeId;
+  const groups = useMemo(
+    () =>
+      allGroups.filter(group =>
+        matchesCaseEscalationScope(group, {
+          typeId: filterTypeId,
+          sTypeId: filterSubTypeId
+        })
+      ),
+    [allGroups, filterTypeId, filterSubTypeId]
+  );
+
   // -------------------------------------------------------------- server: detail
-  // `currentData` (not `data`): an arg change must never hand back the PREVIOUS
-  // group's rules. RTK Query keeps serving the last successful payload for the old
-  // arg until the new one succeeds - and for a group whose read is empty that is
-  // reported as a failure here, so the old payload would otherwise stay forever.
+  // `currentData` (not `data`): an arg change must never hand back the PREVIOUS group's
+  // rules. RTK Query keeps serving the last successful payload for the old arg.
   const detailQuery = useGetCaseEscalationRulesByGroupIdQuery(selectedGroupId ?? "", {
     skip: !selectedGroupId
   });
@@ -294,42 +295,59 @@ export const useCaseEscalation = (
     setOriginal(seeded);
   }, [selectedGroupId, detailData]);
 
-  // Switching scope invalidates the open group: it belongs to the previous pair.
-  useEffect(() => {
-    setSelectedGroupId(null);
-    setLevels([]);
-    setOriginal([]);
-    seededGroupIdRef.current = null;
-  }, [scopeTypeId, scopeSubTypeId]);
-
   // ---------------------------------------------------------------------- actions
-  const openGroup = useCallback((groupId: string) => {
-    // Opening a DIFFERENT group clears the draft first. Without this, the previous
-    // group's rules stay on screen for the whole of the new group's detail read - so
-    // the editor would show group A's levels under group B's identity, and a Save
-    // pressed in that window would write them over B. Clearing also makes the form
-    // show its loading state instead, and leaves Save disabled by `no_levels`.
-    if (seededGroupIdRef.current !== groupId) {
-      setLevels([]);
-      setOriginal([]);
-      seededGroupIdRef.current = null;
+  const setDraftScope = useCallback((selection: CaseEscalationScopeSelection) => {
+    // An Edit-bound draft has its pair fixed: changing it would aim the next Save at a
+    // different group. The dialog disables the pickers in that case, and this guard is
+    // the second line of defence.
+    if (selectedGroupId) {
+      return;
     }
-    setSelectedGroupId(groupId);
-  }, []);
+    setDraftScopeState(
+      isCaseEscalationScopeComplete(selection)
+        ? { typeId: selection.typeId, sTypeId: selection.sTypeId }
+        : null
+    );
+  }, [selectedGroupId]);
 
-  const startNewConfiguration = useCallback(() => {
-    const initial = createInitialCaseEscalationLevels();
-    setSelectedGroupId(null);
-    setLevels(initial);
-    // A brand-new draft starts clean: there is nothing stored to differ from.
-    setOriginal(initial);
-    seededGroupIdRef.current = null;
-  }, []);
+  const openGroup = useCallback(
+    (group: Pick<CaseEscalationGroup, "groupId" | "typeId" | "sTypeId">) => {
+      // Opening a DIFFERENT group clears the draft first. Without this, the previous
+      // group's rules stay on screen for the whole of the new group's detail read - so
+      // the editor would show group A's levels under group B's identity, and a Save
+      // pressed in that window would write them over B.
+      if (seededGroupIdRef.current !== group.groupId) {
+        setLevels([]);
+        setOriginal([]);
+        seededGroupIdRef.current = null;
+      }
+      setDraftScopeState({ typeId: group.typeId, sTypeId: group.sTypeId });
+      setSelectedGroupId(group.groupId);
+    },
+    []
+  );
+
+  const startNewConfiguration = useCallback(
+    (scope?: CaseEscalationScopeSelection | null) => {
+      const initial = createInitialCaseEscalationLevels();
+      setSelectedGroupId(null);
+      setLevels(initial);
+      // A brand-new draft starts clean: there is nothing stored to differ from.
+      setOriginal(initial);
+      seededGroupIdRef.current = null;
+      setDraftScopeState(
+        scope && isCaseEscalationScopeComplete(scope)
+          ? { typeId: scope.typeId, sTypeId: scope.sTypeId }
+          : null
+      );
+    },
+    []
+  );
 
   const discardDraft = useCallback(async (): Promise<void> => {
     if (!selectedGroupId) {
       // Nothing stored to go back to: a fresh draft is the "original" state.
-      startNewConfiguration();
+      startNewConfiguration(draftScope);
       return;
     }
 
@@ -342,7 +360,7 @@ export const useCaseEscalation = (
     setLevels(seeded);
     setOriginal(seeded);
     seededGroupIdRef.current = selectedGroupId;
-  }, [detailQuery, selectedGroupId, startNewConfiguration]);
+  }, [detailQuery, draftScope, selectedGroupId, startNewConfiguration]);
 
   const updateLevel = useCallback(
     (index: number, patch: Partial<Omit<CaseEscalationLevel, "level">>) => {
@@ -358,8 +376,8 @@ export const useCaseEscalation = (
   }, []);
 
   const removeLevel = useCallback((index: number) => {
-    // Local draft removal only - never a delete request. Save replaces the group,
-    // so the omitted level is what removes it on the server.
+    // Local draft removal only - never a delete request. Save replaces the group, so
+    // the omitted level is what removes it on the server.
     setLevels(previous => removeCaseEscalationLevel(previous, index));
   }, []);
 
@@ -370,11 +388,15 @@ export const useCaseEscalation = (
   const validation = useMemo(() => validateCaseEscalationConfiguration(levels), [levels]);
 
   const saveConfiguration = useCallback(async (): Promise<CaseEscalationWriteResult> => {
-    if (!scopeTypeId || !scopeSubTypeId || !validation.isValid) {
+    // The pair identifies the group, so a draft without a complete pair cannot be saved.
+    if (!draftScope || !validation.isValid) {
       return { ok: false, reason: "invalid" };
     }
 
-    const writeScope: CaseEscalationScope = { typeId: scopeTypeId, sTypeId: scopeSubTypeId };
+    const writeScope: CaseEscalationScope = {
+      typeId: draftScope.typeId,
+      sTypeId: draftScope.sTypeId
+    };
 
     let response: unknown;
     try {
@@ -384,10 +406,10 @@ export const useCaseEscalation = (
       return { ok: false, reason: "request", message: readMutationError(error) };
     }
 
-    // A budget/transport failure arrives as a rejection above; a BFF BUSINESS failure
-    // can still arrive as HTTP 200 with a non-zero status that the shared classifier
-    // calls "unknown" (an unauthenticated call answers `status: "401"`). Reporting
-    // that as "saved" would be the worst possible lie, so it is checked here.
+    // A transport failure arrives as a rejection above; a BFF BUSINESS failure can still
+    // arrive as HTTP 200 with a non-zero status the shared classifier calls "unknown"
+    // (an unauthenticated call answers `status: "401"`). Reporting that as "saved" would
+    // be the worst possible lie, so it is checked here.
     if (hasCaseEscalationEnvelopeFailure(response)) {
       return {
         ok: false,
@@ -396,28 +418,24 @@ export const useCaseEscalation = (
       };
     }
 
-    // Replace the draft with the SERVER's confirmed state. For an existing group
-    // that is one refetch of the same group; for a new one the group id is only
-    // known once the list refreshes, so the list is re-read and that group opened
-    // (which seeds the draft from `GetCaseEscalationRuleById`).
+    // Replace the draft with the SERVER's confirmed state. For an existing group that is
+    // one refetch of the same group; for a new one the group id is only known once the
+    // list refreshes, so the list is re-read and that group opened.
     if (selectedGroupId) {
       const refreshed = await detailQuery.refetch();
       const seeded = mapCaseEscalationToDraft(mapCaseEscalationResponse(refreshed.data?.data));
       setLevels(seeded);
       setOriginal(seeded);
     } else {
-      // The group id of a configuration that did not exist a moment ago is only
-      // known from the list, so sweep it again and open whatever now describes this
-      // scope (opening seeds the draft from the server, per `GetCaseEscalationRuleById`).
       const saved = (await loadGroups()).find(
-        group => group.typeId === scopeTypeId && group.sTypeId === scopeSubTypeId
+        group => group.typeId === writeScope.typeId && group.sTypeId === writeScope.sTypeId
       );
 
       if (saved) {
-        setSelectedGroupId(saved.groupId);
+        openGroup(saved);
       } else {
-        // The server accepted the write but the list does not describe it yet. Keep
-        // the draft and treat it as confirmed rather than clearing the screen.
+        // The server accepted the write but the list does not describe it yet. Keep the
+        // draft and treat it as confirmed rather than clearing the screen.
         setOriginal(levels);
       }
     }
@@ -425,11 +443,11 @@ export const useCaseEscalation = (
     return { ok: true };
   }, [
     detailQuery,
+    draftScope,
     levels,
     loadGroups,
+    openGroup,
     saveMutation,
-    scopeSubTypeId,
-    scopeTypeId,
     selectedGroupId,
     validation.isValid
   ]);
@@ -437,8 +455,8 @@ export const useCaseEscalation = (
   const deleteConfiguration = useCallback(
     async (groupId: string): Promise<CaseEscalationWriteResult> => {
       try {
-        // Group-level delete by groupId. Never optimistic: the group leaves the
-        // visible list only when the mutation resolves and the tag refetches.
+        // Group-level delete by groupId. Never optimistic: the group leaves the visible
+        // list only when the mutation resolves.
         const response = await deleteMutation(groupId).unwrap();
         // Same guard as Save: an HTTP 200 carrying a non-zero status is not a delete.
         if (hasCaseEscalationEnvelopeFailure(response)) {
@@ -458,22 +476,24 @@ export const useCaseEscalation = (
         setOriginal([]);
         seededGroupIdRef.current = null;
       }
+      // Re-read so a deleted row cannot linger: the sweep is an imperative call, not a
+      // mounted query, so there is no tag invalidation to refresh it.
+      await loadGroups();
       return { ok: true };
     },
-    [deleteMutation, selectedGroupId]
+    [deleteMutation, loadGroups, selectedGroupId]
   );
 
   return {
     groups,
     groupTotal,
-    // A rejected read (e.g. an expired session answering HTTP 200 with status
-    // "401") must show as an ERROR, not as "no configuration exists yet" - the
-    // latter invites the admin to overwrite a configuration that is really there.
-    // The sweep already folds the envelope check into `isListError`.
     isListLoading,
     isListError,
     isListPartial,
     refetchList: () => void loadGroups(),
+
+    draftScope,
+    setDraftScope,
 
     selectedGroupId,
     isDetailLoading: detailQuery.isLoading,

@@ -12,11 +12,11 @@
  */
 import {
   MAX_CASE_ESCALATION_LEVELS
-} from "@/cms/case-escalation/types/caseEscalation.types";
+} from "@/cms/types/caseEscalation";
 import type {
   CaseEscalationIssue,
   CaseEscalationRecipientField
-} from "@/cms/case-escalation/utils/caseEscalationValidator";
+} from "./caseEscalationValidator";
 
 type Translate = (key: string, params?: Record<string, string>) => string;
 

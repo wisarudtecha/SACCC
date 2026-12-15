@@ -36,11 +36,11 @@ import {
   MAX_CASE_ESCALATION_LEVELS,
   isCaseEscalationType,
   type CaseEscalationLevel
-} from "@/cms/case-escalation/types/caseEscalation.types";
+} from "@/cms/types/caseEscalation";
 import {
   hasActiveCaseEscalationAssignRule,
   hasCaseEscalationAssignRule
-} from "@/cms/case-escalation/utils/caseEscalationMapper";
+} from "./caseEscalationMapper";
 import { isValidEmail } from "@/cms/utils/storeEmailList";
 
 /** Every condition this validator can report. Used directly as an i18n key suffix. */

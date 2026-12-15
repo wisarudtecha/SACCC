@@ -33,8 +33,8 @@ import {
   type CaseEscalationSaveInput,
   type CaseEscalationSaveLevel,
   type CaseEscalationScope
-} from "@/cms/case-escalation/types/caseEscalation.types";
-import { renumberCaseEscalationLevels } from "@/cms/case-escalation/utils/caseEscalationLevel";
+} from "@/cms/types/caseEscalation";
+import { renumberCaseEscalationLevels } from "./caseEscalationLevel";
 
 const readText = (value: unknown): string => (typeof value === "string" ? value : "");
 
@@ -117,7 +117,11 @@ export const mapCaseEscalationRule = (raw: unknown): CaseEscalationRuleRecord | 
     sla: readMinutes(record.sla),
     msgId: readText(record.msgId) || null,
     // Strict: the BFF returns a real Boolean (see the MessageTemplate precedent).
-    active: record.active === true
+    active: record.active === true,
+    // Audit fields, kept as strings and left `null` when absent so the list can show
+    // "never edited" instead of inventing a date.
+    updatedAt: readText(record.updatedAt) || null,
+    updatedBy: readText(record.updatedBy) || null
   };
 };
 
@@ -213,17 +217,18 @@ const toSaveLevel = (level: CaseEscalationLevel, index: number): CaseEscalationS
     to: [...level.to],
     cc: [...level.cc],
     bcc: [...level.bcc],
+    // ALWAYS a number. The product treats "the admin left it empty" as 0 (no delay),
+    // so a cleared field is stored as 0 instead of being omitted - which would leave
+    // whatever the server already held and make the screen and the record disagree.
+    sla: level.sla === null || !Number.isFinite(level.sla) ? 0 : level.sla,
     // Always sent: the field is a boolean the UI shows, so omitting it would let
     // the screen and the stored record disagree.
     active: level.active
   };
 
-  // Optional in `CaseEscalationRuleLevelInput`. Omitted rather than sent as null so
-  // "the admin did not set a value" stays distinguishable from "cleared to zero".
-  // Note 0 IS sent - SLA 0 is valid.
-  if (level.sla !== null && Number.isFinite(level.sla)) {
-    payload.sla = level.sla;
-  }
+  // `msgId` is optional in the input type, but the server rejects a save without it
+  // ("msgId must be a valid uuid for every level"), so the validator blocks an empty
+  // one and this only omits the key rather than sending null.
   if (level.msgId) {
     payload.msgId = level.msgId;
   }

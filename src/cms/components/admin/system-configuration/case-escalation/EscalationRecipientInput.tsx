@@ -165,6 +165,8 @@ const EscalationRecipientInput: React.FC<EscalationRecipientInputProps> = ({
         <Button
           variant="outline"
           size="xs"
+          // Same height as the input beside it, so the pair reads as one control row.
+          className="h-11 px-4"
           disabled={disabled || draft.trim() === ""}
           onClick={commit}
           startIcon={<span aria-hidden="true">+</span>}

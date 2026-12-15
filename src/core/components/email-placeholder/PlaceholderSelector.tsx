@@ -108,6 +108,14 @@ export interface PlaceholderSelectorProps {
    * case needs no popover at all.
    */
   variant?: "panel" | "chips";
+  /**
+   * Extra classes for the trigger button (`variant="panel"` only).
+   *
+   * This selector sizes itself with padding, so it renders shorter than an `h-11` input
+   * sitting beside it. A caller that wants the two to line up passes `h-11` here rather
+   * than reaching into the component's internals.
+   */
+  triggerClassName?: string;
 }
 
 const PlaceholderSelector: React.FC<PlaceholderSelectorProps> = ({
@@ -116,7 +124,8 @@ const PlaceholderSelector: React.FC<PlaceholderSelectorProps> = ({
   disabled = false,
   fieldLabel,
   align = "start",
-  variant = "panel"
+  variant = "panel",
+  triggerClassName = ""
 }) => {
   const { t, language } = useTranslation();
 
@@ -303,7 +312,7 @@ const PlaceholderSelector: React.FC<PlaceholderSelectorProps> = ({
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={isOpen}
-        className="inline-flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2.5 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-300 transition hover:bg-gray-50 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-gray-800 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/[0.03] dark:hover:text-gray-300"
+        className={`inline-flex items-center justify-center gap-2 rounded-lg bg-white px-3 py-2.5 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-300 transition hover:bg-gray-50 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-gray-800 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/[0.03] dark:hover:text-gray-300 ${triggerClassName}`}
       >
         <PlusIcon className="h-4 w-4 fill-current" />
         {t("crud.email_placeholder.trigger")}

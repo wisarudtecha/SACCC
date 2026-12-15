@@ -15,7 +15,7 @@ import {
   CASE_ESCALATION_INITIAL_TYPE,
   MAX_CASE_ESCALATION_LEVELS,
   type CaseEscalationLevel
-} from "@/cms/case-escalation/types/caseEscalation.types";
+} from "@/cms/types/caseEscalation";
 
 /**
  * Assign `level` from the array position: 0, 1, 2, ...
@@ -33,16 +33,18 @@ export const renumberCaseEscalationLevels = (
 /**
  * A Level with the stated type and empty configuration.
  *
- * Only `type` and `active` carry a value, and both are deliberate:
+ * Only `type`, `sla` and `active` carry a value, and each is deliberate:
  *   - `type` is the caller's choice (`assign` for the single Level a new
  *     Configuration starts with, `escalate` for one the user adds);
+ *   - `sla` starts at 0 rather than blank: "not specified" means "no delay", and the
+ *     admin can still type a value (or clear it, which the payload turns back into 0);
  *   - `active` is `true` because that is what every captured payload stores for a
  *     configured rule, so the UI shows what will actually be sent. The field is
  *     optional in `CaseEscalationRuleLevelInput`, so a value here is ours to state;
  *     omitting it and letting the server pick would let the screen say "Active"
  *     while the server may have stored the opposite.
- * `subject` is empty (required, but no product rule states non-empty content),
- * and `sla`/`msgId` are `null` = "not supplied", which the payload builder omits.
+ * `subject` is empty (the validator refuses to save it that way) and `msgId` is
+ * `null` = "not chosen yet", which the payload omits.
  */
 export const createCaseEscalationLevel = (
   type: string = CASE_ESCALATION_DEFAULT_TYPE
@@ -53,7 +55,7 @@ export const createCaseEscalationLevel = (
   to: [],
   cc: [],
   bcc: [],
-  sla: null,
+  sla: 0,
   msgId: null,
   active: true
 });

@@ -16,23 +16,27 @@
  * shown as a checked, unpickable option, so opening the record shows what it holds
  * instead of silently displaying a supported type it does not have.
  */
-import React from "react";
+import React, { useState } from "react";
 import Input from "@/core/components/form/input/InputField";
 import Radio from "@/core/components/form/input/Radio";
 import Switch from "@/core/components/form/switch/Switch";
+import { EyeIcon } from "@/core/icons";
+import Button from "@/core/components/ui/button/Button";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import {
   CASE_ESCALATION_TYPES,
   isCaseEscalationType,
   type CaseEscalationLevel
-} from "@/cms/case-escalation/types/caseEscalation.types";
-import type { CaseEscalationIssue } from "@/cms/case-escalation/utils/caseEscalationValidator";
-import { describeCaseEscalationIssue } from "@/cms/case-escalation/utils/caseEscalationMessages";
+} from "@/cms/types/caseEscalation";
+import type { CaseEscalationIssue } from "@/cms/utils/caseEscalationValidator";
+import { describeCaseEscalationIssue } from "@/cms/utils/caseEscalationMessages";
 import type { EmailPlaceholderSource } from "@/core/components/email-placeholder/useEmailPlaceholders";
 import type { MessageTemplate } from "@/core/types/messageTemplate";
-import EscalationSubjectInput from "@/cms/case-escalation/components/EscalationSubjectInput";
-import EscalationRecipientInput from "@/cms/case-escalation/components/EscalationRecipientInput";
-import EscalationTemplateSelect from "@/cms/case-escalation/components/EscalationTemplateSelect";
+import EscalationSubjectInput from "./EscalationSubjectInput";
+import EscalationRecipientInput from "./EscalationRecipientInput";
+import EscalationTemplateSelect from "./EscalationTemplateSelect";
+import EscalationPreviewModal from "./EscalationPreviewModal";
+import { useEscalationPlaceholderLabels } from "@/cms/hooks/useEscalationPlaceholderLabels";
 
 export interface EscalationLevelFormProps {
   /** Stable id base for this Level's fields. */
@@ -64,6 +68,10 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
   const { t } = useTranslation();
 
   const levelLabel = t("crud.case_escalation.level", { level: String(level.level) });
+
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const placeholderLabels = useEscalationPlaceholderLabels(placeholderSource);
+  const selectedTemplate = templates.find(template => template.id === level.msgId) ?? null;
 
   const hasIssue = (field: CaseEscalationIssue["field"]): boolean =>
     issues.some(issue => issue.field === field);
@@ -212,9 +220,24 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
 
       {/* ------------------------------------------------------------- template */}
       <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
+            {t("crud.case_escalation.field.template.label")}
+          </span>
+          {/* The preview opens for THIS level, with the subject and the chosen
+              template's body substituted with sample values. */}
+          <Button
+            variant="outline-info"
+            size="xxs"
+            onClick={() => setIsPreviewOpen(true)}
+            startIcon={<EyeIcon className="h-3.5 w-3.5 fill-current" />}
+          >
+            {t("crud.case_escalation.action.preview")}
+          </Button>
+        </div>
+
         <EscalationTemplateSelect
           id={`${idBase}-template`}
-          label={t("crud.case_escalation.field.template.label")}
           value={level.msgId}
           onChange={msgId => onChange({ msgId })}
           templates={templates}
@@ -225,6 +248,16 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
           hasError={hasIssue("msgId")}
         />
       </div>
+
+      <EscalationPreviewModal
+        isOpen={isPreviewOpen}
+        onClose={() => setIsPreviewOpen(false)}
+        levelLabel={levelLabel}
+        subject={level.subject}
+        labels={placeholderLabels}
+        templateBody={selectedTemplate?.body ?? null}
+        noTemplateLabel={t("crud.case_escalation.preview.no_template")}
+      />
 
       {/* -------------------------------------------------------------- active */}
       <div className="flex flex-col gap-1 lg:col-span-2">

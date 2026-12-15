@@ -12,7 +12,7 @@ import { readEnvelopeStatus } from "@/core/utils/apiResponseStatus";
 import {
   hasCaseEscalationEnvelopeFailure,
   readCaseEscalationFailureMessage
-} from "@/cms/case-escalation/utils/caseEscalationEnvelope";
+} from "./caseEscalationEnvelope";
 
 /** The captured unauthenticated `ListResult` envelope. */
 const capturedUnauthorized = {

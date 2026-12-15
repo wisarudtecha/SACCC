@@ -3933,25 +3933,26 @@
         },
         "partial": "仅显示前 {{shown}} 个配置组：服务器上的数据多于此页已获取的数量。",
         "header": {
-          "configuration": "配置组",
-          "first_level": "第一级",
           "status": "状态",
-          "action": "操作"
+          "action": "操作",
+          "type": "用例类型",
+          "sub_type": "用例子类型",
+          "template": "模板",
+          "updated": "最后修改"
         },
-        "first_level_value": "第 {{level}} 级 | {{type}}"
+        "template_none": "未使用模板",
+        "never_updated": "从未修改"
       },
       "scope": {
         "type": "用例类型",
         "sub_type": "用例子类型",
-        "ids": "标识",
         "type_placeholder": "选择用例类型",
         "sub_type_placeholder": "选择用例子类型",
-        "sub_type_first": "请先选择用例类型",
         "error": "无法加载用例类型。",
-        "required": "选择用例类型和子类型以查看其升级配置。"
+        "any_type": "所有用例类型",
+        "any_sub_type": "所有子类型"
       },
       "form": {
-        "new": "新配置",
         "unsaved": "未保存的更改",
         "loading": "正在加载配置...",
         "detail_error": "无法加载此配置。",
@@ -3960,7 +3961,9 @@
         "create_title": "新建升级配置",
         "edit_title": "编辑升级配置",
         "subtitle": "{{type}} / {{subType}} 的升级规则",
-        "group": "配置组"
+        "scope_hint": "选择此配置所属的用例类型和子类型，然后添加升级规则。",
+        "scope_required": "保存前请选择用例类型和子类型",
+        "pair_locked": "此处不能更改用例类型和子类型：配置由它们标识。请改为创建新配置。"
       },
       "field": {
         "level": {
@@ -3974,7 +3977,8 @@
         "subject": {
           "label": "邮件主题",
           "placeholder": "例如：有新用例需要处理",
-          "hint": "必填。使用插入数据可在光标位置添加值。"
+          "hint": "必填。使用插入数据可在光标位置添加值。",
+          "remove_token": "移除 {{label}}"
         },
         "recipients": {
           "to": {
@@ -4034,7 +4038,11 @@
         "delete_label": "删除配置 {{id}}",
         "edit": "编辑",
         "edit_label": "编辑配置 {{id}}",
-        "cancel": "取消"
+        "cancel": "取消",
+        "view": "查看",
+        "view_label": "查看 {{type}} / {{subType}} 的配置",
+        "preview": "预览",
+        "close": "关闭"
       },
       "dialog": {
         "keep_editing": "继续编辑",
@@ -4079,6 +4087,20 @@
         "empty_msgId": "第 {{level}} 级没有邮件模板。服务器要求每个级别都必须有模板。",
         "invalid_recipient": "第 {{level}} 级的 {{field}} 中有无效地址：{{value}}",
         "no_active_assign": "没有启用的指派规则。可以保存，但在启用之前不会发送指派邮件。"
+      },
+      "view": {
+        "title": "升级配置",
+        "no_levels": "此配置没有级别。",
+        "sla": "SLA {{value}} 分钟"
+      },
+      "preview": {
+        "title": "预览 · {{level}}",
+        "subtitle": "此级别的邮件效果示例（使用示例数据）。",
+        "subject": "主题",
+        "subject_empty": "尚无主题。",
+        "body": "邮件正文",
+        "no_template": "此级别尚未选择邮件模板。",
+        "hint": "显示的值为示例数据，并非真实用例。"
       }
     },
     "property": {

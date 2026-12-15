@@ -18,11 +18,11 @@
  */
 import React from "react";
 import { useTranslation } from "@/core/hooks/useTranslation";
-import type { CaseEscalationLevel } from "@/cms/case-escalation/types/caseEscalation.types";
-import type { CaseEscalationIssue } from "@/cms/case-escalation/utils/caseEscalationValidator";
+import type { CaseEscalationLevel } from "@/cms/types/caseEscalation";
+import type { CaseEscalationIssue } from "@/cms/utils/caseEscalationValidator";
 import type { EmailPlaceholderSource } from "@/core/components/email-placeholder/useEmailPlaceholders";
 import type { MessageTemplate } from "@/core/types/messageTemplate";
-import EscalationLevelForm from "@/cms/case-escalation/components/EscalationLevelForm";
+import EscalationLevelForm from "./EscalationLevelForm";
 
 export interface EscalationLevelItemProps {
   idBase: string;

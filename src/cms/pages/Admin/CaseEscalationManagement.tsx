@@ -23,7 +23,7 @@ import { ProtectedRoute } from "@/core/components/auth/ProtectedRoute";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import PageBreadcrumb from "@/core/components/common/PageBreadCrumb";
 import PageMeta from "@/core/components/common/PageMeta";
-import { CaseEscalationManagement } from "@/cms/case-escalation";
+import CaseEscalationManagement from "@/cms/components/admin/system-configuration/case-escalation/CaseEscalationManagement";
 
 const CaseEscalationManagementPage: React.FC = () => {
   const { t } = useTranslation();
