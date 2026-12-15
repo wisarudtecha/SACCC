@@ -3240,3 +3240,66 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   screenshot with the content taller than the cap - and a "flexbox is not working" symptom in
   a wrapper component should be read as "there is an extra element in between", not as a
   Tailwind problem.
+### `innerText` is not what the user sees — a CSS-hidden string still counts as text
+
+- **Date:** 2026-12-15
+- **Mistake:** Verifying that the escalation subject shows a placeholder's LABEL rather than its
+  `{{key}}`, the check was `expect(!body.innerText.includes("{{case.id}}"))`. It came back
+  `false` (the token was "there"), which reads as "the feature does not work". It does work:
+  the screenshots show a chip reading "เลขที่เคส". The token text is in the DOM by design -
+  the badge hides it with `font-size: 0` and paints `attr(data-label)` in `::before` - and
+  `innerText` includes text hidden that way, because the element is still rendered.
+- **Root Cause:** `innerText` respects *display/visibility*, not *size*. Text shrunk to zero is
+  invisible to a person and perfectly visible to `innerText`. The assertion therefore measured
+  the document, not the screen, while claiming to measure the screen - and it would have
+  reported the opposite defect had I trusted it. The same run also produced a false negative
+  from `getByRole("button", { name: /^(ดู|View)$/ })`: an anchored pattern failed because the
+  accessible name includes the icon's contribution and surrounding whitespace, so the locator,
+  not the UI, was wrong.
+- **Correct Behavior:** Measure the PAINT. For the badge that is `getComputedStyle(node).fontSize
+  === "0px"` plus `getComputedStyle(node, "::before").content === '"<label>"'` - both confirmed
+  on the real page - and a screenshot for the final word. For the preview panel, scope the text
+  query to that dialog's own subtree instead of `body`, since the dialog is rendered inside the
+  editor and the editor's own token is on the page too.
+- **Prevention Rule:** A "the user must not see this" requirement cannot be verified against
+  text content; it needs the computed style of the element that hides it, or a screenshot.
+  Likewise, scope text assertions to the subtree the claim is about - `body.innerText` in a
+  screen with stacked modals mixes every layer together, so a bare `not.toContain` is a
+  statement about the whole page, not about the panel under test. When a check contradicts
+  what a screenshot plainly shows, the check is the suspect.
+### `focus()` scrolls the container it is called in, and `position: fixed` is not clipped by a dialog
+
+- **Date:** 2026-12-15
+- **Mistake:** Two defects in one dropdown, both invisible to every test and to the type
+  checker. (1) The picker opened with a line of text half-covered at its top edge: the
+  browser had scrolled the list itself by 21px on open, pushing the focused search box
+  20px ABOVE the list's top boundary (measured: listbox y=468.67, input y=448.67,
+  `scrollTop: 21`). (2) The same picker was rendered with `onModal`, i.e. IN FLOW, so
+  opening it inside the edit dialog made the dialog grow - the client asked for it to stop.
+- **Root Cause:** (1) `element.focus()` performs a scroll-into-view of the focused element
+  inside its nearest scrollable ancestor, and here the search box lives at the top of the
+  very list that scrolls - the call moved the thing it was trying to reveal. (2) An
+  in-flow list is a layout change by definition; only an out-of-flow one can appear without
+  resizing its container. And `position: absolute` is not the answer either, because an
+  absolutely positioned list inside a dialog's scroll box is clipped by it.
+- **Correct Behavior:** `focus({ preventScroll: true })` (plus a `sticky top-0` wrapper
+  around the search box, so later scrolling cannot move it), and a third placement mode -
+  `position: fixed` at coordinates measured from the trigger with the existing
+  `computePanelPlacement`, re-measured on scroll/resize. Verified by measurement, not by
+  eye: the dialog's height before and while open is identical (755.640625px both),
+  `scrollTop` is 0 on open, and the search box is fully inside the panel.
+- **Prevention Rule:** Any `focus()` inside a scrollable area is a layout operation; pass
+  `preventScroll` unless the scroll is wanted. And when a popup must not disturb the
+  surface it opens over, it has to leave the flow entirely - decide between `fixed` +
+  measurement and in-flow deliberately, never by default, and prove it by comparing the
+  container's height before and after opening (`getBoundingClientRect().height`), not by
+  looking at a screenshot.
+- **Example:**
+  ```tsx
+  // WRONG - scrolls the list, so the search box ends up above the panel's top edge
+  searchInputRef.current?.focus();
+
+  // RIGHT - reveal without moving, and pin the search box so later scrolling cannot hide it
+  searchInputRef.current?.focus({ preventScroll: true });
+  // ...and the list: style={{ position: "fixed", top, left, width, maxHeight }}
+  ```
