@@ -14,7 +14,7 @@
 // and this shell skips its validation and drops its tab so a form nobody can see can
 // never block a Save.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CreditCard, Map as MapIcon, Waypoints, type LucideIcon } from "lucide-react";
+import { CreditCard, Mail, Map as MapIcon, Waypoints, type LucideIcon } from "lucide-react";
 import { CloseIcon } from "@/core/icons";
 import Button from "@/core/components/ui/button/Button";
 import { ToastContainer } from "@/core/components/crud/ToastContainer";
@@ -23,6 +23,7 @@ import { useEntitlements } from "@/core/hooks/useEntitlements";
 import { useToast } from "@/core/hooks/useToast";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import type { EntitlementFeature } from "@/core/types/entitlement";
+import type { EmailIntegrationSettings } from "@/core/types/emailIntegration";
 import type {
   AssignmentModeEntry,
   AssignmentModeTarget,
@@ -34,6 +35,7 @@ import { validateOrgMapSettings } from "@/cms/utils/orgMapSettings";
 import { validateAssignmentMode } from "@/cms/utils/orgAssignmentMode";
 import { applyMapSettingsToSession } from "@/cms/components/case/createCase/map/applyMapSettingsToSession";
 import { AssignmentRulesSection } from "./assignment/AssignmentRulesSection";
+import { EmailIntegrationSection } from "./email/EmailIntegrationSection";
 import { MapSettingsSection, type MapSettingsSectionKey } from "./map/MapSettingsSection";
 import { canEditSection, visibleSettingsSections } from "./settingsSectionAccess";
 import { SubscriptionEntitlementsSection } from "./subscription/SubscriptionEntitlementsSection";
@@ -66,6 +68,17 @@ interface DocumentSectionContext {
    * at the rows still missing a target. Warn-only - it never blocks the Save.
    */
   showTargetErrors: boolean;
+  /**
+   * Drafts for sections that are NOT part of the stored document, keyed by section id.
+   *
+   * Held HERE for the same reason as `pendingTargets` (decision T3): switching tabs unmounts a
+   * section, so a self-saving section's local state would be destroyed by a tab switch. The Email
+   * (SMTP) integration is the first such section - a half-typed password must survive the admin
+   * looking at Map Settings. A section clears its own entry (`null`) once its draft matches what is
+   * stored, which is what keeps the page's unsaved-changes indicator honest.
+   */
+  sectionDrafts: Readonly<Record<string, unknown>>;
+  onChangeSectionDraft: (sectionId: string, draft: unknown | null) => void;
 }
 
 interface SettingsSectionDef {
@@ -115,6 +128,23 @@ const SETTINGS_SECTIONS: SettingsSectionDef[] = [
         pendingTargets={pendingTargets}
         onPendingTargetChange={onChangePendingTarget}
         showTargetErrors={showTargetErrors}
+      />
+    ),
+  },
+  {
+    id: "email",
+    labelKey: "settings.section.email",
+    icon: Mail,
+    // NOT part of `org.config.properties`: the mail integration lives at
+    // `/organization/integrations/email`, so the page-level Save must never carry it. The
+    // section renders its own Save/Cancel bar (see EmailIntegrationSection).
+    editable: false,
+    render: ({ sectionDrafts, onChangeSectionDraft }) => (
+      <EmailIntegrationSection
+        // The cast is the cost of a registry that is generic over sections: `sectionDrafts` is
+        // keyed by section id and typed `unknown`, and this is the one section that owns a key.
+        draft={(sectionDrafts.email as EmailIntegrationSettings | null | undefined) ?? null}
+        onDraftChange={draft => onChangeSectionDraft("email", draft)}
       />
     ),
   },
@@ -201,6 +231,8 @@ export default function OrganizationSettingsManagement() {
   const [form, setForm] = useState<OrgConfigPropertiesDoc>(loaded);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [pendingTargets, setPendingTargets] = useState<Record<string, AssignmentModeTarget>>({});
+  // Drafts for sections that are not part of the stored document (see DocumentSectionContext).
+  const [sectionDrafts, setSectionDrafts] = useState<Record<string, unknown>>({});
   // Set by a Save attempt, cleared whenever the form is re-seeded or reset. The table
   // uses it to flag rows with no target - a warning raised when the admin asked to
   // save, not a permanent line under all 67 rows (decision T7).
@@ -231,7 +263,9 @@ export default function OrganizationSettingsManagement() {
 
   const isDirty =
     JSON.stringify(form) !== JSON.stringify(loaded) ||
-    Object.keys(pendingTargets).length > 0;
+    Object.keys(pendingTargets).length > 0 ||
+    // A self-saving section's draft is unsaved work too: leaving the page loses it just the same.
+    Object.keys(sectionDrafts).length > 0;
 
   // One Save for the whole page means leaving the page silently loses everything,
   // so warn on unload. The message is read through a ref: `t` is rebuilt on every
@@ -312,6 +346,21 @@ export default function OrganizationSettingsManagement() {
     });
   };
 
+  // A self-saving section's draft, keyed by section id. `null` removes the entry, which is how a
+  // section says "my draft matches what is stored" - and what lets the page stop warning about
+  // unsaved work the admin has already reverted.
+  const handleSectionDraftChange = (sectionId: string, draft: unknown | null) => {
+    setSectionDrafts((previous) => {
+      const next = { ...previous };
+      if (draft === null) {
+        delete next[sectionId];
+      } else {
+        next[sectionId] = draft;
+      }
+      return next;
+    });
+  };
+
   // A save must never run on a document we could not read: `loaded` would be schema
   // defaults, and writing them over the stored settings would destroy real values.
   const canSave = loadState !== "error" && !isSaving;
@@ -374,6 +423,10 @@ export default function OrganizationSettingsManagement() {
     setPendingTargets({});
     setShowTargetErrors(false);
     setSaveErrorMessage(null);
+    // `sectionDrafts` is deliberately NOT cleared: the page-level Cancel belongs to the document
+    // sections, and those are the only tabs that render it. A self-saving section hides this bar,
+    // so clearing their drafts here would discard edits with no visible Cancel to undo it - each
+    // section owns its own Cancel (and its own dirty flag keeps the unload warning on).
   };
 
   const savedAt = savedMeta.updatedAt ? new Date(savedMeta.updatedAt) : null;
@@ -441,6 +494,8 @@ export default function OrganizationSettingsManagement() {
           pendingTargets,
           onChangePendingTarget: handlePendingTargetChange,
           showTargetErrors,
+          sectionDrafts,
+          onChangeSectionDraft: handleSectionDraftChange,
         })}
 
         {active?.editable && (

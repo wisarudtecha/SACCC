@@ -630,3 +630,152 @@ describe("OrganizationSettingsManagement target warning (2026-11-25)", () => {
     );
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// Email (SMTP) integration tab — 2026-12-15
+//
+// The mail integration lives at its OWN endpoint (`/organization/integrations/email`), not inside
+// the `org.config.properties` document this page saves. Two consequences are pinned here:
+//
+//   1. The tab is `editable: false`, so the page-level Save bar must NOT render — the section owns
+//      its Save. Exactly one Save control may exist on screen, never two.
+//   2. Tabs unmount, so the section's draft is held by the shell. Typing a host and switching to
+//      another tab must not silently discard it (the same class of bug the pending-target state
+//      already exists to prevent).
+//
+// A test that renders only the map tab proves nothing about this one: the branch switch itself is
+// asserted.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const emailState = vi.hoisted(() => ({
+  data: { status: "0", msg: "Success", data: null } as unknown,
+  queryLoading: false,
+  isError: false,
+  error: undefined as unknown,
+  lastMutationArg: undefined as unknown,
+  mutationResponse: { status: "0", msg: "Success", data: null } as unknown,
+}));
+
+vi.mock("@/core/hooks/useAuth", () => ({
+  useAuth: () => ({ state: { user: { orgId: "org-1" } } }),
+}));
+
+vi.mock("@/core/store/api/emailIntegrationApi", () => ({
+  useGetEmailIntegrationQuery: () => ({
+    currentData: emailState.data,
+    isLoading: emailState.queryLoading,
+    isFetching: false,
+    isError: emailState.isError,
+    error: emailState.error,
+    refetch: () => undefined,
+  }),
+  useSetEmailIntegrationMutation: () => [
+    (arg: unknown) => {
+      emailState.lastMutationArg = arg;
+      return { unwrap: async () => emailState.mutationResponse };
+    },
+    { isLoading: false },
+  ],
+}));
+
+const EMAIL_TAB = "settings.section.email";
+const MAP_TAB = "settings.section.map";
+
+const openEmailTab = async () => {
+  await act(async () => {
+    findButton(EMAIL_TAB)?.click();
+  });
+};
+
+const typeIntoEmailHost = async (value: string) => {
+  const host = container.querySelector<HTMLInputElement>("#email-host");
+  if (!host) {
+    throw new Error("the Email tab did not render the host field");
+  }
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  await act(async () => {
+    setter?.call(host, value);
+    host.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+
+describe("OrganizationSettingsManagement email integration tab (2026-12-15)", () => {
+  afterEach(() => {
+    emailState.data = { status: "0", msg: "Success", data: null };
+    emailState.queryLoading = false;
+    emailState.isError = false;
+    emailState.error = undefined;
+    emailState.lastMutationArg = undefined;
+  });
+
+  it("renders the SMTP form on the Email tab", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openEmailTab();
+
+    expect(container.querySelector("#email-host")).not.toBeNull();
+    expect(container.querySelector("#email-from-email")).not.toBeNull();
+    expect(container.textContent).toContain("settings.email.group.title");
+  });
+
+  it("keeps an email draft when the admin switches tabs and comes back", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openEmailTab();
+
+    await typeIntoEmailHost("smtp.draft.test");
+
+    await act(async () => {
+      findButton(MAP_TAB)?.click();
+    });
+    await openEmailTab();
+
+    expect(container.querySelector<HTMLInputElement>("#email-host")?.value).toBe("smtp.draft.test");
+  });
+
+  it("counts the draft as unsaved work for the page", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openEmailTab();
+    await typeIntoEmailHost("smtp.draft.test");
+
+    // The dirty indicator lives in the document sections' footer, so it is read from there.
+    await act(async () => {
+      findButton(MAP_TAB)?.click();
+    });
+
+    expect(container.textContent).toContain("settings.shell.dirty");
+  });
+
+  it("offers exactly one Save on the Email tab", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openEmailTab();
+
+    const saveButtons = Array.from(container.querySelectorAll("button")).filter(
+      (button) => (button.textContent ?? "").trim() === SAVE_LABEL
+    );
+    expect(saveButtons).toHaveLength(1);
+  });
+
+  it("blocks the email Save when the stored settings could not be read", async () => {
+    mount();
+    state.loadState = "ready";
+    emailState.data = {
+      status: "401",
+      msg: "Unauthorized",
+      data: null,
+      desc: "Missing Authorization header",
+    };
+    await render();
+    await openEmailTab();
+
+    expect(container.textContent).toContain("settings.email.banner.load_failed.title");
+    expect(container.textContent).toContain("Missing Authorization header");
+    expect(findButton(SAVE_LABEL)?.disabled).toBe(true);
+  });
+});
