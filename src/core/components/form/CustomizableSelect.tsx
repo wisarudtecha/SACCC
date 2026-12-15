@@ -15,10 +15,14 @@
 // `placeholder` is now used as given. It was previously read as
 // `t("common.search_placeholder") || placeholder`, and since `t` returns the key when it
 // resolves (and that key DOES resolve) the caller's placeholder could never appear.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import Input from "@/core/components/form/input/InputField";
 import { CloseIcon } from "@/core/icons";
+import {
+  computePanelPlacement,
+  type PanelPlacement
+} from "@/core/utils/floatingPanel";
 
 interface Option {
   value: string;
@@ -30,6 +34,18 @@ interface CustomSelectProps {
   disabled?: boolean;
   // key?: string;
   multiple?: boolean;
+  /**
+   * Where the open list is drawn.
+   *
+   *   "absolute" (default) - inside the field's own box. Right on a page.
+   *   "inline"             - in the flow, pushing content down (the old `onModal`).
+   *   "fixed"              - an OVERLAY measured against the viewport.
+   *
+   * "fixed" is the one to use inside a scrolling dialog: an `absolute` list is clipped by
+   * the dialog's scroll box, and an `inline` list RESIZES the dialog while it is open.
+   * Supersedes `onModal`, which is still honoured for existing callers.
+   */
+  placement?: "absolute" | "inline" | "fixed";
   onModal?: boolean;
   options?: Option[];
   placeholder?: string;
@@ -50,6 +66,7 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
   disabled = false,
   // key = new Date().getTime().toString(),
   multiple = true,
+  placement,
   onModal = false,
   options = [],
   placeholder,
@@ -72,7 +89,20 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
   const [activeIndex, setActiveIndex] = useState(-1);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  /**
+   * The resolved drawing mode.
+   *
+   * `onModal` is the older spelling of `placement="inline"`; callers that still pass it
+   * keep working, and `placement` wins when both are given.
+   */
+  const placementMode: "absolute" | "inline" | "fixed" =
+    placement ?? (onModal ? "inline" : "absolute");
+
+  /** Viewport-anchored position of the open list, measured in `placement="fixed"`. */
+  const [fixedPlacement, setFixedPlacement] = useState<PanelPlacement | null>(null);
 
   const pageSize = 10;
 
@@ -196,12 +226,63 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Focus the search input as soon as the list opens
+  // Focus the search input as soon as the list opens.
+  //
+  // `preventScroll` matters: `focus()` scrolls the nearest scrollable ancestor to reveal
+  // the target, and here that ancestor is the list itself - it scrolled 21px on open,
+  // putting the search box 20px ABOVE the list's top edge (measured in a real browser),
+  // so the first thing a user saw was a clipped search field.
   useEffect(() => {
     if (isOpen) {
-      searchInputRef.current?.focus();
+      searchInputRef.current?.focus({ preventScroll: true });
     }
   }, [isOpen]);
+
+  /**
+   * Measure where the overlay list goes.
+   *
+   * `position: fixed` uses VIEWPORT coordinates, so the trigger is measured rather than
+   * trusted: the dialog it sits in may have scrolled, and a list drawn at coordinates
+   * captured at mount would hover in the wrong place. Scroll is captured (not bubbled)
+   * because the scrolling element here is the dialog body, not the window.
+   */
+  useLayoutEffect(() => {
+    if (!isOpen || placementMode !== "fixed") {
+      setFixedPlacement(null);
+      return;
+    }
+
+    const update = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) {
+        return;
+      }
+      const rect = trigger.getBoundingClientRect();
+      setFixedPlacement(
+        computePanelPlacement(
+          { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+          { width: window.innerWidth, height: window.innerHeight },
+          "start",
+          {
+            // At least as wide as the field, so the list does not look detached from it.
+            maxWidth: Math.max(rect.width, 240),
+            maxHeight: 240,
+            minHeight: 120,
+            gap: 4,
+            viewportMargin: 8
+          }
+        )
+      );
+    };
+
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", update, true);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("scroll", update, true);
+    };
+  }, [isOpen, placementMode]);
 
   const getOptionLabel = (val: string): string => {
     // First try to find in original options
@@ -314,6 +395,7 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
         aria-disabled={disabled || undefined}
         tabIndex={disabled ? -1 : 0}
         onKeyDown={handleTriggerKeyDown}
+        ref={triggerRef}
         className={`
           min-h-11 w-full appearance-none rounded-lg border px-4 py-2.5 pr-11 text-sm shadow-theme-xs focus:outline-hidden focus:ring-3 cursor-pointer 
           ${errorClasses} bg-transparent placeholder:text-gray-400 focus:border-brand-300 focus:ring-brand-500/10 text-gray-400 
@@ -365,26 +447,46 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
           role="listbox"
           aria-multiselectable={multiple || undefined}
           onScroll={handleScroll}
+          // In "fixed" mode the list is an OVERLAY at measured viewport coordinates, so it
+          // neither grows the dialog that contains it nor gets clipped by that dialog's
+          // scroll box. Rendering waits for the measurement so nothing flashes at the
+          // wrong place for a frame.
+          style={
+            placementMode === "fixed" && fixedPlacement
+              ? {
+                  position: "fixed",
+                  top: fixedPlacement.top,
+                  bottom: fixedPlacement.bottom,
+                  left: fixedPlacement.left,
+                  width: fixedPlacement.width,
+                  maxHeight: fixedPlacement.maxHeight,
+                  zIndex: 100000
+                }
+              : undefined
+          }
           className={`
-            ${!onModal && "absolute max-h-60" || ""}
+            ${placementMode === "absolute" ? "absolute max-h-60" : ""}
+            ${placementMode === "fixed" ? (fixedPlacement ? "" : "sr-only") : ""}
             z-99999 mt-1 w-full overflow-y-auto rounded border bg-white dark:bg-gray-900 shadow-lg
           `}
         >
-          <Input
-            ref={searchInputRef}
-            type="text"
-            value={inputValue}
-            onChange={e => {
-              setPage(1);
-              setInputValue(e.target.value);
-            }}
-            onKeyDown={handleSearchKeyDown}
-            aria-activedescendant={
-              activeIndex >= 0 ? optionId(activeIndex) : undefined
-            }
-            className="rounded-none border-0 border-b-2"
-            placeholder={resolvedPlaceholder}
-          />
+          <div className="sticky top-0 z-10 bg-white dark:bg-gray-900">
+            <Input
+              ref={searchInputRef}
+              type="text"
+              value={inputValue}
+              onChange={e => {
+                setPage(1);
+                setInputValue(e.target.value);
+              }}
+              onKeyDown={handleSearchKeyDown}
+              aria-activedescendant={
+                activeIndex >= 0 ? optionId(activeIndex) : undefined
+              }
+              className="rounded-none border-0 border-b-2"
+              placeholder={resolvedPlaceholder}
+            />
+          </div>
           {fetchedOptions?.length && (fetchedOptions.map((opt, index) => (
             <div
               key={opt.value}
