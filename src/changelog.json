@@ -1,4 +1,10 @@
 {
+  "0.119.0": {
+    "date": "2026-12-15",
+    "segment": "MINOR",
+    "notes": "feat(cms): outgoing email can be configured in the organization settings\n- Organization Settings has an Email tab where an administrator sets the mail server the organization sends from: server, port, whether the connection is encrypted, the account and password, and the sender name and address. The tab shows the settings currently stored and reports whether a password is already saved, never the password itself.\n- The Email tab saves on its own, separately from the rest of the settings page, because mail settings are held apart from the other configuration. A half-typed change therefore survives switching to another tab and back, and the page says something is unsaved only when that is true.\n- When the stored settings cannot be read, the tab refuses to save rather than write over what it could not read.\nchore(core): the organization settings reference file is named like the others\n- The hand-maintained API reference for the organization settings endpoints was renamed to match the naming used by the other reference files. No behaviour changes.",
+    "author": "Wisarud Techa"
+  },
   "0.118.0": {
     "date": "2026-12-15",
     "segment": "MINOR",
