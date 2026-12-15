@@ -98,12 +98,21 @@ export function useEmailIntegration(): UseEmailIntegrationResult {
 
   // Retained so the refetch every Save triggers (the tag is invalidated) cannot drop the form back
   // to defaults: `currentData` goes undefined for the duration of that request.
-  const [retained, setRetained] = useState<EmailIntegrationSettings | null>(null);
+  //
+  // STAMPED WITH ITS ORG. An unstamped record would outlive a tenant switch and show one tenant's
+  // SMTP host - and the password state - to another, because the new argument's first render has
+  // no data of its own to replace it with.
+  const [retained, setRetained] = useState<{
+    orgId: string;
+    record: EmailIntegrationSettings;
+  } | null>(null);
   useEffect(() => {
-    if (decoded) {
-      setRetained(decoded);
+    if (decoded && orgId) {
+      setRetained({ orgId, record: decoded });
     }
-  }, [decoded]);
+  }, [decoded, orgId]);
+
+  const retainedForThisOrg = retained && retained.orgId === orgId ? retained.record : null;
 
   const defaults = useMemo(() => buildDefaultEmailIntegrationSettings(), []);
 
@@ -116,8 +125,8 @@ export function useEmailIntegration(): UseEmailIntegrationResult {
     if (decoded) {
       return decoded;
     }
-    return retained ?? defaults;
-  }, [isMock, mockRecord, orgId, decoded, retained, defaults]);
+    return retainedForThisOrg ?? defaults;
+  }, [isMock, mockRecord, orgId, decoded, retainedForThisOrg, defaults]);
 
   const envelopeMessage = readHttpStyleFailureMessage(currentData);
   const loadError = isError ? readMutationError(error) : envelopeMessage;
@@ -131,7 +140,7 @@ export function useEmailIntegration(): UseEmailIntegrationResult {
     }
     // Nothing has told us the read is unusable, and we have a record from before: this is the
     // post-save refetch window.
-    if (retained && !isError && !hasHttpStyleEnvelopeFailure(currentData)) {
+    if (retainedForThisOrg && !isError && !hasHttpStyleEnvelopeFailure(currentData)) {
       return "ready";
     }
     if (isLoading && !!orgId) {
@@ -146,7 +155,7 @@ export function useEmailIntegration(): UseEmailIntegrationResult {
       return hasHttpStyleEnvelopeFailure(currentData) ? "error" : "empty";
     }
     return "loading";
-  }, [isMock, decoded, retained, isError, currentData, isLoading, orgId, loadError]);
+  }, [isMock, decoded, retainedForThisOrg, isError, currentData, isLoading, orgId, loadError]);
 
   const save = useCallback<UseEmailIntegrationResult["save"]>(
     async (draft, typedPassword) => {

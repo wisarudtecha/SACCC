@@ -184,6 +184,21 @@ describe("load contract", () => {
     expect(refetching.loadState).toBe("ready");
     expect(refetching.loaded.host).toBe("smtp.example.com");
   });
+
+  it("never serves the previous tenant's mail server after a tenant switch", async () => {
+    // The retained record exists so a refetch cannot blank the form. It must not survive a switch:
+    // `currentData` is argument-scoped, so the new tenant's first render has no data - and reusing
+    // the old record there would show one tenant's SMTP credentials to another.
+    state.data = { status: "0", msg: "Success", data: { host: "smtp.tenant-one.test" } };
+    await render();
+
+    state.orgId = "org-2";
+    state.data = undefined;
+    const switched = await render();
+
+    expect(switched.loaded.host).toBe("");
+    expect(switched.loadState).toBe("loading");
+  });
 });
 
 describe("write contract", () => {
