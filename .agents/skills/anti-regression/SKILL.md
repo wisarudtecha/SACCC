@@ -3303,3 +3303,86 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   searchInputRef.current?.focus({ preventScroll: true });
   // ...and the list: style={{ position: "fixed", top, left, width, maxHeight }}
   ```
+### Re-serialising a file you meant to extend rewrites it — line endings are content
+
+- **Date:** 2026-12-15
+- **Mistake:** Adding a 74-line `settings.email.*` block to `public/i18n/{en,th,cn}.json` was
+  written as `JSON.stringify(catalog, null, 2)` and written back. The copy landed correctly and
+  `JSON.parse` accepted every file — but `en.json` is stored with MIXED line endings (6,571 CRLF
+  lines among 6,777), so normalising the whole document produced `13,564 changed lines` for a
+  74-line addition: an unreviewable diff that collides with every other branch touching the file.
+  The script reported success; the read-back check resolved all 39 new keys; only `git diff --stat`
+  showed the damage.
+- **Root Cause:** "Parse the document, edit the object, serialise the document" treats the file as
+  data. It is also a byte sequence, and its formatting (indentation style, line endings, key order,
+  trailing newline) belongs to whoever wrote it — not to the serializer. `JSON.parse` cannot see
+  the difference, so every check that reads the file *through the parser* passes on a file that was
+  rewritten end to end. Same family as "a JSON catalog edited through a shell quoting layer is
+  corrupted, not edited", one layer down: the JSON is valid and the bytes are still wrong.
+- **Correct Behavior:** Insert TEXT at anchors, and leave every other byte alone: find two unique
+  anchors (the line above the insertion and the next sibling key), splice in the new text using the
+  file's OWN line ending (`text.includes("\r\n") ? "\r\n" : "\n"` — detect per file, never
+  assume), assert each anchor occurs exactly once, `JSON.parse` the result, then write. Then check
+  `git diff --stat`: an addition must show as additions.
+- **Prevention Rule:** Never re-serialise a file you were asked to extend. Splice text at a unique
+  anchor, preserve the file's own line endings and indentation, and treat `git diff --stat` as part
+  of the verification — "the parser accepted it" and "the new keys resolve" are both compatible
+  with a whole-file rewrite, so neither is evidence that the diff is reviewable. The same rule
+  applies to YAML, XML, `.env` files and generated code.
+- **Example:**
+  ```js
+  // WRONG - valid JSON, 6,747 lines rewritten for a 74-line addition
+  writeFileSync(path, JSON.stringify(catalog, null, 2));
+
+  // CORRECT - splice at unique anchors, with the file's own line ending
+  const eol = original.includes("\r\n") ? "\r\n" : "\n";
+  const next = replaceOnceRegex(original, /^( {4}"shell": \{)/m,
+    anchor => `    "email": ${block},${eol}${anchor}`, "email block");
+  JSON.parse(next);
+  writeFileSync(path, next, "utf8");
+  ```
+
+### A hand-written key path is a claim — only resolving it through the real catalog proves it
+
+- **Date:** 2026-12-15
+- **Mistake:** The Email settings block was added to the catalogs one level too shallow —
+  `settings.email.host.label` where every screen asks for `settings.email.field.host.label`. All
+  nine component and hook tests in that folder still passed, because they mock `useTranslation` as
+  `t: key => key` and assert the KEY string; the settings page would have rendered
+  `settings.email.field.host.label` as a visible label in production. A catalog coverage test caught
+  it on its first run (and then caught a second thing: a template-built prefix
+  `settings.assignment.allocation.` that needed a concrete-key family list).
+- **Root Cause:** With `t` mocked to echo its input, a component test proves the call site — never
+  the catalog. The nesting depth of a key is exactly the part a reader cannot verify by looking:
+  `email.host.label` and `email.field.host.label` differ by four characters and both "read right".
+- **Correct Behavior:** Keep a per-feature coverage test that reads the REAL `public/i18n/*.json`
+  files, scans the feature folder for dotted key literals (including constants, not just `t("…")`),
+  and asserts every one resolves to a string in all three languages — plus a parity assertion that
+  every `settings.*` path in `en` also exists in `th` and `cn`, and a `DYNAMIC_KEY_FAMILIES` map
+  naming the concrete keys behind any template-built prefix.
+- **Prevention Rule:** Any surface whose value is entirely catalog copy needs a test that resolves
+  its keys through the real files; a key-echoing `t` mock is not verification, and "the labels look
+  right in the test output" means the test is printing keys. When adding a block, write the key
+  paths down as the contract FIRST (they are decisions, not implementation detail) and let the
+  coverage test prove the file matches.
+
+### React 19 delegates `onBlur` to `focusout`, so a dispatched `blur` never runs the handler
+
+- **Date:** 2026-12-15
+- **Mistake:** Two tests for a commit-on-blur port field dispatched
+  `new FocusEvent("blur", { bubbles: true })` and asserted the committed value. Both failed with
+  the field still showing its previous value — which reads as "the clamp logic is broken" — while
+  the component was correct. A third test in the same file (`checked` bound from props) passed,
+  which made the failure look like a logic bug in one handler.
+- **Root Cause:** React attaches its `onBlur` listener to the bubbling `focusout` event, not to the
+  non-bubbling `blur` event. A synthetic `blur` therefore never reaches React's delegated listener:
+  the handler is simply not called, and the assertion fails for a reason that has nothing to do with
+  the code under test. (In jsdom there is no real focus transition to produce `focusout` for you.)
+- **Correct Behavior:** Dispatch `new FocusEvent("focusout", { bubbles: true })` — the event React
+  actually listens for — and keep a `blur(element)` helper in the test file so the next
+  commit-on-blur field reuses it.
+- **Prevention Rule:** When a test dispatches a DOM event that React delegates (`onChange` →
+  `input`, `onBlur` → `focusout`, `onFocus` → `focusin`, `onKeyDown` → `keydown`), dispatch the
+  event React listens for, not the one the prop is named after. And when a handler-based assertion
+  fails, check whether the handler ran at all (spy on it) before suspecting its logic — a test that
+  never reaches the code under test is indistinguishable from a bug in it.
