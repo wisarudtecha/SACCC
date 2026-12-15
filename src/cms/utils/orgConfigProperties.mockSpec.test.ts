@@ -18,7 +18,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 const MOCK_SPEC_PATH =
-  process.env.ORG_SETTINGS_MOCK_SPEC ?? "src/core/mocks/organizationSettings.sh";
+  process.env.ORG_SETTINGS_MOCK_SPEC ?? "src/core/mocks/organizationSettingsCURL.sh";
 const FIXTURE_PATH = "src/core/mocks/orgConfigProperties.payload.json";
 
 /**

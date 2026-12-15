@@ -1,10 +1,10 @@
-# organizationSettings.sh
+# organizationSettingsCURL.sh
 
 ## query
 
 ### ListConfigProperty
 
-### REST API Endpoint: GET /api/v1/config_properties
+#### REST API Endpoint: GET /api/v1/config_properties
 
 curl --location 'http://localhost:3000/graphql' \
 --header 'Content-Type: application/json' \
@@ -23,7 +23,7 @@ curl --location 'http://localhost:3000/graphql' \
 
 ### GetConfigPropertyByKey
 
-### REST API Endpoint: GET /api/v1/config_properties/key/{propKey}
+#### REST API Endpoint: GET /api/v1/config_properties/key/{propKey}
 
 curl --location 'http://localhost:3000/graphql' \
 --header 'Content-Type: application/json' \
@@ -41,7 +41,7 @@ curl --location 'http://localhost:3000/graphql' \
 
 ### GetConfigPropertyById
 
-### REST API Endpoint: GET /api/v1/config_properties/{id}
+#### REST API Endpoint: GET /api/v1/config_properties/{id}
 
 curl --location 'http://localhost:3000/graphql' \
 --header 'Content-Type: application/json' \
@@ -57,11 +57,24 @@ curl --location 'http://localhost:3000/graphql' \
 
 ---
 
+### GetEmailIntegration
+
+#### REST API Endpoint: GET /api/v1/organization/integrations/email
+
+curl --location 'http://localhost:3000/graphql' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer {{bearer_token_graphql}}' \
+--data '{
+  "query": "query { OrganizationIntegration { GetEmailIntegration { status msg data desc } } }"
+}'
+
+---
+
 ## mutation
 
 ### CreateConfigProperty
 
-### REST API Endpoint: POST /api/v1/config_properties/add
+#### REST API Endpoint: POST /api/v1/config_properties/add
 
 curl --location 'http://localhost:3000/graphql' \
 --header 'Content-Type: application/json' \
@@ -170,7 +183,7 @@ curl --location 'http://localhost:3000/graphql' \
 
 ### SetConfigPropertyByKey
 
-### REST API Endpoint: POST /api/v1/config_properties/key/{propKey}
+#### REST API Endpoint: POST /api/v1/config_properties/key/{propKey}
 
 curl --location 'http://localhost:3000/graphql' \
 --header 'Content-Type: application/json' \
@@ -249,12 +262,26 @@ curl --location 'http://localhost:3000/graphql' \
 
 ---
 
-### DeleteConfigProperty
+### SetEmailIntegration
 
-### REST API Endpoint: POST /api/v1/config_properties/{id}
+#### REST API Endpoint: PUT /api/v1/organization/integrations/email
 
----
-
-### UpdateConfigProperty
-
-### REST API Endpoint: POST /api/v1/config_properties/{id}
+curl --location 'http://localhost:3000/graphql' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer {{bearer_token_graphql}}' \
+--data '{
+  "query": "mutation SetEmailIntegration($input: EmailIntegrationInput!) { OrganizationIntegration { SetEmailIntegration(input: $input) { status msg data desc } } }",
+  "variables": {
+    "input": {
+      "provider": "smtp",
+      "host": "smtp.gmail.com",
+      "port": 587,
+      "username": "callvoice.aws.rbh.nonprd@gmail.com",
+      "password": "",
+      "fromEmail": "callvoice.aws.rbh.nonprd@gmail.com",
+      "fromName": "SuperApp - Lotus",
+      "secure": true,
+      "active": true
+    }
+  }
+}'
