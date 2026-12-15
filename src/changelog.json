@@ -1,4 +1,10 @@
 {
+  "0.118.0": {
+    "date": "2026-12-15",
+    "segment": "MINOR",
+    "notes": "feat(cms): each escalation level can be previewed\n- A level can be previewed from the editor, and the details view shows the same preview for every level. It reads the way the recipient will see it: the subject with its data fields filled in, and the body with its formatting.\n- The filled-in values are samples, and the preview says so, so nobody mistakes a sample case number for a real one.\nfix(cms): data fields in a subject read as labels, not as code\n- A data field inserted into an escalation subject now appears as a small labelled chip, matching the message body. It can be selected, formatted and removed as one item, and the saved subject still stores the field itself rather than the label.\n- No screen shows the underlying field syntax while editing a subject.\nfix(cms): the case type and sub-type stay consistent\n- Choosing a sub-type first fills in its case type, and a sub-type that does not belong to the chosen type is cleared instead of being saved as a combination that does not exist. Clearing the type clears the sub-type as well.\nfix(core): dropdown lists inside a dialog are fully visible\n- A dropdown that opened inside a scrolling dialog was cut off at the dialog's edge, and its search box could open scrolled out of sight. The list is now drawn above the dialog content and measures itself against the window, so it stays in place while the dialog scrolls.",
+    "author": "Wisarud Techa"
+  },
   "0.117.0": {
     "date": "2026-12-14",
     "segment": "MINOR",
