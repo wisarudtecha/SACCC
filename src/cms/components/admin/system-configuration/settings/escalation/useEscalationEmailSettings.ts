@@ -21,7 +21,7 @@
 //     caller keeps the admin's edits and shows the persistent "not saved" banner. An
 //     unauthenticated call arrives as HTTP 200 with `status: "401"`, which the shared classifier
 //     calls "unknown" - `hasHttpStyleEnvelopeFailure` is what promotes it.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/core/hooks/useAuth";
 import {
   useCreateConfigPropertyMutation,
@@ -145,6 +145,13 @@ export function useEscalationEmailSettings(): UseEscalationEmailSettingsResult {
 
   const loadError = isError ? readMutationError(error) : readHttpStyleFailureMessage(currentData);
 
+  /**
+   * The org whose key this hook has CONFIRMED creating, so the window between a successful create
+   * and the refetch that reveals it cannot produce a second create. A ref, not state: it must not
+   * re-render anything, and it is read only inside `save`.
+   */
+  const createdForOrgRef = useRef<string | null>(null);
+
   const loadState = useMemo<EscalationEmailLoadState>(() => {
     if (isMock) {
       return "ready";
@@ -180,11 +187,16 @@ export function useEscalationEmailSettings(): UseEscalationEmailSettingsResult {
         propVal: encodeEscalationEmailSettings(storedPropVal, settings),
       };
 
+      // A confirmed create invalidates the tag, but the refetch that would flip `loadState` to
+      // "ready" has not landed yet - so for that window the read STILL says "empty". A second Save
+      // inside it must Set, not Create again: a create against a key that now exists is rejected,
+      // and the admin would be told their perfectly good second edit was not saved.
+      const mustCreate = loadState === "empty" && createdForOrgRef.current !== orgId;
+
       try {
-        const response =
-          loadState === "empty"
-            ? await createConfigProperty(args).unwrap()
-            : await setConfigPropertyByKey(args).unwrap();
+        const response = mustCreate
+          ? await createConfigProperty(args).unwrap()
+          : await setConfigPropertyByKey(args).unwrap();
 
         // Only report success on positive evidence: a 401 arrives as HTTP 200 with
         // `status: "401"`, which the shared classifier calls "unknown", and toasting over it would
@@ -193,6 +205,9 @@ export function useEscalationEmailSettings(): UseEscalationEmailSettingsResult {
           return { ok: false, message: readHttpStyleFailureMessage(response) };
         }
 
+        if (mustCreate) {
+          createdForOrgRef.current = orgId;
+        }
         return { ok: true };
       } catch (caught) {
         return { ok: false, message: readMutationError(caught) };

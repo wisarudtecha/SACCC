@@ -33,6 +33,8 @@ const state = vi.hoisted(() => ({
   mutationThrows: false,
   createdArg: undefined as unknown,
   setArg: undefined as unknown,
+  createCalls: 0,
+  setCalls: 0,
 }));
 
 vi.mock("@/cms/utils/constants", () => ({
@@ -73,6 +75,7 @@ vi.mock("@/core/store/api/configPropertyApi", () => ({
   useCreateConfigPropertyMutation: () => [
     (arg: unknown) => {
       state.createdArg = arg;
+      state.createCalls += 1;
       return mutationResult();
     },
     { isLoading: false },
@@ -80,6 +83,7 @@ vi.mock("@/core/store/api/configPropertyApi", () => ({
   useSetConfigPropertyByKeyMutation: () => [
     (arg: unknown) => {
       state.setArg = arg;
+      state.setCalls += 1;
       return mutationResult();
     },
     { isLoading: false },
@@ -143,6 +147,8 @@ beforeEach(() => {
   state.mutationThrows = false;
   state.createdArg = undefined;
   state.setArg = undefined;
+  state.createCalls = 0;
+  state.setCalls = 0;
 
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -232,6 +238,28 @@ describe("useEscalationEmailSettings", () => {
     expect(state.setArg).toMatchObject({
       propVal: { assign: { mode: "auto" }, maxLimit: 5, futureKey: "keep-me" },
     });
+  });
+
+  it("does not CREATE twice inside the post-create refetch window", async () => {
+    // After a confirmed create the tag is invalidated and the read refetches - but until that
+    // request lands, `loadState` is still "empty". A second Save in that window must SET, not
+    // CREATE again: a create against an existing key is rejected, and the admin would be told their
+    // perfectly good second edit was "not saved".
+    state.isError = true;
+    state.error = { data: CAPTURED_NOT_STORED };
+    state.mutationResponse = storedRow({ assign: { mode: "auto" }, maxLimit: 3 });
+    const result = await render();
+
+    await act(async () => {
+      await result.save({ assign: { mode: "auto" }, maxLimit: 4 });
+    });
+    // The refetch has not landed yet: `state` still says "not stored".
+    await act(async () => {
+      await result.save({ assign: { mode: "auto" }, maxLimit: 5 });
+    });
+
+    expect(state.createCalls).toBe(1);
+    expect(state.setCalls).toBe(1);
   });
 
   it("does not report an unauthenticated write as a success", async () => {
