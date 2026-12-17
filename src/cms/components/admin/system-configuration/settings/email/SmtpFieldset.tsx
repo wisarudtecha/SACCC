@@ -67,7 +67,9 @@ export function SmtpFieldset({
     }
   };
 
-  const fieldError = (field: keyof EmailIntegrationSettings): string | undefined => {
+  // `password` is not a field of the stored record (the server never returns one) but it is a
+  // validated input, so the lookup takes a plain path rather than a key of `EmailIntegrationSettings`.
+  const fieldError = (field: string): string | undefined => {
     const key = errors[field];
     return key ? t(key) : undefined;
   };
@@ -191,8 +193,9 @@ export function SmtpFieldset({
           <label htmlFor="email-password" className={LABEL_CLASSES}>
             {t("settings.email.field.password.label")}
           </label>
-          {/* WRITE-ONLY. The stored credential is never rendered: the field always starts empty
-              and a blank value means "keep the stored password". */}
+          {/* WRITE-ONLY, AND REQUIRED ON EVERY SAVE. The server never returns the stored password
+              and refuses a write that omits it (`String!`), so there is no "keep the current one"
+              state to offer — the admin retypes it. */}
           <input
             id="email-password"
             type="password"
@@ -201,11 +204,16 @@ export function SmtpFieldset({
             disabled={disabled}
             placeholder={t("settings.email.field.password.placeholder")}
             aria-describedby="email-password-help"
+            aria-invalid={fieldError("password") ? true : undefined}
             onChange={event => onPasswordChange(event.target.value)}
             className={CONTROL_CLASSES}
           />
           <p id="email-password-help" className={HELP_CLASSES}>
-            {t("settings.email.field.password.help")}
+            {fieldError("password") ? (
+              <span className={ERROR_CLASSES}>{fieldError("password")}</span>
+            ) : (
+              t("settings.email.field.password.help")
+            )}
           </p>
         </div>
       </div>

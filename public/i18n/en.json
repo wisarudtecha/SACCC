@@ -36,8 +36,8 @@
         },
         "password": {
           "label": "Password",
-          "placeholder": "Leave blank to keep the current password",
-          "help": "Stored on the server and never displayed. Leave blank to keep the current password."
+          "placeholder": "Enter the SMTP password",
+          "help": "Required every time you save: the server never sends the stored password back."
         },
         "from_email": {
           "label": "From address",
@@ -70,8 +70,7 @@
           "title": "Not saved",
           "body": "The server rejected the change, so nothing was written. Your edits are kept here.",
           "dismiss": "Dismiss"
-        },
-        "password_missing": "Sending is enabled but no password has been entered. Ignore this if the stored password is still valid."
+        }
       },
       "action": {
         "save": {
@@ -80,6 +79,7 @@
       },
       "validation": {
         "host_required": "Enter the mail server host.",
+        "password_required": "Enter the SMTP password.",
         "port_range": "Enter a port between 1 and 65535.",
         "from_email_required": "Enter the address emails are sent from.",
         "from_email_invalid": "Enter a valid email address.",

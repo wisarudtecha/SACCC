@@ -2,72 +2,73 @@
 /**
  * The organization's Email (SMTP) integration.
  *
- * Contract (verified against the BFF schema by anonymous introspection of `cc-bff-stg`,
- * 2026-12-15 — see `src/core/mocks/organizationSettingsCURL.sh` for the recorded curl):
+ * Contract (verified against the live BFF, 2026-12-17 — introspection AND a real write; see
+ * `src/core/mocks/organizationSettingsCURL.sh` for the recorded curl):
  *
  *   Query.OrganizationIntegration.GetEmailIntegration: ApiResponse            (no input)
  *   Mutation.OrganizationIntegration.SetEmailIntegration(
  *     input: EmailIntegrationInput!): ApiResponse
+ *
  *   EmailIntegrationInput {
- *     provider String, host String, port Int, username String, password String,
- *     fromEmail String, fromName String, secure Boolean, active Boolean
+ *     provider: String!        host: String!      port: Int!
+ *     username: String!        password: String!  fromEmail: String!
+ *     fromName: String         secure: Boolean    active: Boolean
  *   }
  *   ApiResponse { status String, msg String, data JSON, desc String }
  *
- * Two facts that make the two shapes below deliberately different:
+ * THREE FACTS THAT SHAPE THE UI, all measured rather than inferred:
  *
- *   1. `data` is the generic `JSON` scalar, so nothing in the schema says what a stored
- *      record looks like. `decodeEmailIntegration` (`@/core/utils/emailIntegration`) is the
- *      tolerant reader; this file only names the result.
- *   2. The server never hands the password back as a usable value, so the READ model carries
- *      `hasPassword` (a fact about the record) while the WRITE model carries `password`
- *      (something the admin typed). Keeping them separate is what stops a blank field from
- *      being written over a stored secret.
+ *   1. THE PASSWORD IS REQUIRED ON EVERY WRITE (`String!`). Omitting it is refused by the server:
+ *      `Field "password" of required type "String!" was not provided.` So "leave blank to keep the
+ *      stored password" cannot exist — the admin retypes it on each save.
+ *   2. THE PASSWORD IS NEVER RETURNED. A configured record answers with `"password": ""`, i.e. an
+ *      empty string, so the client cannot tell "a password is stored" from "none is" and must not
+ *      pretend to. That is why the read model below carries no password state.
+ *   3. `data` IS THE GENERIC JSON SCALAR, so nothing in the schema types the stored record.
+ *      `decodeEmailIntegration` (`@/core/utils/emailIntegration`) is the tolerant reader; this
+ *      file only names the result.
  */
 
 /**
- * Providers this client offers. `smtp` is the only one the product ships; the input type
- * declares a free `String`, so a record stored with another value must still round-trip
- * (see `decodeEmailIntegration`, which keeps whatever it was given).
+ * Providers this client offers. `smtp` is the only one the product ships; the input declares a
+ * free `String`, so a record stored with another value still round-trips (see
+ * `decodeEmailIntegration`, which keeps whatever it was given).
  */
 export const EMAIL_PROVIDERS = ["smtp"] as const;
 
 export type EmailProvider = (typeof EMAIL_PROVIDERS)[number];
 
-/** The record as the form edits it — every field present, plus whether a password is stored. */
+/** The record as the form edits it — every field present, and no password (never readable). */
 export interface EmailIntegrationSettings {
   provider: string;
   host: string;
-  /** Integer, 1–65535. Kept as a number so the form can validate it; the wire accepts Int. */
+  /** Integer, 1–65535. Kept as a number so the form can validate it; the wire accepts Int!. */
   port: number;
   username: string;
   /** Sender address the escalation email is sent from. */
   fromEmail: string;
-  /** Display name beside the address. Empty is valid (the server falls back to the address). */
+  /** Display name beside the address. May be empty — nullable in the input type. */
   fromName: string;
   /** Implicit TLS (usually port 465). `false` means STARTTLS/plain on 587/25. */
   secure: boolean;
   /** Whether the escalation engine may send email at all for this organization. */
   active: boolean;
-  /** True when the stored record already holds a password. NEVER the password itself. */
-  hasPassword: boolean;
 }
 
 /**
- * The mutation body. `password` is optional **on purpose**: absent means "leave the stored
- * one alone" and is the only way this client can express that, because the value is never
- * readable. `hasPassword` is deliberately not assignable here.
+ * The mutation body. `password` is required here because the SCHEMA requires it on every write
+ * (`String!`) and the form validates it into existence before anything leaves the browser.
  */
 export interface EmailIntegrationInput {
   provider: string;
   host: string;
   port: number;
   username: string;
+  password: string;
   fromEmail: string;
   fromName: string;
   secure: boolean;
   active: boolean;
-  password?: string;
 }
 
 /**

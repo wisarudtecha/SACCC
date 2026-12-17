@@ -55,7 +55,9 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
   const isDirty = draft !== null || typedPassword.trim() !== "";
 
   const handleSave = async () => {
-    const nextErrors = validateEmailIntegration(current);
+    // The password travels separately: it is not part of the stored record, and the server
+    // requires one on every write (`String!`), so it is validated like any other required input.
+    const nextErrors = validateEmailIntegration(current, typedPassword);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       return;
@@ -94,8 +96,6 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
   }
 
   const cannotSave = loadState === "error" || isSaving;
-  const passwordMissing =
-    current.active && !current.hasPassword && typedPassword.trim() === "";
 
   return (
     <div className="flex flex-col gap-5">
@@ -146,12 +146,6 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
           >
             <CloseIcon className="h-4 w-4" />
           </button>
-        </div>
-      )}
-
-      {passwordMissing && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-100">
-          <p>{t("settings.email.banner.password_missing")}</p>
         </div>
       )}
 

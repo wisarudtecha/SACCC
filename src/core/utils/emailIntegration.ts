@@ -57,7 +57,7 @@ const asPort = (value: unknown, fallback: number): number => {
   return Number.isFinite(numeric) ? numeric : fallback;
 };
 
-/** A record nobody has saved yet: disabled, on the submission port, with no stored password. */
+/** A record nobody has saved yet: disabled, on the submission port. */
 export function buildDefaultEmailIntegrationSettings(): EmailIntegrationSettings {
   return {
     provider: EMAIL_PROVIDERS[0],
@@ -68,16 +68,16 @@ export function buildDefaultEmailIntegrationSettings(): EmailIntegrationSettings
     fromName: "",
     secure: false,
     active: false,
-    hasPassword: false,
   };
 }
 
 /**
  * Read the stored record, or `null` when the payload is not an object.
  *
- * `hasPassword` is derived from the presence of a `password` field (whatever the server put
- * there — a value, a mask, or a flag) because the client must never depend on reading it. A
- * record that arrives as `{ ...fields, hasPassword: true }` also reports `true`.
+ * NO PASSWORD STATE, BY CONTRACT. A configured record comes back with `"password": ""` — the
+ * server never returns the value — so any `hasPassword` this reader could compute would be a
+ * constant `false` dressed up as a fact about the record. The screen therefore treats the password
+ * as something the admin supplies on every save.
  */
 export function decodeEmailIntegration(payload: unknown): EmailIntegrationSettings | null {
   if (!isEmailIntegrationPayload(payload)) {
@@ -85,7 +85,6 @@ export function decodeEmailIntegration(payload: unknown): EmailIntegrationSettin
   }
 
   const defaults = buildDefaultEmailIntegrationSettings();
-  const storedPassword = payload.password;
 
   return {
     provider: asString(payload.provider) || defaults.provider,
@@ -96,50 +95,49 @@ export function decodeEmailIntegration(payload: unknown): EmailIntegrationSettin
     fromName: asString(payload.fromName),
     secure: asBoolean(payload.secure, defaults.secure),
     active: asBoolean(payload.active, defaults.active),
-    hasPassword:
-      asBoolean(payload.hasPassword, false) ||
-      (typeof storedPassword === "string" && storedPassword.trim() !== ""),
   };
 }
 
 /**
  * Build the mutation body.
  *
- * `password` is present ONLY when the admin typed one. A blank field means "keep the stored
- * password", and omitting the key is the only way to say that — the GraphQL mapper would strip a
- * `""` on its transport, but REST passes it through, and either way relying on a transport quirk
- * for a write whose wrong outcome is a wiped credential is not acceptable.
+ * `password` is ALWAYS present, because `EmailIntegrationInput.password` is `String!` — a body
+ * without it is refused before the resolver runs:
+ *
+ *   Field "password" of required type "String!" was not provided.
+ *
+ * The screen validates a non-empty password before calling this, so the empty case is a guard
+ * against a caller that skipped validation, not an expected value.
  */
 export function encodeEmailIntegrationInput(
   draft: EmailIntegrationSettings,
   typedPassword: string
 ): EmailIntegrationInput {
-  const input: EmailIntegrationInput = {
+  return {
     provider: draft.provider.trim(),
     host: draft.host.trim(),
     port: draft.port,
     username: draft.username.trim(),
+    password: typedPassword.trim(),
     fromEmail: draft.fromEmail.trim(),
     fromName: draft.fromName.trim(),
     secure: draft.secure,
     active: draft.active,
   };
-
-  const password = typedPassword.trim();
-  if (password !== "") {
-    input.password = password;
-  }
-
-  return input;
 }
 
 /**
  * Field errors as `{ dottedPath: i18nKey }` — the shape the settings shell and every section
  * already speak. Every failing field is reported in one pass so a single Save can surface all of
  * them instead of one per attempt.
+ *
+ * `typedPassword` is a separate argument because the password is not part of the stored record:
+ * the server requires one on every write and never returns it, so the field is validated like any
+ * other required input even though it has no place in the read model.
  */
 export function validateEmailIntegration(
-  draft: EmailIntegrationSettings
+  draft: EmailIntegrationSettings,
+  typedPassword: string
 ): Record<string, string> {
   const errors: Record<string, string> = {};
 
@@ -150,6 +148,10 @@ export function validateEmailIntegration(
   const port = draft.port;
   if (!(typeof port === "number" && Number.isInteger(port) && port >= EMAIL_PORT_MIN && port <= EMAIL_PORT_MAX)) {
     errors.port = "settings.email.validation.port_range";
+  }
+
+  if (typedPassword.trim() === "") {
+    errors.password = "settings.email.validation.password_required";
   }
 
   const fromEmail = draft.fromEmail.trim();

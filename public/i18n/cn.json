@@ -36,8 +36,8 @@
         },
         "password": {
           "label": "密码",
-          "placeholder": "留空以保留当前密码",
-          "help": "保存在服务器上且从不显示。留空以保留当前密码。"
+          "placeholder": "请输入 SMTP 密码",
+          "help": "每次保存都需要输入：服务器不会返回已保存的密码。"
         },
         "from_email": {
           "label": "发件地址",
@@ -70,8 +70,7 @@
           "title": "未保存",
           "body": "服务器拒绝了该更改，因此没有写入任何内容。您的修改保留在此处。",
           "dismiss": "关闭"
-        },
-        "password_missing": "已启用发送但尚未输入密码。如果已保存的密码仍然有效，可以忽略此项。"
+        }
       },
       "action": {
         "save": {
@@ -80,6 +79,7 @@
       },
       "validation": {
         "host_required": "请输入邮件服务器主机。",
+        "password_required": "请输入 SMTP 密码。",
         "port_range": "请输入 1 到 65535 之间的端口。",
         "from_email_required": "请输入发件地址。",
         "from_email_invalid": "请输入有效的电子邮件地址。",

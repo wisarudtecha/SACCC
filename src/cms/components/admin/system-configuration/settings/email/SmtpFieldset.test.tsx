@@ -6,7 +6,8 @@
 //   2. A styled checkbox whose `checked` binding is missing is uncontrolled — the first click
 //      reports `true` while the prop still says `false`, so the click is a silent no-op.
 //   3. A password input seeded from the record would display the stored credential. The field is
-//      write-only; `hasPassword` only changes the placeholder.
+//      write-only and starts empty; the server never returns the value, so there is no "keep the
+//      current password" state to offer and the field is required on every save.
 //
 // @vitest-environment jsdom
 import { act } from "react";
@@ -125,11 +126,8 @@ describe("labelling", () => {
 });
 
 describe("password field", () => {
-  it("never shows a stored password, and says so in the placeholder", async () => {
-    const { onPasswordChange } = await render({
-      value: baseValue({ hasPassword: true }),
-      typedPassword: "",
-    });
+  it("never shows a stored password, and starts empty on every open", async () => {
+    const { onPasswordChange } = await render({ value: baseValue(), typedPassword: "" });
 
     const password = container.querySelector<HTMLInputElement>("#email-password");
     expect(password?.type).toBe("password");
@@ -138,6 +136,27 @@ describe("password field", () => {
 
     await typeInto(password as HTMLInputElement, "secret");
     expect(onPasswordChange).toHaveBeenCalledWith("secret");
+  });
+
+  it("shows the required-password error, because the server refuses a save without one", async () => {
+    await render({
+      value: baseValue({ active: true }),
+      typedPassword: "",
+      errors: { password: "settings.email.validation.password_required" },
+    });
+
+    const password = container.querySelector<HTMLInputElement>("#email-password");
+    expect(password?.getAttribute("aria-invalid")).toBe("true");
+
+    const describedBy = password?.getAttribute("aria-describedby") ?? "";
+    const described = describedBy
+      .split(" ")
+      .map(id => container.querySelector(`#${id}`))
+      .filter((node): node is Element => node !== null)
+      .map(node => node.textContent ?? "")
+      .join(" ");
+
+    expect(described).toContain("settings.email.validation.password_required");
   });
 });
 

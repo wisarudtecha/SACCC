@@ -1,11 +1,11 @@
 {
   "provider": "smtp",
-  "host": "smtp.example.com",
+  "host": "smtp.example.invalid",
   "port": 587,
-  "username": "notifications@example.com",
-  "fromEmail": "notifications@example.com",
-  "fromName": "Cloud Contact Center",
+  "username": "smoke-test",
+  "password": "",
+  "fromEmail": "smoke-test@example.invalid",
+  "fromName": "Smoke Test (safe to remove)",
   "secure": false,
-  "active": true,
-  "hasPassword": true
+  "active": false
 }

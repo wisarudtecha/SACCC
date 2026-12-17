@@ -1,21 +1,18 @@
 // The Email integration codec: decode (read), encode (write), validate.
 //
-// UNVERIFIED SHAPE — READ FIRST. `src/core/mocks/emailIntegration.payload.json` was written from
-// the documented `EmailIntegrationInput` fields, NOT captured from a live authenticated
-// `GetEmailIntegration` response (this session has no token; the anonymous probe only proves the
-// 401 envelope). The decoder below is therefore tolerant by design: unknown keys are ignored,
-// strings are trimmed, and `port` accepts a number or a numeric string. Before treating any field
-// name as fact, capture a real response into that fixture — a hand-written fixture is exactly how
-// a guessed payload passed dozens of green tests in this repo before.
+// THE WRITE CONTRACT IS MEASURED, NOT ASSUMED (staging, 2026-12-17). `EmailIntegrationInput`
+// declares `provider`, `host`, `port`, `username`, `password` and `fromEmail` as REQUIRED
+// (`String!` / `Int!`). A write that omits `password` is refused outright:
 //
-// The two contracts this file pins, both of which fail silently when broken:
+//   Variable "$input" got invalid value {...}; Field "password" of required type "String!" was
+//   not provided.
 //
-//   1. A BLANK PASSWORD IS NOT AN EMPTY PASSWORD. `password` is omitted from the write body
-//      when the admin typed nothing, because the value is never readable — sending `""` would
-//      overwrite the stored secret. (The GraphQL mapper strips `""` on its transport, REST does
-//      not, so the omission has to be here.)
-//   2. VALIDATION RETURNS i18n KEYS, not sentences, keyed by the dotted field path — the same
-//      convention as `validateOrgMapSettings`.
+// So "leave the password blank to keep the stored one" is impossible: the server never returns the
+// password (it comes back as an empty string) and demands one on every save. The screen therefore
+// requires it each time, and the encoder always sends the key.
+//
+// The read fixture `src/core/mocks/emailIntegration.payload.json` is the real response captured
+// after that write, so the field names below are observed rather than guessed.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -32,7 +29,7 @@ const captured = JSON.parse(
 ) as Record<string, unknown>;
 
 describe("buildDefaultEmailIntegrationSettings", () => {
-  it("starts disabled, on the submission port, with no stored password", () => {
+  it("starts disabled, on the submission port", () => {
     const defaults = buildDefaultEmailIntegrationSettings();
     expect(defaults).toMatchObject({
       provider: "smtp",
@@ -44,13 +41,12 @@ describe("buildDefaultEmailIntegrationSettings", () => {
       secure: false,
       // Sending must not look switched on before anybody configured a server.
       active: false,
-      hasPassword: false,
     });
   });
 });
 
 describe("decodeEmailIntegration", () => {
-  it("decodes the fixture without inventing or losing a field", () => {
+  it("decodes the captured payload without inventing or losing a field", () => {
     const decoded = decodeEmailIntegration(captured);
     expect(decoded).not.toBeNull();
     expect(decoded?.provider).toBe(captured.provider);
@@ -61,7 +57,12 @@ describe("decodeEmailIntegration", () => {
     expect(decoded?.fromName).toBe(captured.fromName);
     expect(decoded?.secure).toBe(captured.secure);
     expect(decoded?.active).toBe(captured.active);
-    expect(decoded?.hasPassword).toBe(captured.hasPassword);
+  });
+
+  it("carries no password state, because the server never returns one", () => {
+    const decoded = decodeEmailIntegration(captured);
+    expect(decoded && "hasPassword" in decoded).toBe(false);
+    expect(decoded && "password" in decoded).toBe(false);
   });
 
   it("returns null for a payload that is not a plain object", () => {
@@ -71,10 +72,8 @@ describe("decodeEmailIntegration", () => {
     expect(decodeEmailIntegration(undefined)).toBeNull();
   });
 
-  it("coerces a numeric-string port and reports hasPassword from any stored password", () => {
-    const decoded = decodeEmailIntegration({ port: "587", password: "secret" });
-    expect(decoded?.port).toBe(587);
-    expect(decoded?.hasPassword).toBe(true);
+  it("coerces a numeric-string port", () => {
+    expect(decodeEmailIntegration({ port: "587" })?.port).toBe(587);
   });
 
   it("trims string fields", () => {
@@ -83,7 +82,7 @@ describe("decodeEmailIntegration", () => {
 
   it("falls back to defaults for absent fields instead of throwing", () => {
     const decoded = decodeEmailIntegration({});
-    expect(decoded).toMatchObject({ provider: "smtp", port: 587, active: false, hasPassword: false });
+    expect(decoded).toMatchObject({ provider: "smtp", port: 587, active: false });
   });
 
   it("accepts string booleans from a transport that stringifies them", () => {
@@ -95,16 +94,15 @@ describe("decodeEmailIntegration", () => {
 });
 
 describe("encodeEmailIntegrationInput", () => {
-  it("omits password when nothing was typed", () => {
+  it("always sends password, because the input type requires it", () => {
     const input = encodeEmailIntegrationInput(buildDefaultEmailIntegrationSettings(), "   ");
-    expect("password" in input).toBe(false);
+    expect("password" in input).toBe(true);
+    expect(input.password).toBe("");
   });
 
-  it("sends the trimmed typed password and never hasPassword", () => {
-    const draft = { ...buildDefaultEmailIntegrationSettings(), hasPassword: true };
-    const input = encodeEmailIntegrationInput(draft, " new-secret ");
-    expect(input.password).toBe("new-secret");
-    expect("hasPassword" in input).toBe(false);
+  it("sends the trimmed typed password", () => {
+    const draft = buildDefaultEmailIntegrationSettings();
+    expect(encodeEmailIntegrationInput(draft, " new-secret ").password).toBe("new-secret");
   });
 
   it("trims every string field it sends", () => {
@@ -132,53 +130,59 @@ describe("validateEmailIntegration", () => {
   };
 
   it("accepts a complete configuration", () => {
-    expect(validateEmailIntegration(valid)).toEqual({});
+    expect(validateEmailIntegration(valid, "secret")).toEqual({});
+  });
+
+  it("requires a password, because a save without one is refused by the server", () => {
+    expect(validateEmailIntegration(valid, "   ").password).toBe(
+      "settings.email.validation.password_required"
+    );
   });
 
   it("requires a host", () => {
-    expect(validateEmailIntegration({ ...valid, host: "   " }).host).toBe(
+    expect(validateEmailIntegration({ ...valid, host: "   " }, "secret").host).toBe(
       "settings.email.validation.host_required"
     );
   });
 
   it("rejects a non-integer or out-of-range port", () => {
-    expect(validateEmailIntegration({ ...valid, port: Number.NaN }).port).toBe(
+    expect(validateEmailIntegration({ ...valid, port: Number.NaN }, "secret").port).toBe(
       "settings.email.validation.port_range"
     );
-    expect(validateEmailIntegration({ ...valid, port: EMAIL_PORT_MIN - 1 }).port).toBe(
+    expect(validateEmailIntegration({ ...valid, port: EMAIL_PORT_MIN - 1 }, "secret").port).toBe(
       "settings.email.validation.port_range"
     );
-    expect(validateEmailIntegration({ ...valid, port: EMAIL_PORT_MAX + 1 }).port).toBe(
+    expect(validateEmailIntegration({ ...valid, port: EMAIL_PORT_MAX + 1 }, "secret").port).toBe(
       "settings.email.validation.port_range"
     );
-    expect(validateEmailIntegration({ ...valid, port: 587.5 }).port).toBe(
+    expect(validateEmailIntegration({ ...valid, port: 587.5 }, "secret").port).toBe(
       "settings.email.validation.port_range"
     );
   });
 
   it("requires a valid from address, tolerating surrounding whitespace", () => {
-    expect(validateEmailIntegration({ ...valid, fromEmail: "" }).fromEmail).toBe(
+    expect(validateEmailIntegration({ ...valid, fromEmail: "" }, "secret").fromEmail).toBe(
       "settings.email.validation.from_email_required"
     );
-    expect(validateEmailIntegration({ ...valid, fromEmail: "not-an-email" }).fromEmail).toBe(
+    expect(validateEmailIntegration({ ...valid, fromEmail: "not-an-email" }, "secret").fromEmail).toBe(
       "settings.email.validation.from_email_invalid"
     );
-    expect(validateEmailIntegration({ ...valid, fromEmail: "  ops@example.com  " }).fromEmail).toBeUndefined();
+    expect(
+      validateEmailIntegration({ ...valid, fromEmail: "  ops@example.com  " }, "secret").fromEmail
+    ).toBeUndefined();
   });
 
   it("rejects an over-long from name", () => {
-    expect(validateEmailIntegration({ ...valid, fromName: "x".repeat(101) }).fromName).toBe(
-      "settings.email.validation.from_name_too_long"
-    );
+    expect(
+      validateEmailIntegration({ ...valid, fromName: "x".repeat(101) }, "secret").fromName
+    ).toBe("settings.email.validation.from_name_too_long");
   });
 
   it("reports every invalid field at once, so one Save surfaces them all", () => {
-    const errors = validateEmailIntegration({
-      ...buildDefaultEmailIntegrationSettings(),
-      host: "",
-      port: 0,
-      fromEmail: "nope",
-    });
-    expect(Object.keys(errors).sort()).toEqual(["fromEmail", "host", "port"]);
+    const errors = validateEmailIntegration(
+      { ...buildDefaultEmailIntegrationSettings(), host: "", port: 0, fromEmail: "nope" },
+      ""
+    );
+    expect(Object.keys(errors).sort()).toEqual(["fromEmail", "host", "password", "port"]);
   });
 });

@@ -32,14 +32,14 @@ export function readEmailIntegrationStub(orgId: string): EmailIntegrationSetting
 /**
  * Mirrors PUT: replace the editable fields and persist for the session.
  *
- * A body without `password` keeps the stored `hasPassword` flag — the same meaning as the real
- * contract, where an absent `password` means "leave the stored one alone".
+ * The password is accepted and dropped, exactly like the real endpoint: a configured record comes
+ * back with an empty `password`, so the stub must not invent a password flag the server never
+ * sends.
  */
 export function patchEmailIntegrationStub(
   orgId: string,
   input: EmailIntegrationInput
 ): EmailIntegrationSettings {
-  const current = readEmailIntegrationStub(orgId);
   const next: EmailIntegrationSettings = {
     provider: input.provider,
     host: input.host,
@@ -49,7 +49,6 @@ export function patchEmailIntegrationStub(
     fromName: input.fromName,
     secure: input.secure,
     active: input.active,
-    hasPassword: typeof input.password === "string" ? input.password.trim() !== "" : current.hasPassword,
   };
   store.set(orgId, next);
   return next;

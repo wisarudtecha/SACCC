@@ -160,11 +160,36 @@ describe("load contract", () => {
     state.isError = true;
     state.error = {
       status: "ENVELOPE_ERROR",
-      data: { status: "-1", msg: "Email integration not found", data: null },
+      data: { status: "-1", msg: "Failure", data: null, desc: "Email integration not found" },
       error: "Email integration not found",
     };
     const hook = await render();
     expect(hook.loadState).toBe("empty");
+  });
+
+  it("reads the LIVE not-configured answer as empty (captured 2026-12-17)", async () => {
+    // Measured against staging with a real session, not guessed:
+    //
+    //   { status: "-1", msg: "Failure", data: null,
+    //     desc: "Email integration not configured" }
+    //
+    // The first version of `isNotStoredMessage` matched "not found" only, so a tenant that had
+    // never set mail up was shown "Could not load the mail settings" with Save disabled — the one
+    // state from which the configuration can never be created.
+    state.isError = true;
+    state.error = {
+      status: "ENVELOPE_ERROR",
+      data: {
+        status: "-1",
+        msg: "Failure",
+        data: null,
+        desc: "Email integration not configured",
+      },
+      error: "Email integration not configured",
+    };
+    const hook = await render();
+    expect(hook.loadState).toBe("empty");
+    expect(hook.isLoading).toBe(false);
   });
 
   it("reads the captured 401 envelope as an error, not as an empty configuration", async () => {
@@ -202,8 +227,11 @@ describe("load contract", () => {
 });
 
 describe("write contract", () => {
-  it("omits password when nothing was typed and reports success", async () => {
-    state.data = { status: "0", msg: "Success", data: { host: "smtp.example.com", hasPassword: true } };
+  it("always sends the password key, because the input type requires it", async () => {
+    // Measured 2026-12-17: a body without `password` is refused with
+    // `Field "password" of required type "String!" was not provided.` The key must therefore be
+    // present even when the caller passes an empty string.
+    state.data = { status: "0", msg: "Success", data: { host: "smtp.example.com" } };
     const hook = await render();
     state.mutationResponse = { status: "0", msg: "Success", data: { host: "smtp.example.com" } };
 
@@ -213,12 +241,13 @@ describe("write contract", () => {
     });
 
     const sent = state.lastMutationArg as Record<string, unknown>;
-    expect("password" in sent).toBe(false);
+    expect("password" in sent).toBe(true);
+    expect(sent.password).toBe("");
     expect(sent.host).toBe("smtp.example.com");
     expect(result?.ok).toBe(true);
   });
 
-  it("sends a typed password and never the hasPassword flag", async () => {
+  it("sends the typed password trimmed", async () => {
     state.data = { status: "0", msg: "Success", data: {} };
     const hook = await render();
     state.mutationResponse = { status: "0", msg: "Success", data: {} };
@@ -229,7 +258,6 @@ describe("write contract", () => {
 
     const sent = state.lastMutationArg as Record<string, unknown>;
     expect(sent.password).toBe("new-secret");
-    expect("hasPassword" in sent).toBe(false);
   });
 
   it("refuses to report success for the captured 401 envelope", async () => {
@@ -276,6 +304,7 @@ describe("mock mode", () => {
     expect(result?.ok).toBe(true);
     expect(state.lastMutationArg).toBeUndefined();
     expect(result?.record?.host).toBe("smtp.mock.test");
-    expect(result?.record?.hasPassword).toBe(true);
+    // The password is dropped, exactly like the real endpoint: the record never carries it.
+    expect(result?.record && "password" in result.record).toBe(false);
   });
 });

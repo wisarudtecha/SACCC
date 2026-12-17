@@ -206,12 +206,24 @@ export const readEntityVerdict = <T>(
  * failed). Deliberately short and only ever used to pick between two labels — both states render
  * defaults and allow a save.
  *
+ * MEASURED, not invented. `OrganizationIntegration.GetEmailIntegration` answers a tenant with no
+ * mail server configured (staging, 2026-12-17):
+ *
+ *   { status: "-1", msg: "Failure", data: null, desc: "Email integration not configured" }
+ *
+ * The first version of this list matched "not found" only, so that answer was classified as a
+ * read FAILURE: the settings section showed "Could not load the mail settings" with Save disabled,
+ * and a tenant that had never configured mail could never create the record. "Not configured" /
+ * "not set up" belong here for the same reason "not found" does — the resource is absent, not
+ * broken.
+ *
  * Kept here rather than copied per feature: "nothing stored yet" and "we could not read it" are
  * different screens, and a second spelling of this list is how two surfaces start disagreeing
  * about the same answer. `useOrgConfigProperties` still carries its own copy from before this
  * helper existed; new code should use this one.
  */
-const NOT_STORED_PATTERN = /not\s*found|no\s*(?:record|data)|does\s*not\s*exist|ไม่พบ/i;
+const NOT_STORED_PATTERN =
+  /not\s*found|no\s*(?:record|data)|does\s*not\s*exist|not\s*(?:yet\s*)?(?:configured|set\s*up)|ไม่พบ|ยังไม่ได้(?:ตั้งค่า|กำหนด)/i;
 
 /** True when the server's own wording says the record does not exist (first run, not a fault). */
 export const isNotStoredMessage = (message: string | null | undefined): boolean =>
