@@ -38,7 +38,9 @@ const MessageBodyRenderer: React.FC<MessageBodyRendererProps> = ({ body, ariaLab
     <div
       role="region"
       aria-label={ariaLabel}
-      className="min-w-0 max-w-full overflow-hidden break-words text-sm text-gray-900 dark:text-gray-100"
+      // `pre` keeps its own whitespace, so one long line in it would be clipped by
+      // `overflow-hidden`; it scrolls on its own instead. Tables are capped at the container.
+      className="min-w-0 max-w-full overflow-hidden break-words text-sm text-gray-900 dark:text-gray-100 [&_pre]:overflow-x-auto [&_table]:max-w-full"
     >
       {kind === "html" && rendered ? (
         <div className="space-y-2">{rendered.nodes}</div>

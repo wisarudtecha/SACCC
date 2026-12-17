@@ -62,7 +62,7 @@ const CaseMessageHistoryModal: React.FC<CaseMessageHistoryModalProps> = ({
         <span id="message-history-dialog-title" className="sr-only">
           {t("message_history.title")}
         </span>
-        <div className="min-h-0 flex-1">
+        <div className="flex min-h-0 flex-1 flex-col">
           <MessageHistoryWorkspace caseId={caseId} layout="modal" />
         </div>
       </div>
