@@ -1,0 +1,110 @@
+// src/cms/components/message-history/MessageDetail.tsx
+//
+// The reading pane: who sent it, who received it, what it says.
+//
+// The ById response is the source of truth here rather than the list row, because a list
+// projection is not a record (the same rule that made the Case Escalation list a summary).
+//
+// Every absent value renders the placeholder "-" instead of a blank line, and the body goes
+// through MessageBodyRenderer, which is the only thing in the application that renders message
+// markup.
+import React from "react";
+import Button from "@/core/components/ui/button/Button";
+import { useTranslation } from "@/core/hooks/useTranslation";
+import type { CaseMessageHistoryItem, MessageFolder } from "@/cms/types/caseMessage";
+import { displayOrDash, formatMessageTimestamp, readRecipientList } from "@/cms/utils/caseMessageFormat";
+import { shouldShowStatus } from "@/cms/utils/caseMessageStatus";
+import MessageBodyRenderer from "./MessageBodyRenderer";
+import MessageRecipients from "./MessageRecipients";
+import MessageStatusBadge from "./MessageStatusBadge";
+import type { MessageDetailState } from "./useMessageHistory";
+
+export interface MessageDetailProps {
+  item: CaseMessageHistoryItem | null;
+  folder: MessageFolder;
+  state: MessageDetailState;
+  error: string;
+  onRetry: () => void;
+}
+
+const joinRecipients = (values: string[] | null): string => readRecipientList(values).join(", ");
+
+/**
+ * Module scope on purpose: a component declared inside a render body is a new component
+ * identity every render, which remounts its subtree and loses focus.
+ */
+const RetryButton: React.FC<{ onRetry: () => void }> = ({ onRetry }) => {
+  const { t } = useTranslation();
+  return (
+    <Button variant="outline" size="sm" onClick={onRetry}>
+      {t("message_history.list.retry")}
+    </Button>
+  );
+};
+
+const MessageDetail: React.FC<MessageDetailProps> = ({ item, folder, state, error, onRetry }) => {
+  const { t } = useTranslation();
+
+  if (state === "idle" || (!item && state !== "loading" && state !== "error")) {
+    return (
+      <p className="p-4 text-sm text-gray-500 dark:text-gray-400">
+        {t("message_history.detail.select_prompt")}
+      </p>
+    );
+  }
+
+  if (state === "loading") {
+    return (
+      <p className="p-4 text-sm text-gray-500 dark:text-gray-400" aria-busy="true">
+        {t("message_history.detail.loading")}
+      </p>
+    );
+  }
+
+  if (state === "error" || !item) {
+    return (
+      <div className="flex flex-col items-start gap-2 p-4 text-sm text-error-600 dark:text-error-400">
+        <p>{error || t("message_history.detail.error")}</p>
+        <RetryButton onRetry={onRetry} />
+      </div>
+    );
+  }
+
+  const subject = displayOrDash(item.data.subject);
+
+  return (
+    <article className="flex min-w-0 flex-col gap-3 p-4">
+      <header className="flex flex-wrap items-start justify-between gap-2">
+        <h3 className="min-w-0 break-words text-base font-semibold text-gray-900 dark:text-white">
+          {t("message_history.detail.subject")}: {subject}
+        </h3>
+        {shouldShowStatus(folder) && <MessageStatusBadge status={item.status} />}
+      </header>
+
+      <div className="flex flex-col gap-1 rounded-lg bg-gray-50 p-3 dark:bg-white/5">
+        {/* Inbox emphasises the sender; Sent emphasises the recipient. */}
+        <MessageRecipients
+          labelKey="message_history.detail.from"
+          value={item.data.from ?? ""}
+          emphasize={folder === "inbox"}
+        />
+        <MessageRecipients
+          labelKey="message_history.detail.to"
+          value={joinRecipients(item.data.to)}
+          emphasize={folder === "sent"}
+        />
+        <MessageRecipients labelKey="message_history.detail.cc" value={joinRecipients(item.data.cc)} />
+        <MessageRecipients labelKey="message_history.detail.bcc" value={joinRecipients(item.data.bcc)} />
+        <MessageRecipients labelKey="message_history.detail.case" value={item.caseId} />
+        <MessageRecipients
+          labelKey="message_history.detail.date"
+          value={formatMessageTimestamp(item.createdAt)}
+        />
+      </div>
+
+      <MessageBodyRenderer body={item.data.body} ariaLabel={`${t("message_history.detail.body")}: ${subject}`} />
+    </article>
+  );
+};
+
+export default MessageDetail;

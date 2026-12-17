@@ -1,0 +1,407 @@
+// @vitest-environment jsdom
+//
+// The workspace's wiring, driven the way a person drives it: the folder tabs decide which
+// operation answers, a row opens the right detail, and the footer pages the server.
+//
+// The hook is mocked, so this file is about the component tree, not about fetching (that is
+// useMessageHistory.test.tsx). `t` echoes its key here on purpose - the wording is verified
+// against the real catalogs by machine in messageHistoryI18n.test.ts.
+import { act } from "react";
+import type { ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LanguageContext } from "@/core/context/LanguageContextObject";
+import type { I18nContextType } from "@/core/types/i18n";
+import type { CaseMessageHistoryItem } from "@/cms/types/caseMessage";
+import type { UseMessageHistoryResult } from "./useMessageHistory";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const setFolderSpy = vi.fn();
+const setPageSpy = vi.fn();
+const setPageSizeSpy = vi.fn();
+const selectSpy = vi.fn();
+const retrySpy = vi.fn();
+
+let hookResult: UseMessageHistoryResult;
+
+const makeResult = (
+  overrides: Partial<UseMessageHistoryResult> = {}
+): UseMessageHistoryResult => ({
+  folder: "inbox",
+  setFolder: setFolderSpy,
+  page: 1,
+  pageSize: 10,
+  setPage: setPageSpy,
+  setPageSize: setPageSizeSpy,
+  items: [],
+  totalFiltered: 0,
+  totalPage: 1,
+  listState: "ready",
+  listError: "",
+  selectedId: null,
+  select: selectSpy,
+  detail: null,
+  detailState: "idle",
+  detailError: "",
+  retry: retrySpy,
+  ...overrides
+});
+
+vi.mock("./useMessageHistory", () => ({
+  DEFAULT_PAGE_SIZE: 10,
+  useMessageHistory: () => hookResult
+}));
+
+import MessageHistoryWorkspace from "./MessageHistoryWorkspace";
+
+const languageValue: I18nContextType = {
+  language: "en",
+  setLanguage: async () => undefined,
+  languages: [{ code: "en", name: "English", nativeName: "English" }],
+  isLoading: false,
+  t: (key: string) => key
+};
+
+const message = (overrides: Partial<CaseMessageHistoryItem> = {}): CaseMessageHistoryItem => ({
+  id: "5a94eaf9-b796-46c8-b66b-d1fbfa26a54c",
+  caseId: "D261217-00002",
+  channel: "email",
+  direction: "inbound",
+  source: "customer_reply",
+  status: 1,
+  parentMessageId: null,
+  createdAt: "2026-12-17T05:04:05Z",
+  data: {
+    from: "apiwat.jane@gmail.com",
+    to: ["callvoice.aws.aeon.nonprd@gmail.com"],
+    cc: [],
+    bcc: null,
+    subject: "Re: Accident + D261217-00002",
+    body: "Reply  scenario test and full body message"
+  },
+  ...overrides
+});
+
+let container: HTMLDivElement;
+let root: Root;
+let caseId = "";
+
+const Probe: React.FC = () => (
+  <LanguageContext.Provider value={languageValue}>
+    <MessageHistoryWorkspace caseId={caseId} />
+  </LanguageContext.Provider>
+);
+
+const flush = async (): Promise<void> => {
+  await act(async () => {
+    await Promise.resolve();
+  });
+};
+
+const render = async (caseIdValue = ""): Promise<void> => {
+  caseId = caseIdValue;
+  await act(async () => {
+    root.render(<Probe /> as ReactNode);
+  });
+  await flush();
+};
+
+const text = (): string => container.textContent ?? "";
+
+const all = <T extends Element>(selector: string): T[] =>
+  Array.from(container.querySelectorAll<T>(selector));
+
+const one = <T extends Element>(selector: string): T | null =>
+  container.querySelector<T>(selector);
+
+const click = async (element: Element): Promise<void> => {
+  await act(async () => {
+    element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await flush();
+};
+
+const clickButtonWithText = async (label: string): Promise<void> => {
+  const button = all<HTMLButtonElement>("button").find(
+    candidate => (candidate.textContent ?? "").trim() === label
+  );
+  if (!button) {
+    throw new Error(`no button labelled "${label}"`);
+  }
+  await click(button);
+};
+
+beforeEach(() => {
+  setFolderSpy.mockClear();
+  setPageSpy.mockClear();
+  setPageSizeSpy.mockClear();
+  selectSpy.mockClear();
+  retrySpy.mockClear();
+  hookResult = makeResult();
+  caseId = "";
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(async () => {
+  await act(async () => {
+    root.unmount();
+  });
+  container.remove();
+});
+
+describe("folder tabs", () => {
+  it("opens on the Inbox and marks it as the selected tab", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render();
+    const tabs = all("[role='tab']");
+    expect(tabs).toHaveLength(2);
+    expect(tabs[0].getAttribute("aria-selected")).toBe("true");
+    expect(tabs[1].getAttribute("aria-selected")).toBe("false");
+    expect(tabs[0].textContent).toContain("message_history.folder.inbox");
+    expect(tabs[1].textContent).toContain("message_history.folder.sent");
+  });
+
+  it("asks for the Sent folder when the second tab is clicked", async () => {
+    await render();
+    await click(all("[role='tab']")[1]);
+    expect(setFolderSpy).toHaveBeenCalledWith("sent");
+  });
+
+  it("renders the Sent tab as selected when the hook says so", async () => {
+    hookResult = makeResult({ folder: "sent", items: [message({ status: 1 })] });
+    await render();
+    const tabs = all("[role='tab']");
+    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+  });
+});
+
+describe("inbox list", () => {
+  it("renders sender, subject, case id and date for each row", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render();
+    const body = text();
+    expect(body).toContain("apiwat.jane@gmail.com");
+    expect(body).toContain("Re: Accident + D261217-00002");
+    expect(body).toContain("D261217-00002");
+    // A formatted date is not the raw ISO string.
+    expect(body).not.toContain("2026-12-17T05:04:05Z");
+  });
+
+  it("renders NO status badge in the Inbox", async () => {
+    hookResult = makeResult({ items: [message({ status: 1 })] });
+    await render();
+    const body = text();
+    expect(body).not.toContain("message_history.status.");
+  });
+});
+
+describe("sent list", () => {
+  it("renders New for status 0 and Sent successfully for status 1", async () => {
+    hookResult = makeResult({
+      folder: "sent",
+      items: [message({ id: "m-new", status: 0 }), message({ id: "m-sent", status: 1 })]
+    });
+    await render();
+    const body = text();
+    expect(body).toContain("message_history.status.new");
+    expect(body).toContain("message_history.status.sent");
+  });
+
+  it("renders Unknown for an unrecognised status", async () => {
+    hookResult = makeResult({ folder: "sent", items: [message({ status: 7 })] });
+    await render();
+    expect(text()).toContain("message_history.status.unknown");
+  });
+
+  it("renders the first recipient and a count for the rest", async () => {
+    hookResult = makeResult({
+      folder: "sent",
+      items: [message({ data: { ...message().data, to: ["a@x.y", "b@x.y", "c@x.y"] } })]
+    });
+    await render();
+    const body = text();
+    expect(body).toContain("a@x.y");
+    expect(body).toContain("+2");
+  });
+
+  it("renders a dash when the recipient list is null", async () => {
+    hookResult = makeResult({
+      folder: "sent",
+      items: [message({ data: { ...message().data, to: null } })]
+    });
+    await render();
+    expect(one("[role='list'] li")?.textContent).toContain("-");
+  });
+
+  it("renders a Sent row whose payload says direction: inbound", async () => {
+    // The captured outbound list answers "direction": "inbound" on every row; the folder is
+    // decided by the request, so this row must still appear under Sent.
+    hookResult = makeResult({
+      folder: "sent",
+      items: [message({ direction: "inbound", status: 1 })]
+    });
+    await render();
+    expect(all("[role='list'] li")).toHaveLength(1);
+    expect(text()).toContain("message_history.status.sent");
+  });
+});
+
+describe("states", () => {
+  it("shows a loading state with no rows", async () => {
+    hookResult = makeResult({ listState: "loading" });
+    await render();
+    expect(text()).toContain("message_history.list.loading");
+    expect(all("[role='list'] li")).toHaveLength(0);
+  });
+
+  it("shows the global empty state for an empty organisation inbox", async () => {
+    hookResult = makeResult({ listState: "empty" });
+    await render("");
+    expect(text()).toContain("message_history.list.empty.global_inbox");
+  });
+
+  it("shows the case-scoped empty state when a case id is set", async () => {
+    hookResult = makeResult({ listState: "empty" });
+    await render("D261217-00002");
+    expect(text()).toContain("message_history.list.empty.inbox");
+    expect(text()).not.toContain("message_history.list.empty.global_inbox");
+  });
+
+  it("shows the folder-specific empty copy for Sent", async () => {
+    hookResult = makeResult({ folder: "sent", listState: "empty" });
+    await render("");
+    expect(text()).toContain("message_history.list.empty.global_sent");
+  });
+
+  it("shows an error state with a retry action for a failed read", async () => {
+    hookResult = makeResult({ listState: "error", listError: "Unauthorized" });
+    await render();
+    expect(text()).toContain("Unauthorized");
+    await clickButtonWithText("message_history.list.retry");
+    expect(retrySpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("selection", () => {
+  it("opens a message by its id on click", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render();
+    const row = one<HTMLButtonElement>("[role='list'] li button");
+    if (!row) {
+      throw new Error("no row rendered");
+    }
+    await click(row);
+    expect(selectSpy).toHaveBeenCalledWith("5a94eaf9-b796-46c8-b66b-d1fbfa26a54c");
+  });
+
+  it("marks the open row as current", async () => {
+    hookResult = makeResult({
+      items: [message({ id: "m-1" }), message({ id: "m-2" })],
+      selectedId: "m-2"
+    });
+    await render();
+    const rows = all<HTMLButtonElement>("[role='list'] li button");
+    expect(rows[0].getAttribute("aria-current")).not.toBe("true");
+    expect(rows[1].getAttribute("aria-current")).toBe("true");
+  });
+
+  it("asks the reader to pick a message before one is open", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render();
+    expect(text()).toContain("message_history.detail.select_prompt");
+  });
+});
+
+describe("detail", () => {
+  it("shows sender, recipients, subject, case and date", async () => {
+    hookResult = makeResult({
+      items: [message()],
+      selectedId: "5a94eaf9-b796-46c8-b66b-d1fbfa26a54c",
+      detail: message({
+        data: {
+          from: "apiwat.jane@gmail.com",
+          to: ["callvoice.aws.aeon.nonprd@gmail.com"],
+          cc: ["cc@x.y"],
+          bcc: null,
+          subject: "Re: Accident",
+          body: "hello"
+        }
+      }),
+      detailState: "ready"
+    });
+    await render();
+    const body = text();
+    expect(body).toContain("message_history.detail.from");
+    expect(body).toContain("apiwat.jane@gmail.com");
+    expect(body).toContain("cc@x.y");
+    expect(body).toContain("message_history.detail.subject");
+    expect(body).toContain("Re: Accident");
+    expect(body).toContain("D261217-00002");
+  });
+
+  it("renders the plain-text body verbatim, quoted lines included", async () => {
+    const body = "Reply\r\n\r\n> Case Number : D261217-00002\r\n";
+    hookResult = makeResult({
+      items: [message()],
+      selectedId: "5a94eaf9-b796-46c8-b66b-d1fbfa26a54c",
+      detail: message({ data: { ...message().data, body } }),
+      detailState: "ready"
+    });
+    await render();
+    const region = one("[role='region']");
+    expect(region?.textContent).toContain("> Case Number : D261217-00002");
+  });
+
+  it("shows the detail loading state", async () => {
+    hookResult = makeResult({
+      items: [message()],
+      selectedId: "m-1",
+      detailState: "loading"
+    });
+    await render();
+    expect(text()).toContain("message_history.detail.loading");
+  });
+
+  it("shows a detail error with a retry action", async () => {
+    hookResult = makeResult({
+      items: [message()],
+      selectedId: "m-1",
+      detailState: "error",
+      detailError: "Unauthorized"
+    });
+    await render();
+    expect(text()).toContain("Unauthorized");
+    await clickButtonWithText("message_history.list.retry");
+    expect(retrySpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("pagination", () => {
+  it("pages on the server: a page click hands the page number to the hook", async () => {
+    hookResult = makeResult({ items: [message()], totalFiltered: 31, totalPage: 4 });
+    await render();
+    await clickButtonWithText("2");
+    expect(setPageSpy).toHaveBeenCalledWith(2);
+  });
+
+  it("renders the footer from the server's page count", async () => {
+    hookResult = makeResult({ items: [message()], totalFiltered: 31, totalPage: 4 });
+    await render();
+    const labels = all<HTMLButtonElement>("button").map(button => (button.textContent ?? "").trim());
+    // The shared Pagination renders one button per visible page, from `totalPages`.
+    expect(labels).toEqual(expect.arrayContaining(["1", "2", "3", "4"]));
+  });
+});
+
+describe("case scope", () => {
+  it("renders the case-scoped header only when caseId is set", async () => {
+    await render("");
+    expect(text()).not.toContain("message_history.scope_case");
+
+    await render("D261217-00002");
+    expect(text()).toContain("message_history.scope_case");
+  });
+});

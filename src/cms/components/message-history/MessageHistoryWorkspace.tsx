@@ -1,0 +1,132 @@
+// src/cms/components/message-history/MessageHistoryWorkspace.tsx
+//
+// The Message History screen itself. The same component serves both contexts:
+//   - global   (`caseId` is "")  -> the whole organisation's inbox, and the signed-in user's Sent;
+//   - one case (`caseId` is set) -> that case's inbound and outbound email.
+// The backend decides the scope from the bearer token; nothing here sends a username.
+//
+// It is a master/detail layout: the folder tabs and the list on the left, the open message on the
+// right. On a narrow screen the detail follows the list instead of sitting beside it.
+//
+// Everything the screen knows about querying lives in `useMessageHistory`; this file is layout and
+// the four states a list can be in (loading / empty / error / rows).
+import React from "react";
+import Button from "@/core/components/ui/button/Button";
+import { Pagination } from "@/core/components/crud/Pagination";
+import { useTranslation } from "@/core/hooks/useTranslation";
+import MessageDetail from "./MessageDetail";
+import MessageFolderTabs, { folderPanelId, folderTabId } from "./MessageFolderTabs";
+import MessageList from "./MessageList";
+import { useMessageHistory } from "./useMessageHistory";
+
+export interface MessageHistoryWorkspaceProps {
+  /** `""` for the global history; a case id for the case-scoped one. */
+  caseId: string;
+  layout?: "page" | "modal";
+}
+
+const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
+  caseId,
+  layout = "page"
+}) => {
+  const { t } = useTranslation();
+  const history = useMessageHistory({ caseId });
+
+  const isCaseScoped = caseId.trim() !== "";
+  const pageStart = (history.page - 1) * history.pageSize;
+  const emptyCopyKey = isCaseScoped
+    ? `message_history.list.empty.${history.folder}`
+    : `message_history.list.empty.global_${history.folder}`;
+
+  const paneClasses = layout === "modal"
+    ? "grid min-h-0 flex-1 gap-3 overflow-hidden md:grid-cols-[minmax(17rem,22rem)_1fr]"
+    : "grid gap-3 md:grid-cols-[minmax(17rem,22rem)_1fr]";
+
+  return (
+    <section className="flex min-h-0 flex-col gap-3">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h2
+          id="message-history-title"
+          className="text-base font-semibold text-gray-900 dark:text-white"
+        >
+          {t("message_history.title")}
+        </h2>
+        <span className="text-xs text-gray-500 dark:text-gray-400">
+          {isCaseScoped
+            ? t("message_history.scope_case").replace("_CASE_", caseId)
+            : t("message_history.subtitle_global")}
+        </span>
+      </header>
+
+      <MessageFolderTabs value={history.folder} onChange={history.setFolder} />
+
+      <div className={paneClasses}>
+        <div
+          role="tabpanel"
+          id={folderPanelId(history.folder)}
+          aria-labelledby={folderTabId(history.folder)}
+          className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 dark:border-gray-800"
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            {history.listState === "loading" && (
+              <p className="p-4 text-sm text-gray-500 dark:text-gray-400" aria-busy="true">
+                {t("message_history.list.loading")}
+              </p>
+            )}
+
+            {history.listState === "empty" && (
+              <p className="p-4 text-sm text-gray-500 dark:text-gray-400">{t(emptyCopyKey)}</p>
+            )}
+
+            {history.listState === "error" && (
+              <div className="flex flex-col items-start gap-2 p-4 text-sm text-error-600 dark:text-error-400">
+                <p>{history.listError || t("message_history.list.error")}</p>
+                <Button variant="outline" size="sm" onClick={history.retry}>
+                  {t("message_history.list.retry")}
+                </Button>
+              </div>
+            )}
+
+            {history.listState === "ready" && (
+              <MessageList
+                items={history.items}
+                folder={history.folder}
+                selectedId={history.selectedId}
+                onSelect={history.select}
+              />
+            )}
+          </div>
+
+          {history.listState === "ready" && history.totalPage > 0 && (
+            <div className="border-t border-gray-200 p-2 dark:border-gray-800">
+              <Pagination
+                endEntry={Math.min(pageStart + history.items.length, history.totalFiltered)}
+                pagination={{
+                  page: history.page,
+                  pageSize: history.pageSize,
+                  total: history.totalFiltered
+                }}
+                startEntry={history.items.length > 0 ? pageStart + 1 : 0}
+                totalPages={history.totalPage}
+                onPageChange={history.setPage}
+                onPageSizeChange={history.setPageSize}
+              />
+            </div>
+          )}
+        </div>
+
+        <div className="min-h-0 min-w-0 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-800">
+          <MessageDetail
+            item={history.detail}
+            folder={history.folder}
+            state={history.detailState}
+            error={history.detailError}
+            onRetry={history.retry}
+          />
+        </div>
+      </div>
+    </section>
+  );
+};
+
+export default MessageHistoryWorkspace;
