@@ -6,6 +6,7 @@
       "assignment_rules": "Assignment Rules",
       "subscription": "Subscription & Entitlements",
       "escalation_rules": "Escalation Rules",
+      "escalation": "Escalation",
       "email": "Email"
     },
     "email": {
@@ -378,6 +379,44 @@
       }
     },
     "escalation": {
+      "email_external": {
+        "title": "External email escalation",
+        "help": "Used when a case is escalated to email recipients outside the organisation.",
+        "field": {
+          "assign": {
+            "label": "Assignment",
+            "help": "Auto lets the system assign; Manual leaves the choice to the officer.",
+            "auto": "Auto",
+            "manual": "Manual"
+          },
+          "max_limit": {
+            "label": "Maximum escalation levels",
+            "help": "A whole number from 1 to 10.",
+            "error": "Enter a whole number between 1 and 10."
+          }
+        },
+        "banner": {
+          "not_configured": {
+            "title": "Not configured yet",
+            "body": "Nothing has been saved for this organisation yet. The values below are defaults; Save stores them."
+          },
+          "load_failed": {
+            "title": "Could not load the escalation settings",
+            "body": "Saving is disabled so the stored settings are not overwritten.",
+            "retry": "Retry"
+          },
+          "not_saved": {
+            "title": "Not saved",
+            "body": "Your changes were not stored. Fix the problem and try again.",
+            "dismiss": "Dismiss"
+          }
+        },
+        "action": {
+          "save": {
+            "success": "Escalation settings saved."
+          }
+        }
+      },
       "group": {
         "escalation_rules": "SLA Escalation Rules",
         "help": "When a case approaches or misses its SLA target, notify a responsible role. Configuration only — no escalation engine runs yet; these values apply once the backend ships."

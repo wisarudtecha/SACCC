@@ -14,7 +14,7 @@
 // and this shell skips its validation and drops its tab so a form nobody can see can
 // never block a Save.
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CreditCard, Mail, Map as MapIcon, Waypoints, type LucideIcon } from "lucide-react";
+import { Bell, CreditCard, Mail, Map as MapIcon, Waypoints, type LucideIcon } from "lucide-react";
 import { CloseIcon } from "@/core/icons";
 import Button from "@/core/components/ui/button/Button";
 import { ToastContainer } from "@/core/components/crud/ToastContainer";
@@ -24,6 +24,7 @@ import { useToast } from "@/core/hooks/useToast";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import type { EntitlementFeature } from "@/core/types/entitlement";
 import type { EmailIntegrationSettings } from "@/core/types/emailIntegration";
+import type { EscalationEmailSettings } from "@/cms/types/escalationEmail";
 import type {
   AssignmentModeEntry,
   AssignmentModeTarget,
@@ -36,6 +37,7 @@ import { validateAssignmentMode } from "@/cms/utils/orgAssignmentMode";
 import { applyMapSettingsToSession } from "@/cms/components/case/createCase/map/applyMapSettingsToSession";
 import { AssignmentRulesSection } from "./assignment/AssignmentRulesSection";
 import { EmailIntegrationSection } from "./email/EmailIntegrationSection";
+import { EscalationEmailSection } from "./escalation/EscalationEmailSection";
 import { MapSettingsSection, type MapSettingsSectionKey } from "./map/MapSettingsSection";
 import { canEditSection, visibleSettingsSections } from "./settingsSectionAccess";
 import { SubscriptionEntitlementsSection } from "./subscription/SubscriptionEntitlementsSection";
@@ -128,6 +130,23 @@ const SETTINGS_SECTIONS: SettingsSectionDef[] = [
         pendingTargets={pendingTargets}
         onPendingTargetChange={onChangePendingTarget}
         showTargetErrors={showTargetErrors}
+      />
+    ),
+  },
+  {
+    id: "escalation",
+    labelKey: "settings.section.escalation",
+    icon: Bell,
+    // NOT part of `org.config.properties`: these settings live under their own key
+    // (`org.escalation.email.external`), and their FIRST save is a Create, so the page-level Save
+    // must never carry them. The section renders its own Save/Cancel bar.
+    editable: false,
+    render: ({ sectionDrafts, onChangeSectionDraft }) => (
+      <EscalationEmailSection
+        // Same reason as the Email tab's cast: `sectionDrafts` is keyed by section id and typed
+        // `unknown`, and this is one of the two sections that own a key.
+        draft={(sectionDrafts.escalation as EscalationEmailSettings | null | undefined) ?? null}
+        onDraftChange={draft => onChangeSectionDraft("escalation", draft)}
       />
     ),
   },

@@ -779,3 +779,238 @@ describe("OrganizationSettingsManagement email integration tab (2026-12-15)", ()
     expect(findButton(SAVE_LABEL)?.disabled).toBe(true);
   });
 });
+
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+// Escalation tab — 2026-12-17
+//
+// The escalation settings live under their OWN config-property key
+// (`org.escalation.email.external`), so like the Email tab this section is `editable: false` and
+// owns its Save. What is pinned here:
+//
+//   1. The tab renders, and the branch really switched (its own controls are on screen).
+//   2. Exactly one Save exists on it - the page-level Save belongs to `org.config.properties`.
+//   3. Tabs unmount, so the shell holds the draft: switching away and back keeps it.
+//   4. The first save CREATES the key; once a row exists the same click SETS it.
+//   5. A maxLimit the form cannot accept is refused BEFORE any request goes out.
+//   6. A read that failed keeps the section's Save disabled.
+//
+// A test that renders only the map tab proves nothing about this one.
+// ─────────────────────────────────────────────────────────────────────────────────────────────
+
+const ESCALATION_TAB = "settings.section.escalation";
+
+const escalationState = vi.hoisted(() => ({
+  data: undefined as unknown,
+  isError: false,
+  error: undefined as unknown,
+  createdArg: undefined as unknown,
+  setArg: undefined as unknown,
+}));
+
+/** What `GetConfigPropertyByKey` answers for a key that was never saved. */
+const ESCALATION_NOT_STORED = {
+  status: "-1",
+  msg: "Failure",
+  data: null,
+  desc: "Config property not found",
+};
+
+/** The captured unauthenticated answer (staging, 2026-12-15). */
+const ESCALATION_UNAUTHORIZED = {
+  status: "401",
+  msg: "Unauthorized",
+  data: null,
+  desc: "Missing Authorization header",
+};
+
+const escalationStoredRow = (propVal: Record<string, unknown>) => ({
+  status: "0",
+  msg: "Success",
+  data: { propKey: "org.escalation.email.external", propVal },
+});
+
+vi.mock("@/core/store/api/configPropertyApi", () => ({
+  useGetConfigPropertyByKeyQuery: () => ({
+    currentData: escalationState.data,
+    isLoading: false,
+    isFetching: false,
+    isError: escalationState.isError,
+    error: escalationState.error,
+    refetch: () => undefined,
+  }),
+  useCreateConfigPropertyMutation: () => [
+    (arg: unknown) => {
+      escalationState.createdArg = arg;
+      return { unwrap: async () => escalationStoredRow({ assign: { mode: "auto" }, maxLimit: 4 }) };
+    },
+    { isLoading: false },
+  ],
+  useSetConfigPropertyByKeyMutation: () => [
+    (arg: unknown) => {
+      escalationState.setArg = arg;
+      return { unwrap: async () => escalationStoredRow({ assign: { mode: "auto" }, maxLimit: 4 }) };
+    },
+    { isLoading: false },
+  ],
+}));
+
+const openEscalationTab = async () => {
+  await act(async () => {
+    findButton(ESCALATION_TAB)?.click();
+  });
+};
+
+/** Drive a controlled native input the way a keystroke does (React listens on `input`). */
+const setInputValue = async (selector: string, value: string) => {
+  const input = container.querySelector<HTMLInputElement>(selector);
+  if (!input) {
+    throw new Error(`the Escalation tab did not render ${selector}`);
+  }
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+  await act(async () => {
+    setter?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+
+/** Drive the mode `<select>` the way a choice does (React listens on `change`). */
+const selectMode = async (value: string) => {
+  const select = container.querySelector<HTMLSelectElement>("#escalation-assign-mode");
+  if (!select) {
+    throw new Error("the Escalation tab did not render the assignment mode control");
+  }
+  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+  await act(async () => {
+    setter?.call(select, value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+};
+
+describe("OrganizationSettingsManagement escalation tab (2026-12-17)", () => {
+  afterEach(() => {
+    escalationState.data = undefined;
+    escalationState.isError = false;
+    escalationState.error = undefined;
+    escalationState.createdArg = undefined;
+    escalationState.setArg = undefined;
+  });
+
+  it("renders the escalation form on the Escalation tab", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openEscalationTab();
+
+    expect(container.querySelector("#escalation-assign-mode")).not.toBeNull();
+    expect(container.querySelector("#escalation-max-limit")).not.toBeNull();
+    expect(container.textContent).toContain("settings.escalation.email_external.title");
+  });
+
+  it("offers exactly one Save on the Escalation tab", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openEscalationTab();
+
+    // The branch must really have switched. Without this the assertion below passes on the Map
+    // tab, whose footer also holds exactly one Save - a test that proves nothing.
+    expect(container.querySelector("#escalation-max-limit")).not.toBeNull();
+
+    const saveButtons = Array.from(container.querySelectorAll("button")).filter(
+      (button) => (button.textContent ?? "").trim() === SAVE_LABEL
+    );
+    expect(saveButtons).toHaveLength(1);
+  });
+
+  it("keeps the escalation draft when the admin switches tabs and comes back", async () => {
+    mount();
+    state.loadState = "ready";
+    await render();
+    await openEscalationTab();
+
+    await setInputValue("#escalation-max-limit", "5");
+    await selectMode("manual");
+
+    await act(async () => {
+      findButton(MAP_TAB)?.click();
+    });
+    await openEscalationTab();
+
+    expect(container.querySelector<HTMLInputElement>("#escalation-max-limit")?.value).toBe("5");
+    expect(container.querySelector<HTMLSelectElement>("#escalation-assign-mode")?.value).toBe(
+      "manual"
+    );
+  });
+
+  it("CREATES the key on the first save when nothing is stored", async () => {
+    mount();
+    state.loadState = "ready";
+    escalationState.isError = true;
+    escalationState.error = { data: ESCALATION_NOT_STORED };
+    await render();
+    await openEscalationTab();
+
+    await act(async () => {
+      findButton(SAVE_LABEL)?.click();
+    });
+
+    expect(escalationState.createdArg).toEqual({
+      propKey: "org.escalation.email.external",
+      propVal: { assign: { mode: "auto" }, maxLimit: 3 },
+    });
+    expect(escalationState.setArg).toBeUndefined();
+  });
+
+  it("SETS the key once a row exists", async () => {
+    mount();
+    state.loadState = "ready";
+    escalationState.data = escalationStoredRow({ assign: { mode: "auto" }, maxLimit: 3 });
+    await render();
+    await openEscalationTab();
+
+    await setInputValue("#escalation-max-limit", "4");
+    await act(async () => {
+      findButton(SAVE_LABEL)?.click();
+    });
+
+    expect(escalationState.setArg).toEqual({
+      propKey: "org.escalation.email.external",
+      propVal: { assign: { mode: "auto" }, maxLimit: 4 },
+    });
+    expect(escalationState.createdArg).toBeUndefined();
+  });
+
+  it("refuses an out-of-range maxLimit without sending a request", async () => {
+    mount();
+    state.loadState = "ready";
+    escalationState.isError = true;
+    escalationState.error = { data: ESCALATION_NOT_STORED };
+    await render();
+    await openEscalationTab();
+
+    await setInputValue("#escalation-max-limit", "11");
+    await act(async () => {
+      findButton(SAVE_LABEL)?.click();
+    });
+
+    expect(container.textContent).toContain(
+      "settings.escalation.email_external.field.max_limit.error"
+    );
+    expect(escalationState.createdArg).toBeUndefined();
+    expect(escalationState.setArg).toBeUndefined();
+  });
+
+  it("blocks the escalation Save when the read failed", async () => {
+    mount();
+    state.loadState = "ready";
+    escalationState.data = ESCALATION_UNAUTHORIZED;
+    await render();
+    await openEscalationTab();
+
+    expect(container.textContent).toContain(
+      "settings.escalation.email_external.banner.load_failed.title"
+    );
+    expect(container.textContent).toContain("Missing Authorization header");
+    expect(findButton(SAVE_LABEL)?.disabled).toBe(true);
+  });
+});

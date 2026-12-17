@@ -6,6 +6,7 @@
       "assignment_rules": "分派规则",
       "subscription": "订阅与授权",
       "escalation_rules": "升级规则",
+      "escalation": "升级",
       "email": "电子邮件"
     },
     "email": {
@@ -378,6 +379,44 @@
       }
     },
     "escalation": {
+      "email_external": {
+        "title": "外部邮件升级",
+        "help": "用于将案件升级至组织外部的邮件收件人。",
+        "field": {
+          "assign": {
+            "label": "分派",
+            "help": "自动由系统分派；手动由工作人员选择。",
+            "auto": "自动",
+            "manual": "手动"
+          },
+          "max_limit": {
+            "label": "最大升级层级数",
+            "help": "1 至 10 的整数。",
+            "error": "请输入 1 至 10 之间的整数。"
+          }
+        },
+        "banner": {
+          "not_configured": {
+            "title": "尚未配置",
+            "body": "本组织尚未保存设置。以下为默认值，保存后即生效。"
+          },
+          "load_failed": {
+            "title": "无法加载升级设置",
+            "body": "已禁用保存，以免覆盖已存储的设置。",
+            "retry": "重试"
+          },
+          "not_saved": {
+            "title": "未保存",
+            "body": "您的更改未保存，请修正后重试。",
+            "dismiss": "关闭"
+          }
+        },
+        "action": {
+          "save": {
+            "success": "升级设置已保存。"
+          }
+        }
+      },
       "group": {
         "escalation_rules": "SLA 升级规则",
         "help": "当案件接近或超过 SLA 目标时，通知相应负责角色。仅为配置项——在后端上线前，升级引擎暂不会运行。"

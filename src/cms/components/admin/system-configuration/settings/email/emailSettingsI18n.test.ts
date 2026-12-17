@@ -36,6 +36,29 @@ const DYNAMIC_KEY_FAMILIES: Record<string, readonly string[]> = {
     "settings.assignment.allocation.load_balance.label",
     "settings.assignment.allocation.load_balance.desc",
   ],
+  // `EscalationEmailSection` builds every one of its keys from a `COPY` prefix constant, so the
+  // scan sees only the prefix. Naming the concrete keys here is what keeps a typo in the section
+  // (or a key missing from a catalog) a failing test rather than a dotted path on screen.
+  "settings.escalation.email_external": [
+    "settings.escalation.email_external.title",
+    "settings.escalation.email_external.help",
+    "settings.escalation.email_external.field.assign.label",
+    "settings.escalation.email_external.field.assign.help",
+    "settings.escalation.email_external.field.assign.auto",
+    "settings.escalation.email_external.field.assign.manual",
+    "settings.escalation.email_external.field.max_limit.label",
+    "settings.escalation.email_external.field.max_limit.help",
+    "settings.escalation.email_external.field.max_limit.error",
+    "settings.escalation.email_external.banner.not_configured.title",
+    "settings.escalation.email_external.banner.not_configured.body",
+    "settings.escalation.email_external.banner.load_failed.title",
+    "settings.escalation.email_external.banner.load_failed.body",
+    "settings.escalation.email_external.banner.load_failed.retry",
+    "settings.escalation.email_external.banner.not_saved.title",
+    "settings.escalation.email_external.banner.not_saved.body",
+    "settings.escalation.email_external.banner.not_saved.dismiss",
+    "settings.escalation.email_external.action.save.success",
+  ],
 };
 
 /** The prefixes a template-built key can leave behind, longest first so the right one wins. */
@@ -93,6 +116,9 @@ describe("organization settings i18n coverage", () => {
     expect(keys.length).toBeGreaterThan(30);
     expect(keys).toContain("settings.section.email");
     expect(keys).toContain("settings.email.field.host.label");
+    // The Escalation tab, through its prefix family above.
+    expect(keys).toContain("settings.section.escalation");
+    expect(keys).toContain("settings.escalation.email_external.field.max_limit.error");
 
     const missing = (["en", "th", "cn"] as const).flatMap(language => {
       const catalog = catalogFor(language);
