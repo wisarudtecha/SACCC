@@ -2917,6 +2917,17 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   include the full neighbouring lines in `old_string`; never end it mid-line. Then read the edited
   range back in the same turn. Green `tsc`/ESLint after an edit is evidence about SYNTAX, not about
   whether the lines that were there are still there.
+- **Recurred 2026-12-17 (Message History):** inserting `<CaseMessageHistoryModal …/>` before a
+  `<ConfirmationModal>` in `CaseDetailView.tsx`, the `old_string` ended on the JSX opener
+  `<ConfirmationModal isOpen={showCancelUnitModal}` — a line that carries BOTH the element and a
+  prop. The replacement omitted it, so the element's opening tag vanished and its remaining props
+  (`onClose`, `onConfirm`, …) were left orphaned under the new element. This is the same failure as
+  the 2026-12-02 case with one addition worth naming: the anchor was a COMPLETE line, and it still
+  deleted code, because the line was load-bearing rather than incidental. The rule therefore is not
+  "end on a line boundary" but **"include every line your replacement does not re-emit"** — and the
+  re-read caught it immediately, which is why the follow-up edit was one line of restoration instead
+  of a lost dialog. A JSX opener/props split is the highest-risk shape in this repo: the tag and its
+  first prop sit on different lines, so anchoring on the opener looks complete and is not.
 ### A successful import reported as failed, because only the GraphQL transport was ever exercised
 
 - **Date:** 2026-12-03
@@ -3435,3 +3446,36 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   leave blank on a required input is a save that fails for a reason no error message on screen
   explains. Same family as "GraphQL input types are strict at EVERY nesting level" — that lesson is
   about extra keys, this one about *missing* required keys, and both are invisible to `tsc`.
+
+### A checker that reads source TEXT cannot see a value built by indirection — and it reports the gap as a malformed entry
+
+- **Date:** 2026-12-17
+- **Mistake:** The four Message History mappings in
+  `src/cms/store/api/graphql/caseMessageHistoryQueries.ts` were written with the outbound pair
+  built as `{ ...GET_CASE_MESSAGE_INBOUND_LIST_QUERY, operationName: "GetCaseMessageOutboundList" }`.
+  `npx tsc -b` was clean and the six mapping tests passed, but
+  `node scripts/validate-gql-map.mjs` reported **33** failures instead of the 31 baseline, two of
+  them the new file's own:
+  `GET /case/message-outbound -> ?.GetCaseMessageOutboundList — entry has no operationName/root`.
+  The entries were correct; the CHECKER could not read them. It parses those files as text with a
+  regex, and a spread is not a literal, so `root`/`operationName`/`fields` were simply absent from
+  its view — which it then reported as a malformed entry, not as "unchecked".
+- **Root Cause:** Two hand-written artifacts met: the mapping file and the script that validates it.
+  The script models the file's SHAPE (literal `key: { operationName: …, root: … }`) because that is
+  what every sibling file looks like. Introducing a refactor that is idiomatic in TypeScript —
+  spread the shared sibling — changed the file's shape without changing its meaning, and the check
+  silently stopped covering it. Nothing failed loudly at the type level, because the value is
+  correct at runtime.
+- **Correct Behavior:** Write every entry the checker must see as a full literal, and say why in a
+  comment next to it ("this duplication is the price of being validated at all"). Re-run the
+  validator and compare against a same-host baseline: 350 entries, 31 failures, none in the new
+  file.
+- **Prevention Rule:** When a validator reads an artifact as TEXT, that artifact's syntax IS its
+  contract — a spread, a helper-built constant, a computed key or a template string all become
+  invisible, and an invisible entry is reported as broken rather than as skipped. So: keep the
+  validated shape literal, comment the duplication as deliberate, and treat "a validator suddenly
+  complains about the file I just added" as "my file is outside its model" before treating it as a
+  real defect. The same reasoning explains the sibling lesson on this page about calibrating a
+  validator against known-good entries: a checker's negative result is a claim about the checker
+  until the artifact's shape is confirmed to be one it can read.
+

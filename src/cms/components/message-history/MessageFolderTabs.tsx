@@ -5,6 +5,7 @@
 import React from "react";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import type { MessageFolder } from "@/cms/types/caseMessage";
+import { folderPanelId, folderTabId } from "./messageHistoryDomIds";
 
 export interface MessageFolderTabsProps {
   value: MessageFolder;
@@ -12,9 +13,6 @@ export interface MessageFolderTabsProps {
 }
 
 const FOLDERS: MessageFolder[] = ["inbox", "sent"];
-
-export const folderTabId = (folder: MessageFolder): string => `message-history-tab-${folder}`;
-export const folderPanelId = (folder: MessageFolder): string => `message-history-panel-${folder}`;
 
 const MessageFolderTabs: React.FC<MessageFolderTabsProps> = ({ value, onChange }) => {
   const { t } = useTranslation();

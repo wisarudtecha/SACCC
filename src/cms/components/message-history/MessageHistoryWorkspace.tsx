@@ -15,7 +15,8 @@ import Button from "@/core/components/ui/button/Button";
 import { Pagination } from "@/core/components/crud/Pagination";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import MessageDetail from "./MessageDetail";
-import MessageFolderTabs, { folderPanelId, folderTabId } from "./MessageFolderTabs";
+import MessageFolderTabs from "./MessageFolderTabs";
+import { folderPanelId, folderTabId } from "./messageHistoryDomIds";
 import MessageList from "./MessageList";
 import { useMessageHistory } from "./useMessageHistory";
 
