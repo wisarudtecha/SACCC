@@ -79,6 +79,7 @@
       },
       "validation": {
         "host_required": "Enter the mail server host.",
+        "username_required": "Enter the username the mail server expects.",
         "password_required": "Enter the SMTP password.",
         "port_range": "Enter a port between 1 and 65535.",
         "from_email_required": "Enter the address emails are sent from.",

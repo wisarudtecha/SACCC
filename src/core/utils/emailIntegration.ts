@@ -154,6 +154,13 @@ export function validateEmailIntegration(
     errors.password = "settings.email.validation.password_required";
   }
 
+  // Required by the schema (`String!`) AND by the transport: `buildGraphQLQuery` drops `""` from
+  // the input, so a blank username removes the key entirely and the whole mutation fails
+  // validation instead of reaching the resolver.
+  if (draft.username.trim() === "") {
+    errors.username = "settings.email.validation.username_required";
+  }
+
   const fromEmail = draft.fromEmail.trim();
   if (fromEmail === "") {
     errors.fromEmail = "settings.email.validation.from_email_required";

@@ -79,6 +79,7 @@
       },
       "validation": {
         "host_required": "请输入邮件服务器主机。",
+        "username_required": "请输入邮件服务器所需的用户名。",
         "password_required": "请输入 SMTP 密码。",
         "port_range": "请输入 1 到 65535 之间的端口。",
         "from_email_required": "请输入发件地址。",

@@ -181,11 +181,16 @@ export function SmtpFieldset({
             value={value.username}
             disabled={disabled}
             aria-describedby="email-username-help"
+            aria-invalid={fieldError("username") ? true : undefined}
             onChange={event => onChange({ username: event.target.value })}
             className={CONTROL_CLASSES}
           />
           <p id="email-username-help" className={HELP_CLASSES}>
-            {t("settings.email.field.username.help")}
+            {fieldError("username") ? (
+              <span className={ERROR_CLASSES}>{fieldError("username")}</span>
+            ) : (
+              t("settings.email.field.username.help")
+            )}
           </p>
         </div>
 

@@ -126,6 +126,7 @@ describe("validateEmailIntegration", () => {
   const valid = {
     ...buildDefaultEmailIntegrationSettings(),
     host: "smtp.gmail.com",
+    username: "ops@example.com",
     fromEmail: "ops@example.com",
   };
 
@@ -142,6 +143,15 @@ describe("validateEmailIntegration", () => {
   it("requires a host", () => {
     expect(validateEmailIntegration({ ...valid, host: "   " }, "secret").host).toBe(
       "settings.email.validation.host_required"
+    );
+  });
+
+  it("requires a username, because the mapper drops an empty string from a required input", () => {
+    // `buildGraphQLQuery` strips `""` (only `preserveInputFields` exempts a key), and
+    // `EmailIntegrationInput.username` is `String!`. An empty username would therefore leave the
+    // document WITHOUT that field and fail the whole save at the schema layer, not the resolver.
+    expect(validateEmailIntegration({ ...valid, username: "   " }, "secret").username).toBe(
+      "settings.email.validation.username_required"
     );
   });
 
@@ -183,6 +193,12 @@ describe("validateEmailIntegration", () => {
       { ...buildDefaultEmailIntegrationSettings(), host: "", port: 0, fromEmail: "nope" },
       ""
     );
-    expect(Object.keys(errors).sort()).toEqual(["fromEmail", "host", "password", "port"]);
+    expect(Object.keys(errors).sort()).toEqual([
+      "fromEmail",
+      "host",
+      "password",
+      "port",
+      "username",
+    ]);
   });
 });
