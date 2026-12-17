@@ -1273,6 +1273,7 @@
                 "create": "创建",
                 "schedule": "日程",
                 "assign": "分配",
+                "message_history": "消息历史",
                 "history": "历史记录"
               }
             },
@@ -1411,6 +1412,7 @@
             "case_creation": "案件创建",
             "creation_schedule_date": "计划创建",
             "case_assignment": "案件分配",
+            "message_history": "消息历史",
             "case_history": {
               "title": "历史记录",
               "header": "工作订单历史记录"
@@ -5418,6 +5420,53 @@
       "subtitle": "每月运营收入",
       "thisMonth": "本月",
       "products": "产品"
+    }
+  },
+  "message_history": {
+    "title": "消息历史",
+    "subtitle_global": "全部案件",
+    "scope_case": "案件: _CASE_",
+    "folder": {
+      "inbox": "收件箱",
+      "sent": "已发送"
+    },
+    "list": {
+      "loading": "正在加载消息…",
+      "empty": {
+        "inbox": "此案件暂无收到的邮件。",
+        "sent": "此案件暂无发送的邮件。",
+        "global_inbox": "暂无收到的邮件。",
+        "global_sent": "您还没有发送任何邮件。"
+      },
+      "error": "无法加载消息。",
+      "retry": "重试",
+      "no_subject": "（无主题）",
+      "case": "案件",
+      "more_recipients": "其他收件人"
+    },
+    "detail": {
+      "select_prompt": "选择一封邮件以阅读。",
+      "loading": "正在加载邮件…",
+      "error": "无法加载此邮件。",
+      "subject": "主题",
+      "from": "发件人",
+      "to": "收件人",
+      "cc": "抄送",
+      "bcc": "密送",
+      "case": "案件",
+      "date": "日期",
+      "body": "邮件内容"
+    },
+    "status": {
+      "new": "新建",
+      "sent": "发送成功",
+      "unknown": "未知状态"
+    },
+    "body": {
+      "images_blocked": "未显示此邮件中的图片。"
+    },
+    "action": {
+      "open": "消息历史"
     }
   },
   "knowledge": {
