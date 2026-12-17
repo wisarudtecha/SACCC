@@ -637,3 +637,39 @@ describe("buildGraphQLQuery - Store attribute write contract", () => {
     expect(result!.variables.input).toHaveProperty("category", "fire_station");
   });
 });
+
+// The config-property resource is one endpoint for every stored document, keyed by `propKey`, so
+// the create path has to be its own literal route: `/config_properties/key/:propKey` would never
+// match `/config_properties/add`. Pinned here because the failure mode is silent in GraphQL mode
+// (`GQL_MAP` miss == user-facing failure, with no REST fallback).
+describe("buildGraphQLQuery - config property create", () => {
+  test("POST /config_properties/add maps to CreateConfigProperty with the body forwarded verbatim", () => {
+    const body = {
+      propKey: "org.escalation.email.external",
+      propVal: { assign: { mode: "auto" }, maxLimit: 3 },
+    };
+
+    const result = buildGraphQLQuery({ url: "/config_properties/add", method: "POST", body });
+
+    expect(result).not.toBeNull();
+    // This mapper emits the operation name as the FIELD under the root
+    // (`mutation ($input: T) { Root { Op (input: $input) { ... } } }`), so the name is asserted
+    // without the `mutation ` prefix - matching every other case in this file. The space before
+    // the argument list is the template's, not a typo.
+    expect(result!.query).toContain("ConfigProperty { CreateConfigProperty (input: $input)");
+    expect(result!.query).toContain("$input: ConfigPropertyInput!");
+    expect(result!.variables.input).toEqual(body);
+  });
+
+  test("POST /config_properties/key/:propKey still maps to SetConfigPropertyByKey", () => {
+    const result = buildGraphQLQuery({
+      url: "/config_properties/key/org.escalation.email.external",
+      method: "POST",
+      body: { propVal: { maxLimit: 3 } },
+    });
+
+    expect(result).not.toBeNull();
+    expect(result!.query).toContain("SetConfigPropertyByKey");
+    expect(result!.query).not.toContain("CreateConfigProperty");
+  });
+});

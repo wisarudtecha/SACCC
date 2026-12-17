@@ -65,6 +65,26 @@ export const configPropertyApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["OrgSettings"],
     }),
+
+    // POST api/v1/config_properties/add
+    //
+    // A real CREATE, unlike the Set above: it is declared for the one key that needs to
+    // distinguish its first write from later ones (`org.escalation.email.external` - see
+    // `useEscalationEmailSettings`, which chooses between the two from what the read observed).
+    // Input type verified by introspection against cc-bff-stg on 2026-12-17:
+    // `CreateConfigProperty(input: ConfigPropertyInput)`, `ConfigPropertyInput { propKey:
+    // String!, propVal: JSON! }` - the same shape as the Set input, so the body is identical.
+    createConfigProperty: builder.mutation<
+      ApiResponse<ConfigPropertyRow>,
+      { propKey: string; propVal: unknown }
+    >({
+      query: ({ propKey, propVal }) => ({
+        url: "/config_properties/add",
+        method: "POST",
+        body: { propKey, propVal },
+      }),
+      invalidatesTags: ["OrgSettings"],
+    }),
   }),
   // Vite HMR re-runs this module without a full page reload, which calls
   // injectEndpoints a second time. Without this, RTK Query keeps the definitions
@@ -73,5 +93,8 @@ export const configPropertyApi = baseApi.injectEndpoints({
   overrideExisting: import.meta.env.DEV,
 });
 
-export const { useGetConfigPropertyByKeyQuery, useSetConfigPropertyByKeyMutation } =
-  configPropertyApi;
+export const {
+  useCreateConfigPropertyMutation,
+  useGetConfigPropertyByKeyQuery,
+  useSetConfigPropertyByKeyMutation,
+} = configPropertyApi;
