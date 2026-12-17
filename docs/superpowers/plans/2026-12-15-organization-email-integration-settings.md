@@ -705,3 +705,24 @@ Run: `git status --porcelain` and `git diff --cached --name-only`. Every staged 
 - Every task above is independently testable and reviewable; fold nothing forward.
 - Types, function names and i18n keys used in later tasks match earlier ones exactly (`EmailIntegrationSettings`, `hasPassword`, `typedPassword`, `sectionDrafts`, `onChangeSectionDraft`, `settings.email.validation.*`).
 - The one remaining unverified claim is the **success** shape of `GetEmailIntegration.data`; Task 2 Step 1 is where it gets closed, and until then the decoder is tolerant rather than confident.
+
+---
+
+## Addendum — what the live contract changed (2026-12-17)
+
+The plan was executed in full, then smoked against staging with a real session. Four of its
+decisions were **wrong**, and the live answers replaced them. Each is recorded here so a reader of
+this plan is not misled by the assumptions it was written from.
+
+| Plan said | Live contract (measured) | Consequence |
+|---|---|---|
+| `password` is nullable in `EmailIntegrationInput` (D4: omit it when blank = "keep the stored one") | `password: String!` — a body without it is refused: *Field "password" of required type "String!" was not provided* | The password is required on every save and always sent. "Leave blank to keep the current password" cannot exist. |
+| The record reports whether a password is stored (`hasPassword`) | A configured record returns `"password": ""` — the value is never sent, so no such signal exists | `hasPassword` and the "password not entered" warning were removed rather than kept as an always-false fact. |
+| A tenant with no configuration reads as `data: null` with an inconclusive status | `{ status: "-1", msg: "Failure", data: null, desc: "Email integration not configured" }` — a conclusive failure whose wording says "not configured" | `isNotStoredMessage` had to learn that wording, or a fresh tenant lands on "could not load" with Save disabled and can never configure mail. |
+| `username` need not be validated | `username: String!`, and `buildGraphQLQuery` strips `""` — so a blank username removes the field and fails the mutation | The form requires a username. |
+
+The fixture `src/core/mocks/emailIntegration.payload.json` is now the payload **captured from the
+live endpoint** after a write, not a document-shaped guess.
+
+(The plan's own review note claimed `hasPassword` is part of the interface — the shipped code has
+no such field; see `src/core/types/emailIntegration.ts`.)
