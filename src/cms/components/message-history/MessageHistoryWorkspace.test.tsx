@@ -216,6 +216,22 @@ describe("sent list", () => {
     expect(text()).toContain("message_history.status.unknown");
   });
 
+  it("includes the outbound status in the row's accessible name", async () => {
+    // The row's aria-label REPLACES its text for assistive tech, so a status that is only a
+    // visual badge is a status a screen-reader user never receives.
+    hookResult = makeResult({ folder: "sent", items: [message({ status: 1 })] });
+    await render();
+    const row = one<HTMLButtonElement>("[role='list'] li button");
+    expect(row?.getAttribute("aria-label")).toContain("message_history.status.sent");
+  });
+
+  it("does not mention any status in an Inbox row's accessible name", async () => {
+    hookResult = makeResult({ items: [message({ status: 1 })] });
+    await render();
+    const row = one<HTMLButtonElement>("[role='list'] li button");
+    expect(row?.getAttribute("aria-label")).not.toContain("message_history.status.");
+  });
+
   it("renders the first recipient and a count for the rest", async () => {
     hookResult = makeResult({
       folder: "sent",

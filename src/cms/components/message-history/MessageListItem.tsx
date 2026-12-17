@@ -18,6 +18,7 @@ import {
   formatMessageTimestamp,
   primaryRecipient
 } from "@/cms/utils/caseMessageFormat";
+import { readOutboundStatus, shouldShowStatus } from "@/cms/utils/caseMessageStatus";
 import MessageStatusBadge from "./MessageStatusBadge";
 
 export interface MessageListItemProps {
@@ -39,11 +40,13 @@ const MessageListItem: React.FC<MessageListItemProps> = ({ item, folder, selecte
   const caseId = displayOrDash(item.caseId);
 
   // The accessible name spells out what the row says, so a screen reader hears a whole row
-  // rather than a bare sender.
+  // rather than a bare sender. It must include the STATUS: `aria-label` replaces the row's text
+  // for assistive tech, so a badge that is only drawn would otherwise never be announced.
   const accessibleName = [
     party,
     extraRecipients > 0 ? t("message_history.list.more_recipients").replace("_COUNT_", String(extraRecipients)) : "",
     subject,
+    shouldShowStatus(folder) ? t(readOutboundStatus(item.status).labelKey) : "",
     caseId,
     timestamp
   ]
