@@ -3386,3 +3386,52 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   event React listens for, not the one the prop is named after. And when a handler-based assertion
   fails, check whether the handler ran at all (spy on it) before suspecting its logic — a test that
   never reaches the code under test is indistinguishable from a bug in it.
+
+### An introspection printer that flattens `NON_NULL` invents an optional field
+
+- **Date:** 2026-12-17
+- **Mistake:** The contract for the Email integration input was read with a hand-written
+  introspection printer of the form
+  `${field.type.name ?? field.type.ofType?.name}`. It printed `password: String`, so the client
+  treated the password as optional and omitted the key whenever the field was blank — "leave blank
+  to keep the stored password". The first authenticated write proved otherwise:
+  `Field "password" of required type "String!" was not provided.` Every save from the new screen
+  would have failed, and the failure would have looked like a backend bug because the client's own
+  comment said the field was optional.
+- **Root Cause:** In GraphQL introspection a required field is `{ kind: "NON_NULL", ofType: {
+  name: "String" } }` — the scalar name lives one level DOWN, and the wrapper carries the `!`. The
+  printer's `??` fallback therefore resolved through the wrapper and silently dropped it. The output
+  looked like a complete type listing, which is exactly why nobody re-checked it: a schema dump is
+  read as authoritative, and this one had lost the only information that mattered.
+- **Correct Behavior:** Render the wrapper explicitly:
+  `kind === "NON_NULL" ? `${ofType.name}!` : kind === "LIST" ? `[${ofType.name}]` : name`, and
+  confirm against a real call — an actual write with the suspect field omitted, which answers with
+  the field name and its required type in one line.
+- **Prevention Rule:** Any tool that prints a remote schema must print nullability and list
+  wrappers, not just the underlying name; `name ?? ofType.name` on a GraphQL type ref is a bug, not
+  a fallback. And when a field's required-ness decides client behaviour (omit vs require), spend one
+  real request proving it: a schema dump that flattens wrappers is indistinguishable from one that
+  does not. Same family as "a validator that disagrees with the code it validates manufactures
+  defects" — here the probe manufactured an optional field.
+
+### An empty string is not a value in a GraphQL input — the mapper removes it before the server sees it
+
+- **Date:** 2026-12-17
+- **Mistake:** The Email settings form validated `host`, `port`, `fromEmail` and `password` but not
+  `username`, on the reasoning that a blank username is harmless. It is not: `username` is
+  `String!` and `buildGraphQLQuery` strips `""` from `variables.input`, so a blank username removed
+  the field entirely and the mutation was rejected at the schema layer — a failure attributed to the
+  server for a field the form had decided to allow empty.
+- **Root Cause:** Two layers of "absent" that look identical to a UI and are not identical to a
+  server. An empty string survives the browser, the RTK mutation and the JSON body, then disappears
+  in the mapper (`cleanedInput` drops `undefined`, `null` and `""` unless the endpoint lists the key
+  in `preserveInputFields`). Anything that is `String!` and empty therefore arrives as *missing*.
+- **Correct Behavior:** Every required input is validated non-empty in the form, whatever its
+  business meaning — the mapper's cleaning makes "empty" and "not supplied" the same thing on the
+  wire. Where an empty string genuinely means "clear this value", exempt the key with
+  `preserveInputFields` and say so at the endpoint, not at the call site.
+- **Prevention Rule:** Before shipping a form for a GraphQL mutation, list every `String!`/`Int!`
+  field of the input type and confirm the form refuses to submit it empty; a field the user may
+  leave blank on a required input is a save that fails for a reason no error message on screen
+  explains. Same family as "GraphQL input types are strict at EVERY nesting level" — that lesson is
+  about extra keys, this one about *missing* required keys, and both are invisible to `tsc`.
