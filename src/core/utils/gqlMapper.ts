@@ -32,6 +32,8 @@ import { GQL_AREA_IMPORT } from "@/cms/store/api/graphql/areaImportQueries";
 import { GQL_AREA_TEMPLATE } from "@/cms/store/api/graphql/areaTemplateQueries";
 import { GQL_ATTACHMENT } from "@/cms/store/api/graphql/attachmentQueries";
 import { GQL_CASE } from "@/cms/store/api/graphql/caseQueries";
+// Message History (CaseMessageHistory root) - Inbox/Sent over inbound+outbound emails.
+import { GQL_CASE_MESSAGE_HISTORY } from "@/cms/store/api/graphql/caseMessageHistoryQueries";
 import { GQL_CASE_HISTORY } from "@/cms/store/api/graphql/caseHistoryQueries";
 import { GQL_CASE_RESULT } from "@/cms/store/api/graphql/caseResultQueries";
 import { GQL_CASE_TYPE, GQL_CASE_SUB_TYPE } from "@/cms/store/api/graphql/caseTypeQueries";
@@ -97,6 +99,13 @@ const GQL_MAP: Record<string, GqlMapConfig | Record<string, GqlMapConfig>> = {
   ...GQL_AREA_TEMPLATE,
   ...GQL_ATTACHMENT,
   ...GQL_FORM,
+  // Message History. MUST stay ABOVE `...GQL_CASE`: `matchUrl` returns the FIRST key whose
+  // regex matches, and GQL_CASE's "/case/:id" compiles to ^/case/([^/]+)$, which also
+  // matches "/case/message-inbound" - registered after it, both List calls would be sent as
+  // GetCaseById with id="message-inbound". Property insertion order is what decides, so a
+  // later spread of the same key would NOT move it. See
+  // src/cms/store/api/graphql/caseMessageHistoryQueries.test.ts.
+  ...GQL_CASE_MESSAGE_HISTORY,
   ...GQL_CASE,
   ...GQL_CASE_HISTORY,
   ...GQL_CASE_RESULT,
