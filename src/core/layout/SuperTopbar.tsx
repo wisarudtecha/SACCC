@@ -169,6 +169,14 @@ const SuperTopbar = (
           name: t("navigation.super_app.topbar.more.menu.case.sub_menu.history"),
           path: "/cms/case/history",
           permission: permissions.hasPermission("case.view_history")
+        },
+        {
+          // Mirrors the sidebar's Message History entry. The topbar renders outside the cms
+          // router, so the path carries the mount prefix.
+          icon: <Mail />,
+          name: t("navigation.super_app.topbar.more.menu.case.sub_menu.message_history"),
+          path: "/cms/message-history",
+          permission: permissions.hasPermission("case.view_history")
         }
       ]
     },

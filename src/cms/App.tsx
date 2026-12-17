@@ -19,6 +19,7 @@ import { ProtectedRoute } from "@/core/components/auth/ProtectedRoute";
 import CasesAssignment from "@/cms/pages/Case/caseAssignment";
 import CaseDetailView from "@/cms/components/case/CaseDetailView";
 import CaseHistoryPage from "@/cms/pages/Case/CaseHistory";
+import MessageHistoryPage from "@/cms/pages/Case/MessageHistory";
 import CaseCreation from "@/cms/components/case/createCase/createCase";
 import CaseDetailViewSchedule from "@/cms/components/case/createCase/createCaseSchedule";
 
@@ -122,6 +123,17 @@ export default function CmsApp() {
           />
 
           <Route path="/case/history" element={<CaseHistoryPage />} />
+
+          {/* Message History (Inbox / Sent, read-only). ?caseId=<id> scopes it to one case;
+              no parameter is the global history. The backend scopes both by the bearer token. */}
+          <Route
+            path="/message-history"
+            element={
+              <ProtectedRoute requiredPermissions={["case.view_history"]}>
+                <MessageHistoryPage />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Case Management (Archived) */}
           <Route path="/case-assignment" element={<CasesAssignment />} />

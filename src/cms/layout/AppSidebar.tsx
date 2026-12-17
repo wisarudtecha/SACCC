@@ -124,6 +124,14 @@ const AppSidebar: React.FC = () => {
           path: "/case/history",
           permission: permissions.hasPermission("case.view_history"),
         },
+        {
+          // Message History: the read-only Inbox / Sent workspace over the case's email.
+          // Mirrored in SuperTopbar's "More" menu - both lists are hand-maintained, so keep
+          // them in step (see the anti-regression note on menu parity).
+          name: t("navigation.sidebar.main.case_management.nested.message_history"),
+          path: "/message-history",
+          permission: permissions.hasPermission("case.view_history"),
+        },
       ],
     },
     {

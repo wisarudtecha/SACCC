@@ -40,6 +40,7 @@ import { SearchableSelect } from "../SearchInput/SearchSelectInput"
 import { usePermissions, useToast } from "@/core/hooks"
 import { ToastContainer } from "@/core/components/crud/ToastContainer"
 import AssignOfficerModal from "../assignOfficer/singleAssignOfficer"
+import CaseMessageHistoryModal from "@/cms/components/message-history/CaseMessageHistoryModal"
 import { AssignmentModeNotice } from "../assignOfficer/AssignmentModeNotice"
 import { useOrgAssignmentMode } from "@/cms/components/admin/system-configuration/settings/useOrgAssignmentMode"
 import { readDeleteOutcome } from "@/core/utils/apiResponseStatus"
@@ -304,6 +305,8 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
     const { resolve: resolveAssignmentMode } = useOrgAssignmentMode();
     const assignmentChoiceForCase = resolveAssignmentMode(caseState?.caseType?.sTypeId ?? "");
     const [showAssignModal, setShowAssignModal] = useState(false);
+    // Read-only email history for this case, opened from the button beside "Assign Officer".
+    const [showMessageHistory, setShowMessageHistory] = useState(false);
     const [showCreateSupCase, setShowCreateSupCase] = useState(false);
     const [editFormData, setEditFormData] = useState<boolean>(false);
     const [assignedOfficers, setAssignedOfficers] = useState<Unit[]>([]);
@@ -1535,6 +1538,7 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                                     <CaseCard
                                         onAddSubCase={() => setShowCreateSupCase(true)}
                                         onAssignClick={() => setShowAssignModal(true)}
+                                        onMessageHistoryClick={() => setShowMessageHistory(true)}
                                         onEditClick={handleEditClick}
                                         caseData={sopData.data}
                                         editFormData={editFormData}
@@ -1726,6 +1730,11 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                 assignedOfficers={assignedOfficers}
                 canDispatch={sopData?.data?.dispatchStage?.data ? true : false}
                 sopUnitLists={sopData?.data?.unitLists || []}
+            />
+            <CaseMessageHistoryModal
+                isOpen={showMessageHistory}
+                onClose={() => setShowMessageHistory(false)}
+                caseId={initialCaseData?.caseId || ""}
             />
             <ConfirmationModal
                 isOpen={showCancelUnitModal}

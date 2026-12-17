@@ -9,6 +9,7 @@ import {
     ChevronDown,
     ChevronUp,
     Maximize2,
+    Mail,
 
 } from "lucide-react"
 
@@ -36,6 +37,8 @@ import { validateFile } from "@/cms/components/Attachment/AttachmentConv";
 interface CaseCardProps {
     onAddSubCase?: () => void;
     onAssignClick?: () => void;
+    /** Opens the read-only Message History (Inbox/Sent) for this case. */
+    onMessageHistoryClick?: () => void;
     onEditClick?: () => void;
     setCaseData?: React.Dispatch<React.SetStateAction<CaseDetails | undefined>>;
     caseData: CaseSop;
@@ -48,6 +51,7 @@ interface CaseCardProps {
 
 export const CaseCard: React.FC<CaseCardProps> = ({
     onAssignClick,
+    onMessageHistoryClick,
     onEditClick,
     caseData,
     editFormData,
@@ -258,6 +262,14 @@ export const CaseCard: React.FC<CaseCardProps> = ({
                         <Button onClick={onAssignClick} size="sm" className="bg-blue-600 hover:bg-blue-700 text-white ">
                             <User_Icon className="w-4 h-4" />
                             <span>{t("case.sop_card.assign_officer")}</span>
+                        </Button>}
+                    {/* Read-only history of this case's email. Deliberately gated on fewer
+                        conditions than Assign: a draft, a closed or a cancelled case all have a
+                        history worth reading, so the status guards above do not apply here. */}
+                    {permissions.hasPermission("case.view_history") && caseData.caseId && onMessageHistoryClick &&
+                        <Button onClick={onMessageHistoryClick} size="sm" variant="outline">
+                            <Mail className="w-4 h-4" />
+                            <span>{t("message_history.action.open")}</span>
                         </Button>}
                 </div>
             </div>
