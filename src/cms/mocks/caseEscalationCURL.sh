@@ -179,6 +179,47 @@ postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
 
 ---
 
+### GetCaseEscalationPreview
+
+#### REST API Endpoint: GET /api/v1/case/caseId/{caseId}/escalation-preview
+
+postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
+  --header 'Content-Type: application/json' \
+  --header 'Authorization: Bearer {{bearer_token_graphql}}' \
+  --body '{
+    "query": "query GetPreview($input: CaseEscalationPreviewInput!) { CaseEscalation { GetCaseEscalationPreview(input: $input) { status msg data desc } } }",
+    "variables": {
+      "input": {
+        "caseId": "D261215-00008"
+      }
+    }
+  }'
+  --response '{
+    "data": [
+      {
+        "channel": "email",
+        "orgId": "5c5a444c-1232-48ed-a1f7-298eb02b9c9c",
+        "caseId": "D261215-00008",
+        "email": {
+          "to": [
+            "nathamon.sawangpop@lotuss_.com",
+            "apiwat.jane@gmail.com"
+          ],
+          "cc": [
+            "sutthasinee.pongnumkul@lotuss_.com"
+          ],
+          "bcc": [],
+          "subject": "Accident + มินิ ซูเปอร์มาร์เก็ต_รามอินทรา + [Offline / Customer Service-อุบัติเหตุที่สาขา] [ภายในอาคาร] [พื้นที่ Mall โลตัสร้านเช่า] + D261215-00008 + Watee Thaiprasonk + มินิ ซูเปอร์มาร์เก็ต_รามอินทรา",
+          "body": "Case Number : D261215-00008\nCase Type : Accident + [Offline / Customer Service-อุบัติเหตุที่สาขา] [ภายในอาคาร] [พื้นที่ Mall โลตัสร้านเช่า]\nCase Origin : 01\nสาขา (Store) : มินิ ซูเปอร์มาร์เก็ต_รามอินทรา\nชื่อลูกค้า (Customer Name) : Watee Thaiprasonk\nหมายเลขบัตรประจำตัวประชาชน (ID card number) : 1234567890121\nหมายเลขโทรศัพท์ (Phone number) : 0899181637\nหมายเลขสมาชิก My Lotus's (Member number My Lotus's) :\nวันที่รับเรื่อง (Date/Time Opened) : 2026-12-15 06:41\nวันที่ครบกำหนด (End Time for SLA Formula) : 2026-12-15 14:41\nผู้รับเรื่อง (Name) : Apiwat Rodchuajeen\nรายละเอียด (Description) : ทดสอบ email escalation full loop (consumer+SMTP send)"
+        }
+      }
+    ],
+    "msg": "OK",
+    "status": "0"
+  }'
+
+---
+
 ## mutation
 
 ### SaveCaseEscalationRule
@@ -274,6 +315,47 @@ postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
     "variables": {
       "input": {
         "id": "63dd41e4-22aa-446d-8049-439d0245233b"
+      }
+    }
+  }'
+
+---
+
+### SendCaseEscalationManual
+
+#### REST API Endpoint: POST /api/v1/case/escalation-manual
+
+postman request POST 'https://cc-bff-stg.one-sky.ai/graphql' \
+  --header 'Content-Type: application/json' \
+  --header 'Authorization: Bearer {{bearer_token_graphql}}' \
+  --body '{
+    "query": "mutation SendManual($input: CaseEscalationManualInput!) { CaseEscalation { SendCaseEscalationManual(input: $input) { status msg data desc } } }",
+    "variables": {
+      "input": {
+        "channel": "email",
+        "caseId": "D261215-00008",
+        "email": {
+          "to": [
+            "nathamon.sawangpop@lotuss_.com",
+            "apiwat.jane@gmail.com"
+          ],
+          "cc": [
+            "sutthasinee.pongnumkul@lotuss_.com"
+          ],
+          "bcc": [],
+          "subject": "Accident + มินิ ซูเปอร์มาร์เก็ต_รามอินทรา + D261215-00008",
+          "body": "Case Number : D261215-00008\nCase Type : Accident\n..."
+        }
+      }
+    }
+  }'
+  --response '{
+    "CaseEscalation": {
+      "SendCaseEscalationManual": {
+        "status": "0",
+        "msg": "OK",
+        "data": null,
+        "desc": "published"
       }
     }
   }'
