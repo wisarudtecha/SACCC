@@ -244,7 +244,7 @@ const SendEmailPreviewMode: React.FC<SendEmailPreviewModeProps> = ({ caseId, sou
               <div className="flex flex-col gap-1">
                 <SendEmailBodyEditor
                   id={`preview-body-${selected.index}`}
-                  fieldLabel={t("message_history.send.field.body")}
+                  fieldLabel={t("message_history.send.field.body.label")}
                   value={bodyValue}
                   onChange={(next) => patchDraft({ body: next.html })}
                   source={source}

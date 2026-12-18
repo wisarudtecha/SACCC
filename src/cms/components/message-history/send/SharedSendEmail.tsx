@@ -63,7 +63,7 @@ const SharedSendEmail: React.FC<SharedSendEmailProps> = ({
           {modeButton("compose", "message_history.send.mode.compose")}
         </div>
         <p className="text-xs text-gray-500 dark:text-gray-400">
-          {t("message_history.send.scope_case").replace("_CASE_", caseId)}
+          {t("message_history.send.scope_case", { caseId })}
         </p>
       </div>
 

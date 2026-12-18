@@ -133,7 +133,7 @@ const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label htmlFor={id} className="text-sm font-medium text-gray-700 dark:text-gray-200">
-          {t("message_history.send.field.body")}
+          {t("message_history.send.field.body.label")}
         </label>
         {allowPlainText && (
           <div

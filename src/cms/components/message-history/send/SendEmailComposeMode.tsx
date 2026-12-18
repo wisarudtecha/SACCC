@@ -237,7 +237,7 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
             bodySlot={
               <SendEmailBodyEditor
                 id="send-email-body"
-                fieldLabel={t("message_history.send.field.body")}
+                fieldLabel={t("message_history.send.field.body.label")}
                 value={body}
                 onChange={(next) => {
                   setBody(next);

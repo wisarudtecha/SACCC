@@ -53,12 +53,12 @@ const SendEmailSubjectInput: React.FC<SendEmailSubjectInputProps> = ({
     <div className="flex flex-col gap-1">
       <div className="flex items-center justify-between gap-2">
         <label htmlFor={id} className="text-sm font-medium text-gray-700 dark:text-gray-200">
-          {t("message_history.send.field.subject")}
+          {t("message_history.send.field.subject.label")}
         </label>
         <PlaceholderSelector
           source={source}
           disabled={disabled}
-          fieldLabel={t("message_history.send.field.subject")}
+          fieldLabel={t("message_history.send.field.subject.label")}
           triggerClassName="h-8"
           onSelect={(token) => {
             // The chip input appends a separator space and keeps the caret after it; focus follows
@@ -72,7 +72,7 @@ const SendEmailSubjectInput: React.FC<SendEmailSubjectInputProps> = ({
       <PlaceholderChipInput
         ref={fieldRef}
         id={id}
-        ariaLabel={t("message_history.send.field.subject")}
+        ariaLabel={t("message_history.send.field.subject.label")}
         ariaDescribedBy={hintId}
         value={value}
         onChange={onChange}

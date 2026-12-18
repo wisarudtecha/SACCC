@@ -5423,6 +5423,102 @@
     }
   },
   "message_history": {
+    "send": {
+      "title": "发送邮件",
+      "subtitle": "就本工单发送一封邮件，每次发送都需要确认。",
+      "scope_case": "工单：{{caseId}}",
+      "action": {
+        "open": "发送邮件",
+        "send": "发送",
+        "close": "关闭发送邮件面板"
+      },
+      "mode": {
+        "label": "发送方式",
+        "preview": "使用升级预览",
+        "compose": "自行撰写"
+      },
+      "preview": {
+        "loading": "正在加载已准备好的邮件……",
+        "empty": "本工单没有启用中的升级层级，因此没有可预览的邮件。请改为自行撰写。",
+        "error": "无法加载升级预览。",
+        "retry": "重试",
+        "item_label": "邮件 {{index}}",
+        "recipients": "收件人：{{count}}",
+        "body_label": "邮件 {{index}} 正文",
+        "no_subject": "（无主题）",
+        "discard": "放弃我的修改"
+      },
+      "field": {
+        "required": "此字段为必填项。",
+        "invalid_email": "这不是有效的电子邮件地址。",
+        "duplicate_email": "该地址已在此字段中。",
+        "recipients_hint": "每输入一个地址后按 Enter。",
+        "placeholder_hint": "使用变量选择器插入数据字段，服务器会在发送时填入。",
+        "placeholder_remove": "移除数据字段 {{label}}",
+        "to": {
+          "label": "收件人",
+          "placeholder": "name@example.com"
+        },
+        "cc": {
+          "label": "抄送",
+          "placeholder": "name@example.com"
+        },
+        "bcc": {
+          "label": "密送",
+          "placeholder": "name@example.com"
+        },
+        "subject": {
+          "label": "主题",
+          "placeholder": "填写主题"
+        },
+        "body": {
+          "label": "邮件正文",
+          "placeholder": "填写正文"
+        }
+      },
+      "recipient": {
+        "add": "添加",
+        "remove": "移除 {{address}}"
+      },
+      "body": {
+        "mode": {
+          "label": "正文格式",
+          "html": "富文本",
+          "text": "纯文本",
+          "switch_hint": "切换为纯文本会保留文字，但会丢失格式。"
+        }
+      },
+      "template": {
+        "label": "邮件模板（可选）",
+        "none": "不使用模板——自行撰写正文",
+        "hint": "模板只会填充正文，主题仍是你输入的内容。",
+        "error": "无法加载邮件模板。",
+        "replace_body": "要用此模板替换当前正文吗？",
+        "replace_confirm": "替换正文",
+        "replace_keep": "保留我的"
+      },
+      "confirmation": {
+        "title": "确认发送此邮件？",
+        "body": "确认后邮件将离开本组织，且无法从此处撤回。",
+        "case": "工单",
+        "subject": "主题",
+        "recipients": "收件人",
+        "recipient_count": "收件人数",
+        "mode": "发送方式",
+        "cancel": "取消",
+        "send": "发送邮件"
+      },
+      "state": {
+        "ready": "未发送",
+        "sending": "发送中……",
+        "sent": "已发送",
+        "failed": "发送失败"
+      },
+      "result": {
+        "success": "邮件已发送。",
+        "failure": "邮件未发送。"
+      }
+    },
     "title": "消息历史",
     "subtitle_global": "全部案件",
     "scope_case": "案件: _CASE_",

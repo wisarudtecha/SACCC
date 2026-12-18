@@ -41,7 +41,7 @@ const SendEmailFields: React.FC<SendEmailFieldsProps> = ({
     <>
       <EmailRecipientInput
         id={`${idPrefix}-to`}
-        label={t("message_history.send.field.to")}
+        label={t("message_history.send.field.to.label")}
         value={draft.to}
         onChange={(to) => onPatch({ to })}
         error={errors.to}
@@ -51,7 +51,7 @@ const SendEmailFields: React.FC<SendEmailFieldsProps> = ({
       />
       <EmailRecipientInput
         id={`${idPrefix}-cc`}
-        label={t("message_history.send.field.cc")}
+        label={t("message_history.send.field.cc.label")}
         value={draft.cc}
         onChange={(cc) => onPatch({ cc })}
         error={errors.cc}
@@ -60,7 +60,7 @@ const SendEmailFields: React.FC<SendEmailFieldsProps> = ({
       />
       <EmailRecipientInput
         id={`${idPrefix}-bcc`}
-        label={t("message_history.send.field.bcc")}
+        label={t("message_history.send.field.bcc.label")}
         value={draft.bcc}
         onChange={(bcc) => onPatch({ bcc })}
         error={errors.bcc}

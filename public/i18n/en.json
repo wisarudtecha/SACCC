@@ -5991,6 +5991,102 @@
     }
   },
   "message_history": {
+    "send": {
+      "title": "Send email",
+      "subtitle": "Send one email about this case. Every send asks for confirmation.",
+      "scope_case": "Case: {{caseId}}",
+      "action": {
+        "open": "Send email",
+        "send": "Send",
+        "close": "Close the send email panel"
+      },
+      "mode": {
+        "label": "Sending mode",
+        "preview": "From escalation preview",
+        "compose": "Compose manually"
+      },
+      "preview": {
+        "loading": "Loading the prepared emails…",
+        "empty": "This case has no active escalation level, so there is nothing to preview. Compose an email instead.",
+        "error": "Could not load the escalation preview.",
+        "retry": "Try again",
+        "item_label": "Email {{index}}",
+        "recipients": "Recipients: {{count}}",
+        "body_label": "Email {{index}} body",
+        "no_subject": "(No subject)",
+        "discard": "Discard my changes"
+      },
+      "field": {
+        "required": "This field is required.",
+        "invalid_email": "That is not a valid email address.",
+        "duplicate_email": "That address is already in this field.",
+        "recipients_hint": "Press Enter after each address.",
+        "placeholder_hint": "Insert data fields with the placeholder picker; the server fills them in when it sends.",
+        "placeholder_remove": "Remove data field {{label}}",
+        "to": {
+          "label": "To",
+          "placeholder": "name@example.com"
+        },
+        "cc": {
+          "label": "CC",
+          "placeholder": "name@example.com"
+        },
+        "bcc": {
+          "label": "BCC",
+          "placeholder": "name@example.com"
+        },
+        "subject": {
+          "label": "Subject",
+          "placeholder": "Write a subject"
+        },
+        "body": {
+          "label": "Email body",
+          "placeholder": "Write your message"
+        }
+      },
+      "recipient": {
+        "add": "Add",
+        "remove": "Remove {{address}}"
+      },
+      "body": {
+        "mode": {
+          "label": "Body format",
+          "html": "Rich text",
+          "text": "Plain text",
+          "switch_hint": "Switching to plain text keeps the words and drops the formatting."
+        }
+      },
+      "template": {
+        "label": "Email template (optional)",
+        "none": "No template — write the body myself",
+        "hint": "A template fills the body only. The subject stays as you typed it.",
+        "error": "Could not load the email templates.",
+        "replace_body": "Replace your current body with this template?",
+        "replace_confirm": "Replace body",
+        "replace_keep": "Keep mine"
+      },
+      "confirmation": {
+        "title": "Send this email?",
+        "body": "The email leaves the organisation when you confirm. It cannot be recalled from here.",
+        "case": "Case",
+        "subject": "Subject",
+        "recipients": "To",
+        "recipient_count": "Recipients",
+        "mode": "Mode",
+        "cancel": "Cancel",
+        "send": "Send email"
+      },
+      "state": {
+        "ready": "Not sent",
+        "sending": "Sending…",
+        "sent": "Sent",
+        "failed": "Failed"
+      },
+      "result": {
+        "success": "Email sent.",
+        "failure": "The email was not sent."
+      }
+    },
     "title": "Message History",
     "subtitle_global": "All cases",
     "scope_case": "Case: _CASE_",
