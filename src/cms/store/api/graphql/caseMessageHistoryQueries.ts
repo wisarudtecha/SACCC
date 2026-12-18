@@ -25,6 +25,12 @@
 //    NOT in the schema and is normalised in `src/cms/utils/caseMessageResponse.ts` from a
 //    captured payload.
 //
+//    INBOUND AND OUTBOUND SHARE THAT RECORD SHAPE. The captured payload covers the outbound
+//    pair only; the backend has confirmed the inbound operations answer with the same
+//    structure, which is why the app has ONE model and one renderer. To measure it per
+//    environment, run `node scripts/probe-message-history.mjs` with a bearer token: it calls
+//    both directions and compares field names and types (never values).
+//
 // 2. `preserveInputFields: ["caseId"]` IS LOAD-BEARING. Global Message History is expressed
 //    as `caseId: ""` (the field must be present, not omitted), and `buildGraphQLQuery`'s
 //    empty-value strip drops `""` unless the endpoint declares it. Without this line the

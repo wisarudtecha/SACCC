@@ -18,6 +18,16 @@
 // The record shape is not in the schema (`data` is the generic `JSON` scalar). Everything below
 // is measured against the captured payload in `src/core/mocks/messageHistoryCURL.sh`, which
 // contains `to: null`, `cc: null`, `bcc: null` and `body: ""` on real rows.
+//
+// INBOUND AND OUTBOUND SHARE THIS STRUCTURE. The captured payload covers the outbound pair, and
+// the backend has confirmed the inbound operations answer with the same shape — which is why there
+// is one model and one set of readers here rather than two. `scripts/probe-message-history.mjs`
+// measures that per environment (it compares field names and types between the two directions and
+// prints no values, because rows carry personal data).
+//
+// A refused read measured on 2026-12-18 comes back as `status: "401"`, `msg: "Unauthorized"` and
+// `currentPage`/`pageSize`/`totalFiltered`/`totalPage` of `null` — caught by the envelope check
+// above, and the null counts fall back through `readCount`.
 import { hasHttpStyleEnvelopeFailure } from "@/core/utils/httpEnvelopeFailure";
 import type {
   CaseMessageContent,
