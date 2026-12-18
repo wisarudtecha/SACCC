@@ -16,9 +16,12 @@
 // Back through, and a single Back from a case detail must return here rather than to page 1.
 //
 // Permission (`case.view_history`) is enforced by the route in src/cms/App.tsx.
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { usePermissions } from "@/core/hooks/usePermissions";
 import MessageHistoryWorkspace from "@/cms/components/message-history/MessageHistoryWorkspace";
+import SendEmailDrawer from "@/cms/components/message-history/send/SendEmailDrawer";
+import { canSendEmail } from "@/cms/components/message-history/send/sendEmailPermission";
 import {
   readMessageHistoryParams,
   writeMessageHistoryParams
@@ -27,8 +30,13 @@ import type { MessageHistoryUrlState } from "@/cms/components/message-history/me
 
 const MessageHistoryPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
+  const permissions = usePermissions();
+  const [isSendOpen, setIsSendOpen] = useState(false);
 
   const caseId = (searchParams.get("caseId") ?? "").trim();
+  // Case-specific history may send; the global one may not (§2.1). The permission is checked here,
+  // where the session is known, so the workspace stays a plain component.
+  const canSend = caseId !== "" && canSendEmail(permissions.hasPermission);
 
   // Read once, at mount, by the workspace (its initial state). Recomputing on a later navigation
   // is harmless because the workspace ignores initials after mount.
@@ -58,7 +66,16 @@ const MessageHistoryPage: React.FC = () => {
         layout="page"
         initialState={initialState}
         onStateChange={handleStateChange}
+        onSendEmail={canSend ? () => setIsSendOpen(true) : undefined}
       />
+
+      {canSend && (
+        <SendEmailDrawer
+          isOpen={isSendOpen}
+          onClose={() => setIsSendOpen(false)}
+          caseId={caseId}
+        />
+      )}
     </div>
   );
 };

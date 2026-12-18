@@ -17,9 +17,36 @@ import type { I18nContextType } from "@/core/types/i18n";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** Whether the signed-in reader may send. The real hook needs an AuthProvider; this file does not. */
+let sendAllowed = true;
+
+vi.mock("@/core/hooks/usePermissions", () => ({
+  usePermissions: () => ({
+    hasPermission: (permission: string) => sendAllowed && permission === "settings.view"
+  })
+}));
+
+vi.mock("@/cms/components/message-history/send/SendEmailDrawer", () => ({
+  default: ({ isOpen }: { isOpen: boolean }) =>
+    isOpen ? <p data-testid="send-drawer">drawer</p> : null
+}));
+
 vi.mock("@/cms/components/message-history/MessageHistoryWorkspace", () => ({
-  default: ({ caseId, layout }: { caseId: string; layout?: string }) => (
-    <div data-testid="workspace" data-case-id={caseId} data-layout={layout ?? "page"} />
+  default: ({
+    caseId,
+    layout,
+    onSendEmail
+  }: {
+    caseId: string;
+    layout?: string;
+    onSendEmail?: () => void;
+  }) => (
+    <div
+      data-testid="workspace"
+      data-case-id={caseId}
+      data-layout={layout ?? "page"}
+      data-can-send={onSendEmail ? "yes" : "no"}
+    />
   )
 }));
 
@@ -60,6 +87,7 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
+  sendAllowed = true;
 });
 
 afterEach(async () => {
@@ -92,6 +120,40 @@ describe("MessageHistoryPage", () => {
       )
     );
     expect(workspace()?.getAttribute("data-case-id")).toBe("");
+  });
+
+  it("hands the workspace a send handler when the reader may send", async () => {
+    await mount(
+      withLanguage(
+        <MemoryRouter initialEntries={["/message-history?caseId=D261217-00002"]}>
+          <MessageHistoryPage />
+        </MemoryRouter>
+      )
+    );
+    expect(workspace()?.getAttribute("data-can-send")).toBe("yes");
+  });
+
+  it("hands it nothing without the permission", async () => {
+    sendAllowed = false;
+    await mount(
+      withLanguage(
+        <MemoryRouter initialEntries={["/message-history?caseId=D261217-00002"]}>
+          <MessageHistoryPage />
+        </MemoryRouter>
+      )
+    );
+    expect(workspace()?.getAttribute("data-can-send")).toBe("no");
+  });
+
+  it("stays read-only in the global context even for a reader who may send", async () => {
+    await mount(
+      withLanguage(
+        <MemoryRouter initialEntries={["/message-history"]}>
+          <MessageHistoryPage />
+        </MemoryRouter>
+      )
+    );
+    expect(workspace()?.getAttribute("data-can-send")).toBe("no");
   });
 
   it("treats a blank caseId parameter as the global context", async () => {

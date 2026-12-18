@@ -15,10 +15,13 @@
 //
 // `Modal` also wraps its children in an extra div, so the column layout lives on this component's
 // own root element rather than on `Modal`'s className.
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Modal } from "@/core/components/ui/modal";
+import { usePermissions } from "@/core/hooks/usePermissions";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import MessageHistoryWorkspace from "./MessageHistoryWorkspace";
+import SendEmailDrawer from "./send/SendEmailDrawer";
+import { canSendEmail } from "./send/sendEmailPermission";
 
 export interface CaseMessageHistoryModalProps {
   isOpen: boolean;
@@ -33,8 +36,14 @@ const CaseMessageHistoryModal: React.FC<CaseMessageHistoryModalProps> = ({
   caseId
 }) => {
   const { t } = useTranslation();
+  const permissions = usePermissions();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const [isSendOpen, setIsSendOpen] = useState(false);
+
+  // The permission is checked HERE, where the reader's session is known, not in the workspace: a
+  // history without a handler renders no send control at all.
+  const canSend = caseId.trim() !== "" && canSendEmail(permissions.hasPermission);
 
   useEffect(() => {
     if (isOpen) {
@@ -50,7 +59,8 @@ const CaseMessageHistoryModal: React.FC<CaseMessageHistoryModalProps> = ({
   }, [isOpen]);
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} className="max-w-6xl">
+    <>
+      <Modal isOpen={isOpen} onClose={onClose} className="max-w-6xl">
       <div
         ref={dialogRef}
         tabIndex={-1}
@@ -63,10 +73,25 @@ const CaseMessageHistoryModal: React.FC<CaseMessageHistoryModalProps> = ({
           {t("message_history.title")}
         </span>
         <div className="flex min-h-0 flex-1 flex-col">
-          <MessageHistoryWorkspace caseId={caseId} layout="modal" />
+          <MessageHistoryWorkspace
+            caseId={caseId}
+            layout="modal"
+            onSendEmail={canSend ? () => setIsSendOpen(true) : undefined}
+          />
         </div>
       </div>
-    </Modal>
+      </Modal>
+
+      {/* A sibling of the dialog, not a child: the drawer is its own overlay layer (z-index above the
+          dialog) and closing it must leave the history exactly where it was. */}
+      {canSend && (
+        <SendEmailDrawer
+          isOpen={isSendOpen}
+          onClose={() => setIsSendOpen(false)}
+          caseId={caseId}
+        />
+      )}
+    </>
   );
 };
 

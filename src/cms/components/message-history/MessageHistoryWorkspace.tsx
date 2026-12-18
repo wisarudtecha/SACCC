@@ -34,13 +34,20 @@ export interface MessageHistoryWorkspaceProps {
    * The page passes `setSearchParams(..., { replace: true })`; the modal passes nothing.
    */
   onStateChange?: (state: MessageHistoryUrlState) => void;
+  /**
+   * Opens the send surface. Passed only by a caller that has already checked the reader's permission
+   * and has a real case id; the workspace does not know about permissions, and a global history
+   * (`caseId: ""`) never renders the control however this is set.
+   */
+  onSendEmail?: () => void;
 }
 
 const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
   caseId,
   layout = "page",
   initialState,
-  onStateChange
+  onStateChange,
+  onSendEmail
 }) => {
   const { t } = useTranslation();
   const history = useMessageHistory({
@@ -124,12 +131,30 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
       {/* One column: title, then the scope beneath it. Side by side put the scope under the
           dialog's absolutely-positioned close button in the case modal. */}
       <header data-testid="message-history-header" className="flex flex-col gap-1">
-        <h2
-          id="message-history-title"
-          className="text-base font-semibold text-gray-900 dark:text-white"
-        >
-          {t("message_history.title")}
-        </h2>
+        <div className="flex items-start justify-between gap-3">
+          <h2
+            id="message-history-title"
+            className="min-w-0 text-base font-semibold text-gray-900 dark:text-white"
+          >
+            {t("message_history.title")}
+          </h2>
+          {/* Sending belongs to a CASE. The global history is read-only by design, so this renders on
+              a case scope only - and only when the caller, which owns the permission check, passed a
+              handler. */}
+          {isCaseScoped && onSendEmail && (
+            <button
+              type="button"
+              data-testid="message-history-send"
+              onClick={onSendEmail}
+              className="shrink-0 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600 focus:outline-hidden focus:ring-3 focus:ring-brand-500/30"
+            >
+              {t("message_history.send.action.open")}
+            </button>
+          )}
+        </div>
+
+        {/* The scope line stays UNDER the title: beside it in the dialog it sat beneath the
+            absolutely-positioned close button. */}
         <span data-testid="message-history-scope" className="text-xs text-gray-500 dark:text-gray-400">
           {isCaseScoped
             ? t("message_history.scope_case").replace("_CASE_", caseId)
