@@ -518,13 +518,31 @@ describe("independent panes", () => {
     expect(one("[data-testid='message-detail-pane']")?.className).toContain("max-h-[70vh]");
   });
 
-  it("fills the dialog with two panes that each keep their own height", async () => {
+  it("keeps the two panes' heights independent inside the dialog too", async () => {
+    // The screenshot showed the list box as tall as the detail box with a large empty area under a
+    // single row: `h-full` + `items-stretch` made one height out of two. Each pane now sizes to its
+    // own content and caps itself against the dialog's height.
     hookResult = makeResult({ items: [message()] });
     await render("D261217-00002", "modal");
     const grid = one("[data-testid='message-list-pane']")?.parentElement;
-    expect(grid?.className).toContain("md:items-stretch");
-    expect(one("[data-testid='message-list-pane']")?.className).toContain("h-full");
-    expect(one("[data-testid='message-detail-pane']")?.className).toContain("h-full");
+    expect(grid?.className).toContain("md:items-start");
+    expect(grid?.className).not.toContain("md:items-stretch");
+
+    const listPane = one("[data-testid='message-list-pane']")?.className ?? "";
+    const detailPane = one("[data-testid='message-detail-pane']")?.className ?? "";
+    for (const pane of [listPane, detailPane]) {
+      expect(pane).toContain("max-h-[calc(85vh-10rem)]");
+      expect(pane).not.toContain("h-full");
+    }
+  });
+
+  it("stops each pane's scroll from chaining to the page behind the dialog", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render("D261217-00002", "modal");
+    expect(one("[data-testid='message-detail-pane']")?.className).toContain("overscroll-contain");
+    expect(
+      one("[data-testid='message-list-pane'] [class*='overflow-y-auto']")?.className
+    ).toContain("overscroll-contain");
   });
 
   it("gives the list and the detail their own scroll containers", async () => {

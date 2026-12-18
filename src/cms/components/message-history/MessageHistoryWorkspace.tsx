@@ -90,25 +90,28 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
     ? `message_history.list.empty.${history.folder}`
     : `message_history.list.empty.global_${history.folder}`;
 
-  // The two panes are INDEPENDENT: `items-start` stops the grid stretching the shorter one to the
-  // taller one's height, and each pane caps itself at 70vh and scrolls on its own. Without the
-  // cap the page grew with the message and both halves scrolled together, so reading a long email
-  // scrolled the list out of view.
+  // The two panes are INDEPENDENT, on a page and in the dialog alike.
   //
-  // In the modal the panes fill the dialog instead (`h-full`), which is what a fixed-height
-  // dialog wants — each still owns its scrollbar, so the list footer and the message do not move
-  // together.
+  // `items-start` stops the grid stretching the shorter pane to the taller one's height — which is
+  // what made a one-row list as tall as its detail pane in the dialog. Each pane then sizes to its
+  // own content and caps itself, so a long message scrolls inside its own box instead of moving the
+  // list.
+  //
+  // The dialog cap is expressed against the dialog's own height (`h-[85vh]` in
+  // CaseMessageHistoryModal) minus its chrome — title, tabs, paddings and gaps, about 10rem — because
+  // a percentage cap resolves against a content-sized grid row, which is circular. Change one of the
+  // two and the other has to follow.
   const paneClasses = layout === "modal"
-    ? "grid min-h-0 flex-1 gap-3 overflow-hidden md:grid-cols-[minmax(17rem,22rem)_1fr] md:items-stretch"
+    ? "grid min-h-0 flex-1 content-start gap-3 overflow-hidden md:grid-cols-[minmax(17rem,22rem)_1fr] md:items-start"
     : "grid gap-3 md:grid-cols-[minmax(17rem,22rem)_1fr] md:items-start";
 
-  const listPaneClasses = layout === "modal"
-    ? "flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 dark:border-gray-800"
-    : "flex max-h-[70vh] min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 dark:border-gray-800";
+  const paneCap = layout === "modal" ? "max-h-[calc(85vh-10rem)]" : "max-h-[70vh]";
 
-  const detailPaneClasses = layout === "modal"
-    ? "h-full min-h-0 min-w-0 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-800"
-    : "max-h-[70vh] min-h-0 min-w-0 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-800";
+  const listPaneClasses =
+    `flex ${paneCap} min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 dark:border-gray-800`;
+
+  const detailPaneClasses =
+    `${paneCap} min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-lg border border-gray-200 dark:border-gray-800`;
 
   return (
     <section
@@ -144,7 +147,10 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
           data-testid="message-list-pane"
           className={listPaneClasses}
         >
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          {/* The rows live in their own scroller so the pagination below stays put while they
+              move, and `overscroll-contain` keeps a long list from scrolling the page behind the
+              dialog once it reaches its end. */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
             {history.listState === "loading" && (
               <p className="p-4 text-sm text-gray-500 dark:text-gray-400" aria-busy="true">
                 {t("message_history.list.loading")}
