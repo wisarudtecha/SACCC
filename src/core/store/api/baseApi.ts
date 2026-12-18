@@ -65,6 +65,12 @@ const commonTagTypes = [
   // (see the "Store"/"Organization" notes), and a later writer would otherwise
   // invalidate nothing.
   "GlobalVariable",
+  // caseMessageApi's outbound (Sent) list. Its reads carried no tag until escalation email could be
+  // sent: `sendCaseEscalationManual` invalidates this tag, so the Sent list refetches after a
+  // successful send - and its cache entry is dropped even while the Inbox folder is open, where the
+  // outbound query is `skip`ped. Registered here because a tag that is not in this list is silently
+  // inert (see the "Store"/"Organization" notes above).
+  "CaseMessage",
   "Files",
   "AppointmentType",
   "ServiceType",

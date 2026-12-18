@@ -40,6 +40,8 @@ import { GQL_CASE_TYPE, GQL_CASE_SUB_TYPE } from "@/cms/store/api/graphql/caseTy
 // Case Escalation Management (CMS): GetList/GetById/Save/Delete on the
 // CaseEscalationRule root - see the file for the introspected contract.
 import { GQL_CASE_ESCALATION } from "@/cms/store/api/graphql/caseEscalationQueries";
+// Escalation sending: the backend-prepared preview and the single-email manual send.
+import { GQL_CASE_ESCALATION_SEND } from "@/cms/store/api/graphql/caseEscalationSendQueries";
 import { GQL_DEVICE_IOT } from "@/cms/store/api/graphql/deviceIoTQueries";
 import { GQL_DISPATCH } from "@/cms/store/api/graphql/dispatchQueries";
 import { GQL_FORM } from "@/cms/store/api/graphql/formQueries";
@@ -106,6 +108,11 @@ const GQL_MAP: Record<string, GqlMapConfig | Record<string, GqlMapConfig>> = {
   // later spread of the same key would NOT move it. See
   // src/cms/store/api/graphql/caseMessageHistoryQueries.test.ts.
   ...GQL_CASE_MESSAGE_HISTORY,
+  // Escalation SENDING (preview + one-email manual send). Same reason as the block above: the
+  // preview url has one more segment than "/case/caseId/:id" so it could not collide, but
+  // "/case/escalation-manual" would match "/case/:id" if that entry ever gained a POST - and then
+  // a send would be answered by the wrong operation instead of failing loudly.
+  ...GQL_CASE_ESCALATION_SEND,
   ...GQL_CASE,
   ...GQL_CASE_HISTORY,
   ...GQL_CASE_RESULT,

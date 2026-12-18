@@ -48,7 +48,13 @@ export const caseMessageApi = baseApi.injectEndpoints({
       query: params => ({
         url: "/case/message-outbound",
         params
-      })
+      }),
+      // The ONLY tag in this feature, and only on the Sent list: escalation email can now be sent
+      // from a case (`sendCaseEscalationManual` in caseEscalationSendApi.ts invalidates it), and
+      // the backend writes the outbound record itself. It also covers the folder switch - an
+      // inactive query keeps serving its cached page, so without the invalidation a reader who
+      // sent from the Inbox folder could see a Sent list without their message.
+      providesTags: ["CaseMessage"]
     }),
 
     // `id` is the message UUID. The path param lands in `input.id` for `GetIdInput!`.
