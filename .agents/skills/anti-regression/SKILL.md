@@ -3553,3 +3553,28 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
 
 
 
+
+### "Fill the container" is a layout decision, not the tidy default
+
+- **Date:** 2026-12-18
+- **Mistake:** Requirement 7 (independent pane heights in the case modal) was implemented by making
+  both panes `h-full` inside a stretching grid, on the reasoning that a fixed-height dialog wants its
+  columns filled. The user's screenshot showed the consequence: a one-row email list drawn as tall as
+  its detail pane with a large empty area under the row. Third pass on the same requirement.
+- **Root Cause:** Equal-height columns look deliberate in a screenshot and are the browser's default
+  (`align-items: stretch`), so "fill the dialog" felt like the tidy choice — but the requirement was
+  about the two boxes being independent, and filling is the opposite of independent. The earlier fix
+  had already introduced `items-start` for the PAGE and deliberately removed it for the modal, so the
+  same component held two contradictory height policies side by side, and only one of them had been
+  looked at in a browser.
+- **Correct Behavior:** `md:items-start` + a per-pane cap in BOTH layouts, with the modal cap derived
+  from the dialog's own height (`max-h-[calc(85vh-10rem)]`, chrome subtracted) because a percentage
+  cap resolves against a content-sized grid row. Verified by measuring in the running app: 182px vs
+  605px with a short list, 605px vs 302px with a long one, and each scrollbar appearing only in the
+  pane that needs it.
+- **Prevention Rule:** When a requirement says two regions must be independent, no shared container
+  may give them one size — check the alignment rule (`items-*`, `align-self`, `h-full`) before writing
+  any other CSS, and write the cap per pane. If the same component serves two contexts, they get the
+  SAME height policy unless there is a measured reason otherwise; two policies is how a fixed one
+  comes back. And measure with a short AND a tall content case: one screenshot of one state proves
+  nothing about which box is driving the height.
