@@ -22,6 +22,7 @@ import { CaseTypeSubType } from "../interface/CaseType";
 import ProgressStepPreview from "./activityTimeline/caseActivityTimeline";
 import { cancelAndCloseStatus, CaseStatusInterface, closeStatus } from "../ui/status/status";
 import { CaseDetails, FileItem } from "@/cms/types/case";
+import CaseSendEmailButton from "./CaseSendEmailButton";
 import { mapSopToOrderedProgress } from "./sopStepTranForm";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import { CommentModal } from "../comment/commentModal";
@@ -39,6 +40,8 @@ interface CaseCardProps {
     onAssignClick?: () => void;
     /** Opens the read-only Message History (Inbox/Sent) for this case. */
     onMessageHistoryClick?: () => void;
+    /** Opens the shared Send Email drawer for this case. */
+    onSendEmailClick?: () => void;
     onEditClick?: () => void;
     setCaseData?: React.Dispatch<React.SetStateAction<CaseDetails | undefined>>;
     caseData: CaseSop;
@@ -52,6 +55,7 @@ interface CaseCardProps {
 export const CaseCard: React.FC<CaseCardProps> = ({
     onAssignClick,
     onMessageHistoryClick,
+    onSendEmailClick,
     onEditClick,
     caseData,
     editFormData,
@@ -254,6 +258,11 @@ export const CaseCard: React.FC<CaseCardProps> = ({
                     a history worth reading, so the status guards above do not apply here. */}
                 {permissions.hasPermission("case.view_history") && caseData.caseId && onMessageHistoryClick &&
                     <CaseMessageHistoryButton onClick={onMessageHistoryClick} />}
+                {/* Send Email, beside the history, from the SAME shared surface the history dialog
+                    opens. The button hides itself when the case id is blank or the reader lacks the
+                    escalation permission, so no gate is repeated here. */}
+                {caseData.caseId && onSendEmailClick &&
+                    <CaseSendEmailButton caseId={caseData.caseId} onClick={onSendEmailClick} />}
                 <div className="flex items-center justify-center space-x-1 sm:ml-auto">
                     {/* <Button onClick={undefined} size="sm" className="bg-blue-600 hover:bg-blue-700 text-white space-x-1 sm:ml-auto">
                         <CalendarRange className="w-4 h-4" />

@@ -41,6 +41,7 @@ import { usePermissions, useToast } from "@/core/hooks"
 import { ToastContainer } from "@/core/components/crud/ToastContainer"
 import AssignOfficerModal from "../assignOfficer/singleAssignOfficer"
 import CaseMessageHistoryModal from "@/cms/components/message-history/CaseMessageHistoryModal"
+import SendEmailDrawer from "@/cms/components/message-history/send/SendEmailDrawer"
 import { readCaseBackTarget } from "@/cms/utils/caseBackTarget"
 import { AssignmentModeNotice } from "../assignOfficer/AssignmentModeNotice"
 import { useOrgAssignmentMode } from "@/cms/components/admin/system-configuration/settings/useOrgAssignmentMode"
@@ -318,6 +319,8 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
     const [showAssignModal, setShowAssignModal] = useState(false);
     // Read-only email history for this case, opened from the button beside "Assign Officer".
     const [showMessageHistory, setShowMessageHistory] = useState(false);
+    // The shared Send Email drawer, opened from the case card's Send Email trigger.
+    const [showSendEmail, setShowSendEmail] = useState(false);
     const [showCreateSupCase, setShowCreateSupCase] = useState(false);
     const [editFormData, setEditFormData] = useState<boolean>(false);
     const [assignedOfficers, setAssignedOfficers] = useState<Unit[]>([]);
@@ -1550,6 +1553,7 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                                         onAddSubCase={() => setShowCreateSupCase(true)}
                                         onAssignClick={() => setShowAssignModal(true)}
                                         onMessageHistoryClick={() => setShowMessageHistory(true)}
+                                        onSendEmailClick={() => setShowSendEmail(true)}
                                         onEditClick={handleEditClick}
                                         caseData={sopData.data}
                                         editFormData={editFormData}
@@ -1745,6 +1749,13 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
             <CaseMessageHistoryModal
                 isOpen={showMessageHistory}
                 onClose={() => setShowMessageHistory(false)}
+                caseId={initialCaseData?.caseId || ""}
+            />
+            {/* The same shared drawer the case's Message History opens next to its tabs. Rendered as
+                its own instance so opening or closing one never disturbs the other. */}
+            <SendEmailDrawer
+                isOpen={showSendEmail}
+                onClose={() => setShowSendEmail(false)}
                 caseId={initialCaseData?.caseId || ""}
             />
             <ConfirmationModal
