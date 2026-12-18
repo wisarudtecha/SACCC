@@ -144,6 +144,9 @@ export const buildSendCaseEscalationInput = (
   }
 });
 
+/** How a caller surfaces the result. The drawer wires this to the application's toast stack. */
+export type SendEmailNotify = (type: "success" | "error", message: string) => void;
+
 export interface SendOutcome {
   ok: boolean;
   /** The server's own sentence, or `""` when it said nothing. */

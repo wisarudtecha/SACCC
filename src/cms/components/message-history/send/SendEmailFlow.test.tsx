@@ -147,12 +147,18 @@ const languageValue: I18nContextType = {
 let container: HTMLDivElement;
 let root: Root;
 let onSent: ReturnType<typeof vi.fn>;
+let notify: ReturnType<typeof vi.fn>;
 
 const Probe: React.FC = () => {
   void onSent;
+  void notify;
   return (
     <LanguageContext.Provider value={languageValue}>
-      <SharedSendEmail caseId="D261215-00008" onSent={onSent as unknown as () => void} />
+      <SharedSendEmail
+        caseId="D261215-00008"
+        onSent={onSent as unknown as () => void}
+        notify={notify as unknown as (type: "success" | "error", message: string) => void}
+      />
     </LanguageContext.Provider>
   );
 };
@@ -225,8 +231,9 @@ beforeEach(() => {
   root = createRoot(container);
   sentPayloads.length = 0;
   sendSpy.mockClear();
-  nextResult = { ok: true, value: { status: "0", msg: "Success", data: null, desc: "" } };
+  nextResult = { ok: true, value: { status: "0", msg: "OK", data: null, desc: "published" } };
   onSent = vi.fn();
+  notify = vi.fn();
 });
 
 afterEach(async () => {
@@ -305,7 +312,7 @@ describe("send confirmation", () => {
 });
 
 describe("send result", () => {
-  it("marks the item sent and stops offering a send control for it", async () => {
+  it("marks the item sent and refuses a second send of it", async () => {
     await render();
     await selectPreviewItem(1);
     await clickButtonContaining("message_history.send.action.send");
@@ -313,7 +320,11 @@ describe("send result", () => {
 
     expect(onSent).toHaveBeenCalledTimes(1);
     expect(text()).toContain("message_history.send.state.sent");
-    expect(buttonsMatching("message_history.send.action.send")).toHaveLength(0);
+    // The control stays where it is (the bottom of the form) but can no longer fire: one email was
+    // already sent in this session for this item, and there is no way to send it again by accident.
+    const sendButtons = buttonsMatching("message_history.send.action.send");
+    expect(sendButtons).toHaveLength(1);
+    expect(sendButtons[0].disabled).toBe(true);
   });
 
   it("keeps the draft and reports the server's sentence when the send is rejected", async () => {
@@ -343,6 +354,58 @@ describe("send result", () => {
 
     expect(text()).toContain("SMTP rejected");
     expect(bodyEditor().value).toBe("<p>keep me too</p>");
+  });
+
+  it("reports the send result to the caller so it can raise a toast", async () => {
+    await render();
+    await selectPreviewItem(1);
+    await clickButtonContaining("message_history.send.action.send");
+    await clickButtonContaining("message_history.send.confirmation.send");
+
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith("success", "message_history.send.result.success");
+  });
+
+  it("reports a rejected send as an error toast, with the server's own sentence", async () => {
+    nextResult = {
+      ok: true,
+      value: { status: "401", msg: "Unauthorized", data: null, desc: "Missing Authorization header" }
+    };
+    await render();
+    await selectPreviewItem(1);
+    await clickButtonContaining("message_history.send.action.send");
+    await clickButtonContaining("message_history.send.confirmation.send");
+
+    expect(notify).toHaveBeenCalledWith("error", "Unauthorized");
+  });
+
+  it("shows the confirmation subject with the case value, not the data-field token", async () => {
+    await render();
+    await selectPreviewItem(1);
+
+    const subject = container.querySelector<HTMLInputElement>("#preview-1-subject");
+    if (!subject) {
+      throw new Error("no subject field for the open item");
+    }
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+      setter?.call(subject, "Case {{cms.case.id}} needs attention");
+      subject.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+
+    await clickButtonContaining("message_history.send.action.send");
+
+    // Scoped to the confirmation: the SUBJECT FIELD still holds the stored token by design (the real
+    // component draws it as a badge; the stand-in here is a plain input), so a page-wide assertion
+    // would be measuring the field rather than the confirmation.
+    const confirmation = container.querySelector(
+      'section[aria-labelledby="send-email-confirmation-title"]'
+    );
+    if (!confirmation) {
+      throw new Error("the confirmation is not rendered");
+    }
+    expect(confirmation.textContent).toContain("Case D261215-00008 needs attention");
+    expect(confirmation.textContent).not.toContain("{{cms.case.id}}");
   });
 
   it("offers no bulk send anywhere", async () => {

@@ -13,12 +13,18 @@
 // send does not need the wire format.
 import React from "react";
 import { useTranslation } from "@/core/hooks/useTranslation";
+import { resolveTokenTextForDisplay } from "./placeholderDisplay";
 import type { SendEmailDraft } from "./previewDraftState";
 
 export interface SendEmailConfirmationProps {
   caseId: string;
   draft: SendEmailDraft;
   mode: "preview" | "compose";
+  /**
+   * `{{key}}` -> badge text for this case. The subject is shown as the reader will send it, so a data
+   * field shows its value here too - a confirmation that says "Case number" confirms nothing.
+   */
+  displayLabels?: Record<string, string>;
   isSending: boolean;
   onCancel: () => void;
   onConfirm: () => void;
@@ -28,6 +34,7 @@ const SendEmailConfirmation: React.FC<SendEmailConfirmationProps> = ({
   caseId,
   draft,
   mode,
+  displayLabels = {},
   isSending,
   onCancel,
   onConfirm
@@ -36,6 +43,7 @@ const SendEmailConfirmation: React.FC<SendEmailConfirmationProps> = ({
 
   const recipientCount = draft.to.length + draft.cc.length + draft.bcc.length;
   const primaryRecipients = draft.to.join(", ");
+  const subjectForDisplay = resolveTokenTextForDisplay(draft.subject, displayLabels, caseId);
 
   return (
     <section
@@ -61,7 +69,7 @@ const SendEmailConfirmation: React.FC<SendEmailConfirmationProps> = ({
         <dt className="font-medium text-gray-500 dark:text-gray-400">
           {t("message_history.send.confirmation.subject")}
         </dt>
-        <dd className="break-words text-gray-900 dark:text-gray-100">{draft.subject}</dd>
+        <dd className="break-words text-gray-900 dark:text-gray-100">{subjectForDisplay}</dd>
 
         <dt className="font-medium text-gray-500 dark:text-gray-400">
           {t("message_history.send.confirmation.recipients")}

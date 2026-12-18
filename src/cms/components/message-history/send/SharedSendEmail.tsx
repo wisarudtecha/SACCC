@@ -12,6 +12,7 @@
 import React, { useState } from "react";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import { useEmailPlaceholders } from "@/core/components/email-placeholder/useEmailPlaceholders";
+import type { SendEmailNotify } from "./sendEmailModel";
 import SendEmailComposeMode from "./SendEmailComposeMode";
 import SendEmailPreviewMode from "./SendEmailPreviewMode";
 
@@ -24,12 +25,15 @@ export interface SharedSendEmailProps {
   onSent: () => void;
   /** Which mode opens first. Preview when the backend can prepare one. */
   initialMode?: SendEmailMode;
+  /** Surfaces the send result (a toast, in the drawer). */
+  notify?: SendEmailNotify;
 }
 
 const SharedSendEmail: React.FC<SharedSendEmailProps> = ({
   caseId,
   onSent,
-  initialMode = "preview"
+  initialMode = "preview",
+  notify
 }) => {
   const { t } = useTranslation();
   const [mode, setMode] = useState<SendEmailMode>(initialMode);
@@ -69,9 +73,9 @@ const SharedSendEmail: React.FC<SharedSendEmailProps> = ({
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pe-1">
         {mode === "preview" ? (
-          <SendEmailPreviewMode caseId={caseId} source={source} onSent={onSent} />
+          <SendEmailPreviewMode caseId={caseId} source={source} onSent={onSent} notify={notify} />
         ) : (
-          <SendEmailComposeMode caseId={caseId} source={source} onSent={onSent} />
+          <SendEmailComposeMode caseId={caseId} source={source} onSent={onSent} notify={notify} />
         )}
       </div>
     </div>

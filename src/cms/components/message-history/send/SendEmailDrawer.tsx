@@ -21,6 +21,8 @@
 // history dialog already makes. Closing returns the focus, so the escape hatch exists.
 import React, { useEffect, useRef } from "react";
 import { X } from "lucide-react";
+import { ToastContainer } from "@/core/components/crud/ToastContainer";
+import { useToast } from "@/core/hooks/useToast";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import SharedSendEmail from "./SharedSendEmail";
 
@@ -37,6 +39,10 @@ const TITLE_ID = "send-email-drawer-title";
 
 const SendEmailDrawer: React.FC<SendEmailDrawerProps> = ({ isOpen, onClose, caseId, onSent }) => {
   const { t } = useTranslation();
+  // The result of a send has to be visible where the reader is looking: a toast over the drawer, and
+  // not a banner they might scroll away from. The stack lives here because this is the layer that is
+  // mounted for as long as the send is possible.
+  const { toasts, addToast, removeToast } = useToast();
   const panelRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -114,9 +120,11 @@ const SendEmailDrawer: React.FC<SendEmailDrawerProps> = ({ isOpen, onClose, case
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col p-4">
-          <SharedSendEmail caseId={caseId} onSent={() => onSent?.()} />
+          <SharedSendEmail caseId={caseId} onSent={() => onSent?.()} notify={addToast} />
         </div>
       </div>
+
+      <ToastContainer toasts={toasts} onRemove={removeToast} />
     </div>
   );
 };

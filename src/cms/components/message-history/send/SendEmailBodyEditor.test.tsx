@@ -171,8 +171,28 @@ describe("SendEmailBodyEditor", () => {
     expect(lastChange().html).toBe("<p>First line</p><p>Second &amp; last</p>");
   });
 
-  it("converts plain text to html when switching to rich mode, escaping it", async () => {
-    value = { mode: "text", html: "", text: "Line <one>\nLine two {{case.id}}" };
+  it("restores the RICH text unchanged when the plain view was not edited", async () => {
+    // The requirement: switching to Plain text and back must leave the rich document exactly as it
+    // was. The textarea was seeded with the readable text, so nothing in it counts as an edit.
+    value = { mode: "html", html: "<p><strong>Bold</strong> and <em>italic</em></p>", text: "" };
+    await render();
+    await clickMode("text");
+    const seeded = lastChange();
+    expect(seeded.mode).toBe("text");
+    expect(seeded.html).toBe("<p><strong>Bold</strong> and <em>italic</em></p>");
+
+    // Now the reader switches back without typing, from the value the component itself produced.
+    value = seeded;
+    await render();
+    await clickMode("html");
+    expect(lastChange()).toMatchObject({
+      mode: "html",
+      html: "<p><strong>Bold</strong> and <em>italic</em></p>"
+    });
+  });
+
+  it("converts an EDITED plain text into html, escaping it and keeping tokens", async () => {
+    value = { mode: "text", html: "<p>old</p>", text: "Line <one>\nLine two {{case.id}}" };
     await render();
     await clickMode("html");
 

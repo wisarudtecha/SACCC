@@ -20,7 +20,13 @@ import {
   useGetMessageTemplateByIdQuery,
   useGetMessageTemplatesQuery
 } from "@/core/store/api/messageTemplateApi";
-import { toMessageTemplate, toMessageTemplateList } from "@/core/utils/messageTemplate";
+import {
+  readMessageTemplateListTotals,
+  toMessageTemplate,
+  toMessageTemplateList
+} from "@/core/utils/messageTemplate";
+import EscalationTemplateSelect from "@/cms/components/admin/system-configuration/case-escalation/EscalationTemplateSelect";
+import { buildTokenDisplayMap } from "./placeholderDisplay";
 import { useEscalationPlaceholderLabels } from "@/cms/hooks/useEscalationPlaceholderLabels";
 import SendEmailBodyEditor, {
   resolveBodyHtml,
@@ -29,13 +35,19 @@ import SendEmailBodyEditor, {
 import SendEmailConfirmation from "./SendEmailConfirmation";
 import SendEmailFields from "./SendEmailFields";
 import type { SendEmailDraft } from "./previewDraftState";
-import { hasDraftErrors, validateSendEmailDraft, type SendEmailDraftErrors } from "./sendEmailModel";
+import {
+  hasDraftErrors,
+  validateSendEmailDraft,
+  type SendEmailDraftErrors,
+  type SendEmailNotify
+} from "./sendEmailModel";
 import { useSendEmailSubmission } from "./useSendEmailSubmission";
 
 export interface SendEmailComposeModeProps {
   caseId: string;
   source: EmailPlaceholderSource;
   onSent: () => void;
+  notify?: SendEmailNotify;
 }
 
 const EMPTY_DRAFT: SendEmailDraft = { to: [], cc: [], bcc: [], subject: "", body: "" };
@@ -44,10 +56,15 @@ const EMPTY_BODY: SendEmailBodyDraft = { mode: "html", html: "", text: "" };
 /** How many templates the picker offers. The list API is paginated and has no "all" contract. */
 const TEMPLATE_PAGE_SIZE = 50;
 
-const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, source, onSent }) => {
+const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, source, onSent, notify }) => {
   const { t } = useTranslation();
   const submission = useSendEmailSubmission(caseId);
   const labels = useEscalationPlaceholderLabels(source);
+  // Same rule as the preview mode: a badge shows the value this case makes known.
+  const displayLabels = useMemo(
+    () => buildTokenDisplayMap(labels, source.placeholders, caseId),
+    [caseId, labels, source.placeholders]
+  );
   const removeLabel = useMemo(
     () => (label: string) => t("message_history.send.field.placeholder_remove", { label }),
     [t]
@@ -66,6 +83,10 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
   });
   const templates = useMemo(
     () => toMessageTemplateList(templatesQuery.currentData?.data).filter((template) => template.active),
+    [templatesQuery.currentData]
+  );
+  const totalRecords = useMemo(
+    () => readMessageTemplateListTotals(templatesQuery.currentData, TEMPLATE_PAGE_SIZE).totalFiltered,
     [templatesQuery.currentData]
   );
 
@@ -139,37 +160,27 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
         setTemplateId(null);
         appliedRef.current = null;
         onSent();
-      }
+        notify?.("success", t("message_history.send.result.success"));
+      },
+      onFailure: (message) => notify?.("error", message || t("message_history.send.result.failure"))
     });
   };
 
   return (
     <div className="flex min-h-0 flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <label htmlFor="send-email-template" className="text-sm font-medium text-gray-700 dark:text-gray-200">
-          {t("message_history.send.template.label")}
-        </label>
-        <select
-          id="send-email-template"
-          data-testid="template-select"
-          value={templateId ?? ""}
-          disabled={submission.isSending}
-          onChange={(event) => chooseTemplate(event.target.value === "" ? null : event.target.value)}
-          className="h-10 rounded-lg border border-gray-300 bg-transparent px-3 text-sm text-gray-900 outline-hidden focus:border-brand-300 focus:ring-3 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-        >
-          <option value="">{t("message_history.send.template.none")}</option>
-          {templates.map((template) => (
-            <option key={template.id} value={template.id}>
-              {template.name}
-            </option>
-          ))}
-        </select>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
-          {templatesQuery.isError
-            ? t("message_history.send.template.error")
-            : t("message_history.send.template.hint")}
-        </p>
-      </div>
+      {/* The SHARED searchable template picker (the one the escalation form uses): the list is long
+          and a native select cannot be typed into. Choosing a template fills the BODY only. */}
+      <EscalationTemplateSelect
+        id="send-email-template"
+        label={t("message_history.send.template.label")}
+        value={templateId}
+        onChange={chooseTemplate}
+        templates={templates}
+        isLoading={templatesQuery.isLoading}
+        isError={templatesQuery.isError}
+        totalRecords={totalRecords}
+        disabled={submission.isSending}
+      />
 
       {pendingTemplateId && (
         <div
@@ -221,6 +232,7 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
           caseId={caseId}
           draft={submission.pendingDraft}
           mode="compose"
+          displayLabels={displayLabels}
           isSending={submission.isSending}
           onCancel={submission.cancel}
           onConfirm={() => void submission.confirm()}
@@ -233,6 +245,7 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
             errors={errors}
             onPatch={patchDraft}
             source={source}
+            displayLabels={displayLabels}
             disabled={submission.isSending}
             bodySlot={
               <SendEmailBodyEditor
@@ -244,7 +257,7 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
                   patchDraft({ body: resolveBodyHtml(next) });
                 }}
                 source={source}
-                labels={labels}
+                labels={displayLabels}
                 removeLabel={removeLabel}
                 hasError={errors.body === "required"}
                 disabled={submission.isSending}

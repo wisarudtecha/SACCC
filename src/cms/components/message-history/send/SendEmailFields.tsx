@@ -18,6 +18,8 @@ export interface SendEmailFieldsProps {
   errors: SendEmailDraftErrors;
   onPatch: (patch: Partial<SendEmailDraft>) => void;
   source: EmailPlaceholderSource;
+  /** `{{key}}` -> badge text, resolved for this case by the panel that owns it. */
+  displayLabels?: Record<string, string>;
   disabled?: boolean;
   /** The body editor, rendered last: recipients, subject, then the message. */
   bodySlot?: ReactNode;
@@ -29,6 +31,7 @@ const SendEmailFields: React.FC<SendEmailFieldsProps> = ({
   errors,
   onPatch,
   source,
+  displayLabels,
   disabled = false,
   bodySlot
 }) => {
@@ -73,6 +76,7 @@ const SendEmailFields: React.FC<SendEmailFieldsProps> = ({
       value={draft.subject}
       onChange={(nextSubject) => onPatch({ subject: nextSubject })}
       source={source}
+      displayLabels={displayLabels}
       disabled={disabled}
       hasError={errors.subject === "required"}
     />

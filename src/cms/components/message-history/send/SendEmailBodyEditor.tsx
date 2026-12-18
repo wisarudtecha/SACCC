@@ -85,11 +85,20 @@ const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
       return;
     }
     if (next === "text") {
-      // Keep the text the reader can see; the html stays in the value for the way back.
+      // Keep the html in the value AND seed the textarea with its readable text, so the two views can
+      // be compared and the rich one comes back unchanged.
       onChange({ ...value, mode: "text", text: htmlToPlainText(value.html) });
       return;
     }
-    onChange({ ...value, mode: "html", html: plainTextToHtml(value.text) });
+    // Back to rich text: when the plain text was never edited, restore the ORIGINAL document (bold,
+    // links, lists and all). Only an actually edited textarea is converted, because that text is what
+    // the reader meant to keep.
+    const wasEdited = value.text !== htmlToPlainText(value.html);
+    onChange({
+      ...value,
+      mode: "html",
+      html: wasEdited ? plainTextToHtml(value.text) : value.html
+    });
   };
 
   const insertIntoText = useCallback(

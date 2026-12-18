@@ -11,6 +11,7 @@
 // Everything the screen knows about querying lives in `useMessageHistory`; this file is layout and
 // the four states a list can be in (loading / empty / error / rows).
 import React, { useEffect, useRef } from "react";
+import { Send } from "lucide-react";
 import Button from "@/core/components/ui/button/Button";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import MessageDetail from "./MessageDetail";
@@ -120,13 +121,29 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
   const detailPaneClasses =
     `${paneCap} min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-lg border border-gray-200 dark:border-gray-800`;
 
+  // Sending belongs to a CASE, so the control renders on a case scope only - and only when the caller,
+  // which owns the permission check, passed a handler.
+  const sendAction = isCaseScoped && onSendEmail
+    ? (
+      <button
+        type="button"
+        data-testid="message-history-send"
+        onClick={onSendEmail}
+        className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white shadow-theme-xs transition hover:bg-brand-600 focus:outline-hidden focus:ring-3 focus:ring-brand-500/30"
+      >
+        <Send className="h-4 w-4" aria-hidden="true" />
+        {t("message_history.send.action.open")}
+      </button>
+    )
+    : null;
+
   return (
     <section
       data-testid="message-history-root"
       // In the dialog the workspace must OWN a bounded height, otherwise the grid's `flex-1`
       // divides a content-sized section and the dialog clips a long list instead of scrolling it.
       // On a page it grows with its content, which is what a page wants.
-      className={layout === "modal" ? "flex h-full min-h-0 flex-col gap-3" : "flex min-h-0 flex-col gap-3"}
+      className={layout === "modal" ? "relative flex h-full min-h-0 flex-col gap-3 pb-10" : "flex min-h-0 flex-col gap-3"}
     >
       {/* One column: title, then the scope beneath it. Side by side put the scope under the
           dialog's absolutely-positioned close button in the case modal. */}
@@ -138,19 +155,10 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
           >
             {t("message_history.title")}
           </h2>
-          {/* Sending belongs to a CASE. The global history is read-only by design, so this renders on
-              a case scope only - and only when the caller, which owns the permission check, passed a
-              handler. */}
-          {isCaseScoped && onSendEmail && (
-            <button
-              type="button"
-              data-testid="message-history-send"
-              onClick={onSendEmail}
-              className="shrink-0 rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600 focus:outline-hidden focus:ring-3 focus:ring-brand-500/30"
-            >
-              {t("message_history.send.action.open")}
-            </button>
-          )}
+          {/* On the page the action sits in the header. In the DIALOG it is rendered at the bottom
+              edge instead (see `sendAction` below), because the dialog's own close button owns the
+              top-right corner and a button placed here was hidden behind it. */}
+          {layout === "page" && sendAction}
         </div>
 
         {/* The scope line stays UNDER the title: beside it in the dialog it sat beneath the
@@ -217,6 +225,13 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
             />
           )}
         </div>
+
+        {/* Bottom-right of the dialog, clear of its close button and of both panes' own footers. */}
+        {layout === "modal" && sendAction && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-end">
+            <span className="pointer-events-auto">{sendAction}</span>
+          </div>
+        )}
 
         <div data-testid="message-detail-pane" className={detailPaneClasses}>
           <MessageDetail

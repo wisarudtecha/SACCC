@@ -24,6 +24,12 @@ export interface SendEmailSubjectInputProps {
   value: string;
   onChange: (next: string) => void;
   source: EmailPlaceholderSource;
+  /**
+   * `{{key}}` -> what the badge shows. The send screen passes the placeholder's VALUE where the case
+   * makes it known, so the reader checks the subject they will actually send; the label is only the
+   * fallback (see `placeholderDisplay.ts`).
+   */
+  displayLabels?: Record<string, string>;
   disabled?: boolean;
   hasError?: boolean;
 }
@@ -33,6 +39,7 @@ const SendEmailSubjectInput: React.FC<SendEmailSubjectInputProps> = ({
   value,
   onChange,
   source,
+  displayLabels,
   disabled = false,
   hasError = false
 }) => {
@@ -41,7 +48,8 @@ const SendEmailSubjectInput: React.FC<SendEmailSubjectInputProps> = ({
 
   // The SAME `{{key}}` -> label map the escalation subjects use (memoised there on the
   // placeholders and the language), so a badge reads the same on both surfaces.
-  const labels = useEscalationPlaceholderLabels(source);
+  const fallbackLabels = useEscalationPlaceholderLabels(source);
+  const labels = displayLabels ?? fallbackLabels;
   const removeLabel = useMemo(
     () => (label: string) => t("message_history.send.field.placeholder_remove", { label }),
     [t]
@@ -80,6 +88,8 @@ const SendEmailSubjectInput: React.FC<SendEmailSubjectInputProps> = ({
         removeLabel={removeLabel}
         disabled={disabled}
         hasError={hasError}
+        // Top-aligned and wrapping: a long subject has to read like the email it belongs to.
+        alignTop
         placeholder={t("message_history.send.field.subject.placeholder")}
       />
 

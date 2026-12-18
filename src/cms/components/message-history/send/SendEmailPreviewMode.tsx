@@ -21,7 +21,13 @@ import SendEmailBodyEditor, { type SendEmailBodyDraft } from "./SendEmailBodyEdi
 import SendEmailConfirmation from "./SendEmailConfirmation";
 import SendEmailFields from "./SendEmailFields";
 import { canSendPreviewItem, isDraftDirty, type PreviewSendStatus } from "./previewDraftState";
-import { hasDraftErrors, validateSendEmailDraft, type SendEmailDraftErrors } from "./sendEmailModel";
+import { buildTokenDisplayMap } from "./placeholderDisplay";
+import {
+  hasDraftErrors,
+  validateSendEmailDraft,
+  type SendEmailDraftErrors,
+  type SendEmailNotify
+} from "./sendEmailModel";
 import { useEscalationPreview } from "./useEscalationPreview";
 import { useSendEmailSubmission } from "./useSendEmailSubmission";
 
@@ -29,6 +35,7 @@ export interface SendEmailPreviewModeProps {
   caseId: string;
   source: EmailPlaceholderSource;
   onSent: () => void;
+  notify?: SendEmailNotify;
 }
 
 const STATUS_KEY: Record<PreviewSendStatus, string> = {
@@ -38,11 +45,17 @@ const STATUS_KEY: Record<PreviewSendStatus, string> = {
   failed: "message_history.send.state.failed"
 };
 
-const SendEmailPreviewMode: React.FC<SendEmailPreviewModeProps> = ({ caseId, source, onSent }) => {
+const SendEmailPreviewMode: React.FC<SendEmailPreviewModeProps> = ({ caseId, source, onSent, notify }) => {
   const { t } = useTranslation();
   const preview = useEscalationPreview(caseId);
   const submission = useSendEmailSubmission(caseId);
   const labels = useEscalationPlaceholderLabels(source);
+  // Badges show the VALUE this case makes known (the case id), and the label only where the value is
+  // not available to the frontend - never the `{{key}}` wire format.
+  const displayLabels = useMemo(
+    () => buildTokenDisplayMap(labels, source.placeholders, caseId),
+    [caseId, labels, source.placeholders]
+  );
   const removeLabel = useMemo(
     () => (label: string) => t("message_history.send.field.placeholder_remove", { label }),
     [t]
@@ -90,8 +103,12 @@ const SendEmailPreviewMode: React.FC<SendEmailPreviewModeProps> = ({ caseId, sou
       onSuccess: () => {
         preview.markStatus(clientId, "sent");
         onSent();
+        notify?.("success", t("message_history.send.result.success"));
       },
-      onFailure: () => preview.markStatus(clientId, "failed")
+      onFailure: (message) => {
+        preview.markStatus(clientId, "failed");
+        notify?.("error", message || t("message_history.send.result.failure"));
+      }
     });
   };
 
@@ -187,16 +204,7 @@ const SendEmailPreviewMode: React.FC<SendEmailPreviewModeProps> = ({ caseId, sou
                   )}
                 </button>
 
-                {isSelected && canSendPreviewItem(status) && (
-                  <button
-                    type="button"
-                    onClick={requestSend}
-                    disabled={submission.isSending}
-                    className="shrink-0 rounded-lg bg-brand-500 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-brand-600 focus:outline-hidden focus:ring-3 focus:ring-brand-500/30 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {t("message_history.send.action.send")}
-                  </button>
-                )}
+
               </div>
             </li>
           );
@@ -225,6 +233,7 @@ const SendEmailPreviewMode: React.FC<SendEmailPreviewModeProps> = ({ caseId, sou
           caseId={caseId}
           draft={submission.pendingDraft}
           mode="preview"
+          displayLabels={displayLabels}
           isSending={submission.isSending}
           onCancel={submission.cancel}
           onConfirm={() => void submission.confirm()}
@@ -248,7 +257,7 @@ const SendEmailPreviewMode: React.FC<SendEmailPreviewModeProps> = ({ caseId, sou
                   value={bodyValue}
                   onChange={(next) => patchDraft({ body: next.html })}
                   source={source}
-                  labels={labels}
+                  labels={displayLabels}
                   removeLabel={removeLabel}
                   allowPlainText={false}
                   hasError={errors.body === "required"}
@@ -269,6 +278,20 @@ const SendEmailPreviewMode: React.FC<SendEmailPreviewModeProps> = ({ caseId, sou
               </div>
             }
           />
+
+          {/* The send action sits at the BOTTOM of the form, the same place it sits in manual
+              compose: the reader fills the email in, then sends it. It is still one email - there is
+              no control anywhere that sends more than the open item. */}
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              onClick={requestSend}
+              disabled={submission.isSending || !canSendPreviewItem(selectedStatus)}
+              className="rounded-lg bg-brand-500 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-brand-600 focus:outline-hidden focus:ring-3 focus:ring-brand-500/30 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {t("message_history.send.action.send")}
+            </button>
+          </div>
         </div>
       )}
     </div>

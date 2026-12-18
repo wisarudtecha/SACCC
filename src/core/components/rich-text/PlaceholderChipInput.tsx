@@ -44,6 +44,15 @@ export interface PlaceholderChipInputProps {
   hasError?: boolean;
   ariaLabel: string;
   ariaDescribedBy?: string;
+  /**
+   * Draw the text from the TOP of the field instead of centring it vertically, and let it wrap.
+   *
+   * The escalation form uses the default (one centred line, scrolling sideways) because its subject
+   * sits in a dense grid of inputs. The send screen asks for the opposite: a subject the reader is
+   * about to check against the case, where a wrapped line has to start at the top of the box and read
+   * like a text area.
+   */
+  alignTop?: boolean;
 }
 
 /** The plain text of `value` as a one-paragraph document. */
@@ -68,7 +77,8 @@ const PlaceholderChipInput = forwardRef<PlaceholderChipInputHandle, PlaceholderC
       disabled = false,
       hasError = false,
       ariaLabel,
-      ariaDescribedBy
+      ariaDescribedBy,
+      alignTop = false
     },
     ref
   ) => {
@@ -185,20 +195,33 @@ const PlaceholderChipInput = forwardRef<PlaceholderChipInputHandle, PlaceholderC
 
     return (
       <div
-        className={`relative h-11 w-full overflow-hidden rounded-lg border bg-transparent px-4 text-sm shadow-theme-xs focus-within:ring-3 dark:bg-gray-900 ${
+        className={`relative w-full overflow-hidden rounded-lg border bg-transparent px-4 text-sm shadow-theme-xs focus-within:ring-3 dark:bg-gray-900 ${
+          alignTop ? "min-h-11 max-h-32 overflow-y-auto py-2.5" : "h-11"
+        } ${
           hasError
             ? "border-error-500 focus-within:border-error-300 focus-within:ring-error-500/20"
             : "border-gray-300 focus-within:border-brand-300 focus-within:ring-brand-500/20 dark:border-gray-700"
         } ${disabled ? "cursor-not-allowed opacity-40" : ""}`}
       >
-        {/* One line, no scrollbar: a subject that runs long scrolls horizontally
-            instead of growing the row. */}
-        <div className="flex h-full items-center overflow-x-auto whitespace-nowrap [&_.ProseMirror]:min-w-full [&_.ProseMirror]:outline-hidden">
+        {/* Default: one line, no scrollbar (a long subject scrolls sideways rather than growing the
+            row). `alignTop`: the text starts at the top and wraps, so a long subject reads like the
+            email it belongs to. */}
+        <div
+          className={
+            alignTop
+              ? "flex items-start whitespace-normal [&_.ProseMirror]:w-full [&_.ProseMirror]:outline-hidden [&_.ProseMirror]:break-words"
+              : "flex h-full items-center overflow-x-auto whitespace-nowrap [&_.ProseMirror]:min-w-full [&_.ProseMirror]:outline-hidden"
+          }
+        >
           <EditorContent editor={editor} />
         </div>
 
         {isEmpty && placeholder && (
-          <span className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-gray-400 dark:text-white/30">
+          <span
+            className={`pointer-events-none absolute inset-x-4 text-gray-400 dark:text-white/30 ${
+              alignTop ? "top-2.5" : "inset-y-0 flex items-center"
+            }`}
+          >
             {placeholder}
           </span>
         )}

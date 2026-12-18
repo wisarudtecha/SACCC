@@ -132,6 +132,32 @@ vi.mock("@/core/components/rich-text/PlaceholderChipInput", () => ({
   )
 }));
 
+// The template picker is the SHARED searchable one (a CustomizableSelect listbox). Its own behaviour
+// belongs to its own suite, so it is stood in for here by a native select with the same contract.
+vi.mock("@/cms/components/admin/system-configuration/case-escalation/EscalationTemplateSelect", () => ({
+  default: ({
+    value,
+    onChange,
+    templates
+  }: {
+    value: string | null;
+    onChange: (next: string | null) => void;
+    templates: { id: string; name: string }[];
+  }) => (
+    <select
+      data-testid="template-select"
+      value={value ?? ""}
+      onChange={(event) => onChange(event.target.value === "" ? null : event.target.value)}
+    >
+      <option value="">none</option>
+      {templates.map((template) => (
+        <option key={template.id} value={template.id}>
+          {template.name}
+        </option>
+      ))}
+    </select>
+  )
+}));
 vi.mock("@/core/components/email-placeholder/PlaceholderSelector", () => ({
   default: () => <button type="button" data-testid="placeholder-trigger">placeholder</button>
 }));
@@ -317,7 +343,8 @@ describe("preview drafts", () => {
     await clickButtonContaining("message_history.send.mode.compose");
 
     expect(previewCalls.length).toBe(before);
-    expect(findByText("message_history.send.template.label")).not.toBeNull();
+    // The compose form is there (its template picker stands in for the shared searchable one).
+    expect(container.querySelector('[data-testid="template-select"]')).not.toBeNull();
   });
 });
 
