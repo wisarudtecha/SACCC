@@ -58,9 +58,32 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
   const onStateChangeRef = useRef(onStateChange);
   onStateChangeRef.current = onStateChange;
 
+  // What this screen last reported upwards. A url that no longer matches it changed from the
+  // OUTSIDE — a menu entry linking to the bare path, or a hand-edited address — and the screen must
+  // adopt it. Comparing against the reported state (not against the current props) is what keeps a
+  // user's own page switch from being reverted by a momentarily stale url.
+  const reportedRef = useRef<MessageHistoryUrlState | null>(initialState ?? null);
+
   useEffect(() => {
     onStateChangeRef.current?.({ folder, page, pageSize, messageId: selectedId });
+    reportedRef.current = { folder, page, pageSize, messageId: selectedId };
   }, [folder, page, pageSize, selectedId]);
+
+  const { restore } = history;
+  useEffect(() => {
+    if (!initialState) {
+      return;
+    }
+    const reported = reportedRef.current;
+    const unchanged = reported
+      && reported.folder === initialState.folder
+      && reported.page === initialState.page
+      && reported.pageSize === initialState.pageSize
+      && reported.messageId === initialState.messageId;
+    if (!unchanged) {
+      restore(initialState);
+    }
+  }, [initialState, restore]);
 
   const isCaseScoped = caseId.trim() !== "";
   const emptyCopyKey = isCaseScoped

@@ -23,6 +23,7 @@ const setPageSpy = vi.fn();
 const setPageSizeSpy = vi.fn();
 const selectSpy = vi.fn();
 const retrySpy = vi.fn();
+const restoreSpy = vi.fn();
 
 let hookResult: UseMessageHistoryResult;
 
@@ -46,6 +47,7 @@ const makeResult = (
   detailState: "idle",
   detailError: "",
   retry: retrySpy,
+  restore: restoreSpy,
   ...overrides
 });
 
@@ -163,6 +165,7 @@ beforeEach(() => {
   setPageSizeSpy.mockClear();
   selectSpy.mockClear();
   retrySpy.mockClear();
+  restoreSpy.mockClear();
   hookResult = makeResult();
   caseId = "";
   container = document.createElement("div");
@@ -696,5 +699,49 @@ describe("modal header and height", () => {
 
     await render("", "page");
     expect(one("[data-testid='message-history-root']")?.className).not.toContain("h-full");
+  });
+});
+
+describe("external state change", () => {
+  it("adopts a position that changed from outside, like the menu entry's bare path", async () => {
+    // What the browser showed: clicking the menu entry emptied the url while the screen kept its
+    // old folder and open message, because initials were read only at mount.
+    // The mocked hook mirrors the restored position, exactly as the real one seeds itself from it.
+    hookResult = makeResult({
+      folder: "sent",
+      page: 2,
+      pageSize: 20,
+      selectedId: "m-1",
+      items: [message()]
+    });
+    await render("", "page", {
+      initial: { folder: "sent", page: 2, pageSize: 20, messageId: "m-1" }
+    });
+    restoreSpy.mockClear();
+
+    // The url is reduced to the bare path; the screen is still showing the old position.
+    await render("", "page", {
+      initial: { folder: "inbox", page: 1, pageSize: 10, messageId: null }
+    });
+    expect(restoreSpy).toHaveBeenCalledWith({
+      folder: "inbox",
+      page: 1,
+      pageSize: 10,
+      messageId: null
+    });
+  });
+
+  it("does not adopt anything while the url agrees with the screen", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render("", "page", {
+      initial: { folder: "inbox", page: 1, pageSize: 10, messageId: null }
+    });
+    restoreSpy.mockClear();
+
+    // Same url reported again (the page writes it on mount) -> no adoption.
+    await render("", "page", {
+      initial: { folder: "inbox", page: 1, pageSize: 10, messageId: null }
+    });
+    expect(restoreSpy).not.toHaveBeenCalled();
   });
 });

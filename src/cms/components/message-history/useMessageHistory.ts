@@ -37,6 +37,7 @@ import {
   readCaseMessageRecord
 } from "@/cms/utils/caseMessageResponse";
 import type { CaseMessageHistoryItem, MessageFolder } from "@/cms/types/caseMessage";
+import type { MessageHistoryUrlState } from "./messageHistoryUrl";
 
 /** Ten per page, matching the API's documented default. */
 export const DEFAULT_PAGE_SIZE = 10;
@@ -64,6 +65,12 @@ export interface UseMessageHistoryResult {
   pageSize: number;
   setPage: (page: number) => void;
   setPageSize: (size: number) => void;
+  /**
+   * Adopt a position that came from outside — the url changed under the screen, e.g. the reader
+   * clicked the menu entry, which links to the bare path. Without this the url would reset while
+   * the component kept its old folder and open message.
+   */
+  restore: (state: MessageHistoryUrlState) => void;
   items: CaseMessageHistoryItem[];
   totalFiltered: number;
   totalPage: number;
@@ -221,6 +228,23 @@ export const useMessageHistory = ({
     setSelectedId(isUsableId(id) ? id : null);
   }, []);
 
+  /**
+   * Adopt a position from the url.
+   *
+   * `scopeRef` is updated FIRST so the reset effect below sees "the scope did not change" and does
+   * not immediately clear the page and selection this call just set. That is the difference between
+   * a restore and a scope change, and it is why the two live together.
+   */
+  const restore = useCallback((state: MessageHistoryUrlState) => {
+    scopeRef.current = { caseId, folder: state.folder };
+    setFolderState(state.folder);
+    setPageState(Number.isFinite(state.page) && state.page >= 1 ? Math.trunc(state.page) : 1);
+    setPageSizeState(
+      Number.isFinite(state.pageSize) && state.pageSize > 0 ? Math.trunc(state.pageSize) : DEFAULT_PAGE_SIZE
+    );
+    setSelectedId(isUsableId(state.messageId) ? state.messageId : null);
+  }, [caseId]);
+
   const retry = useCallback(() => {
     if (folder === "inbox") {
       void inboundQuery.refetch();
@@ -251,6 +275,7 @@ export const useMessageHistory = ({
     pageSize,
     setPage,
     setPageSize,
+    restore,
     items: listPage?.items ?? [],
     totalFiltered: listPage?.totalFiltered ?? 0,
     totalPage: listPage?.totalPage ?? 1,

@@ -514,3 +514,31 @@ describe("restored from the URL", () => {
     expect(result().page).toBe(1);
   });
 });
+
+describe("restore from outside", () => {
+  it("adopts the four values without the scope effect clearing them", async () => {
+    await render("");
+    await act(async () => {
+      result().restore({ folder: "sent", page: 2, pageSize: 20, messageId: "m-3" });
+    });
+    await flush();
+    expect(result().folder).toBe("sent");
+    expect(result().page).toBe(2);
+    expect(result().pageSize).toBe(20);
+    expect(result().selectedId).toBe("m-3");
+    // The restored page is what the outbound request asks for, i.e. the reset effect did not fire.
+    expect(outboundCalls.at(-1)).toEqual({ caseId: "", start: 20, length: 20, pageSize: 20 });
+  });
+
+  it("restores to the defaults when the url is emptied", async () => {
+    await render("", { initialFolder: "sent", initialPage: 3, initialMessageId: "m-1" });
+    await act(async () => {
+      result().restore({ folder: "inbox", page: 1, pageSize: 10, messageId: null });
+    });
+    await flush();
+    expect(result().folder).toBe("inbox");
+    expect(result().page).toBe(1);
+    expect(result().selectedId).toBeNull();
+    expect(result().detailState).toBe("idle");
+  });
+});
