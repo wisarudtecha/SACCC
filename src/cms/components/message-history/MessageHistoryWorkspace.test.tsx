@@ -9,6 +9,7 @@
 import { act } from "react";
 import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageContext } from "@/core/context/LanguageContextObject";
 import type { I18nContextType } from "@/core/types/i18n";
@@ -98,14 +99,16 @@ let initialState: { folder: "inbox" | "sent"; page: number; pageSize: number; me
 let onStateChange: ((state: unknown) => void) | undefined;
 
 const Probe: React.FC = () => (
-  <LanguageContext.Provider value={languageValue}>
+  <MemoryRouter>
+    <LanguageContext.Provider value={languageValue}>
     <MessageHistoryWorkspace
       caseId={caseId}
       layout={layout}
       initialState={initialState}
-      onStateChange={onStateChange}
-    />
-  </LanguageContext.Provider>
+        onStateChange={onStateChange}
+      />
+    </LanguageContext.Provider>
+  </MemoryRouter>
 );
 
 const flush = async (): Promise<void> => {
@@ -620,5 +623,45 @@ describe("URL state plumbing", () => {
     await render("D261217-00002", "modal");
     expect(lastHookArgs.initialFolder).toBeUndefined();
     expect(lastHookArgs.initialMessageId).toBeUndefined();
+  });
+});
+
+describe("case id", () => {
+  const readyDetail = () =>
+    makeResult({
+      items: [message({ id: "m-1" })],
+      selectedId: "m-1",
+      detail: message({ id: "m-1", caseId: "D261217-00002" }),
+      detailState: "ready"
+    });
+
+  it("links the case id in the detail to the case screen, carrying the origin", async () => {
+    hookResult = readyDetail();
+    await render();
+    const link = one<HTMLAnchorElement>("[data-testid='message-detail-pane'] a");
+    expect(link).not.toBeNull();
+    expect(link?.getAttribute("href")).toContain("/cms/case/D261217-00002");
+    expect(link?.getAttribute("href")).toContain("from=message-history");
+  });
+
+  it("keeps the case id on the list row as text, never a nested link", async () => {
+    // A link cannot live inside the row's button: the browser would have to choose which control
+    // the click belongs to, and it chooses the button.
+    hookResult = makeResult({ items: [message({ caseId: "D261217-00002" })] });
+    await render();
+    const row = one("[role='list'] li button");
+    expect(row?.textContent).toContain("D261217-00002");
+    expect(row?.querySelector("a")).toBeNull();
+  });
+
+  it("does not link a blank case id", async () => {
+    hookResult = makeResult({
+      items: [message({ id: "m-1" })],
+      selectedId: "m-1",
+      detail: message({ id: "m-1", caseId: "" }),
+      detailState: "ready"
+    });
+    await render();
+    expect(one("[data-testid='message-detail-pane'] a")).toBeNull();
   });
 });

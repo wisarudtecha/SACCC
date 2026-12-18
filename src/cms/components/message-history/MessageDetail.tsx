@@ -9,12 +9,14 @@
 // through MessageBodyRenderer, which is the only thing in the application that renders message
 // markup.
 import React from "react";
+import { Link } from "react-router-dom";
 import Button from "@/core/components/ui/button/Button";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import type { CaseMessageHistoryItem, MessageFolder } from "@/cms/types/caseMessage";
 import { displayOrDash, formatMessageTimestamp, readRecipientList } from "@/cms/utils/caseMessageFormat";
 import { shouldShowStatus } from "@/cms/utils/caseMessageStatus";
 import { readChannelLabel } from "@/cms/utils/caseMessageChannel";
+import { buildCaseDetailPath } from "@/cms/utils/caseBackTarget";
 import MessageBodyRenderer from "./MessageBodyRenderer";
 import MessageRecipients from "./MessageRecipients";
 import MessageStatusBadge from "./MessageStatusBadge";
@@ -105,7 +107,24 @@ const MessageDetail: React.FC<MessageDetailProps> = ({ item, folder, state, erro
         />
         <MessageRecipients labelKey="message_history.detail.cc" value={joinRecipients(item.data.cc)} />
         <MessageRecipients labelKey="message_history.detail.bcc" value={joinRecipients(item.data.bcc)} />
-        <MessageRecipients labelKey="message_history.detail.case" value={item.caseId} />
+        {/* The one link in this screen: to the case the message belongs to. It carries
+            `from=message-history` so that screen's own Back button returns here. The conversation
+            is preserved because THIS screen's position lives in its url, not in memory. */}
+        <div className="flex gap-2 text-sm">
+          <span className="w-16 shrink-0 text-gray-500 dark:text-gray-400">
+            {t("message_history.detail.case")}
+          </span>
+          {item.caseId.trim() === "" ? (
+            <span className="min-w-0 break-words text-gray-700 dark:text-gray-200">-</span>
+          ) : (
+            <Link
+              to={buildCaseDetailPath(item.caseId)}
+              className="min-w-0 break-words text-brand-600 underline decoration-dotted hover:text-brand-700 dark:text-brand-400 dark:hover:text-brand-300"
+            >
+              {item.caseId}
+            </Link>
+          )}
+        </div>
         <MessageRecipients
           labelKey="message_history.detail.date"
           value={formatMessageTimestamp(item.createdAt)}

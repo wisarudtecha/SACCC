@@ -41,6 +41,7 @@ import { usePermissions, useToast } from "@/core/hooks"
 import { ToastContainer } from "@/core/components/crud/ToastContainer"
 import AssignOfficerModal from "../assignOfficer/singleAssignOfficer"
 import CaseMessageHistoryModal from "@/cms/components/message-history/CaseMessageHistoryModal"
+import { readCaseBackTarget } from "@/cms/utils/caseBackTarget"
 import { AssignmentModeNotice } from "../assignOfficer/AssignmentModeNotice"
 import { useOrgAssignmentMode } from "@/cms/components/admin/system-configuration/settings/useOrgAssignmentMode"
 import { readDeleteOutcome } from "@/core/utils/apiResponseStatus"
@@ -266,13 +267,23 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
     const permissions = usePermissions();
     const caseStatus = JSON.parse(localStorage.getItem("caseStatus") ?? "[]") as CaseStatusInterface[]
     const navigate = useNavigate()
+    // Read before `handleBack` so the callback can depend on it: the case screen is reached from
+    // several places, and only one of them wants Back to return to the previous entry.
+    const [searchParams] = useSearchParams();
     const handleBack = useCallback(() => {
         if (onBack) {
             onBack();
-        } else {
-            navigate('/cms/case/assignment');
+            return;
         }
-    }, [onBack, navigate]);
+        // Arrived from Message History: its folder, page and open message live in ITS url, so one
+        // step back restores the conversation exactly. Every other entry point keeps going to the
+        // case assignment list.
+        if (readCaseBackTarget(searchParams.toString()) === "history") {
+            navigate(-1);
+            return;
+        }
+        navigate('/cms/case/assignment');
+    }, [onBack, navigate, searchParams]);
 
     const fileInputRef = useRef<HTMLInputElement>(null);
     const handleButtonClick = () => {
@@ -293,7 +304,7 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
     const { caseId: paramCaseId } = useParams<{ caseId: string }>();
     // Mention deep-link target: /case/:caseId?commentId=<id> opens the
     // comment section and scrolls to that exact comment.
-    const [searchParams] = useSearchParams();
+    // (`searchParams` itself is declared above, beside handleBack, which depends on it.)
     const highlightCommentId = searchParams.get("commentId") ?? undefined;
     // eslint-disable-next-line react-hooks/exhaustive-deps
     const initialCaseData: CaseEntity | undefined = caseData || (paramCaseId ? { caseId: paramCaseId } as CaseEntity : undefined);
