@@ -5,7 +5,6 @@
 // this component rather than in `sopCard`, so the card can render it unconditionally and a missing
 // permission cannot leak a control the backend would refuse.
 import { act } from "react";
-import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageContext } from "@/core/context/LanguageContextObject";
