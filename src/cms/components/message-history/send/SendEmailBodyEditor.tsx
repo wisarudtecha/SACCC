@@ -54,6 +54,12 @@ export interface SendEmailBodyEditorProps {
   removeLabel: (label: string) => string;
   disabled?: boolean;
   hasError?: boolean;
+  /**
+   * Whether the reader may switch to plain text. Off for a preview email, whose body the backend
+   * produced as HTML: offering a "plain text" view of it would invite a conversion the contract does
+   * not ask for, and the two-mode switch belongs to manual compose (§6.5).
+   */
+  allowPlainText?: boolean;
 }
 
 const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
@@ -65,7 +71,8 @@ const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
   labels,
   removeLabel,
   disabled = false,
-  hasError = false
+  hasError = false,
+  allowPlainText = true
 }) => {
   const { t } = useTranslation();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -128,14 +135,16 @@ const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
         <label htmlFor={id} className="text-sm font-medium text-gray-700 dark:text-gray-200">
           {t("message_history.send.field.body")}
         </label>
-        <div
-          role="group"
-          aria-label={t("message_history.send.body.mode.label")}
-          className="inline-flex items-center gap-1 rounded-lg bg-gray-50 p-0.5 dark:bg-white/[0.04]"
-        >
-          {modeButton("html", "message_history.send.body.mode.html")}
-          {modeButton("text", "message_history.send.body.mode.text")}
-        </div>
+        {allowPlainText && (
+          <div
+            role="group"
+            aria-label={t("message_history.send.body.mode.label")}
+            className="inline-flex items-center gap-1 rounded-lg bg-gray-50 p-0.5 dark:bg-white/[0.04]"
+          >
+            {modeButton("html", "message_history.send.body.mode.html")}
+            {modeButton("text", "message_history.send.body.mode.text")}
+          </div>
+        )}
       </div>
 
       {value.mode === "html" ? (
@@ -147,7 +156,6 @@ const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
           disabled={disabled}
           value={value.html}
           onChange={(html) => onChange({ ...value, html })}
-          labels={labels}
           tokenChips={{ labels, removeLabel }}
           renderToolbarActions={(insertText) => (
             <PlaceholderSelector
@@ -181,7 +189,7 @@ const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
         />
       )}
 
-      {value.mode === "text" && (
+      {value.mode === "text" && allowPlainText && (
         <div className="flex flex-wrap items-center gap-2">
           <PlaceholderSelector
             source={source}
