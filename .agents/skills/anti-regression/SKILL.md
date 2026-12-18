@@ -3518,4 +3518,38 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   narrow variant locally or raise the shared component's breakpoints deliberately, in a change
   that reviews every one of its call sites.
 
+### A dev server can serve an EMPTY module for a file that is fine on disk
+
+- **Date:** 2026-12-18
+- **Mistake:** Editing `CaseDetailView.tsx` repeatedly through `Set-Content` + `Move-Item` (and one
+  `Copy-Item` backup/restore cycle during a falsification run), the running Vite server began
+  serving the module as **175 bytes** whose sourcemap said `sourcesContent: [""]` — an empty
+  transform. The browser reported `Uncaught SyntaxError: The requested module
+  '/src/cms/components/case/CaseDetailView.tsx?t=…' does not provide an export named 'default'`.
+  The file on disk was 93,440 bytes with `export default function CaseDetailView` on line 266, and
+  `npx tsc -b` was clean — the source had never been wrong.
+- **Root Cause:** A non-atomic write leaves a window in which the file exists at zero length, and
+  the dev server read it in that window and CACHED the transform. Every later request answered from
+  that cache with HTTP 200 and no server-side error, so nothing in the terminal looked wrong. Two
+  things made it sticky: rewriting the SAME bytes (an atomic rename of identical content, then a
+  plain touch) did **not** invalidate the cached node — it took a real content change; and the
+  browser had already failed to import the module, so it never asked again in a way that forced a
+  re-transform.
+- **Correct Behavior:** Ask the dev server what it is actually serving before touching the source:
+  request the module over HTTP and compare its size with the file on disk (and grep for
+  `sourcesContent":[""]`). Then force a CONTENT change — append a temporary line, save, confirm the
+  served module now contains the export, and remove the line again; the served size must grow by
+  roughly the source map's worth. The repo ends up byte-identical (`git diff` empty), which is the
+  proof the fix was the cache and not the code.
+- **Prevention Rule:** "The browser says the module has no export X" is a claim about the SERVER
+  until the served bytes are compared with the disk bytes — a stale transform looks exactly like a
+  source defect and no type-check, lint or test can see it. Two habits follow: write files
+  atomically (temp file + rename, never a truncate-then-write) when a dev server is watching, and
+  when a module mysteriously breaks after an edit, probe `http://localhost:<port>/<path>` first.
+  A zero-byte served module for a file that is clearly non-empty on disk is the signature.
+- **Note on a legitimate zero-byte module:** `src/cms/types/caseMessage.ts` also serves 0 bytes,
+  and that is CORRECT — it declares only `interface`/`type`, so type-stripping leaves nothing.
+  The test is not "size is zero", it is "size is zero for a file that has runtime code".
+
+
 
