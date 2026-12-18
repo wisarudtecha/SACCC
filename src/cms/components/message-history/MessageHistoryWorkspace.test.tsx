@@ -665,3 +665,36 @@ describe("case id", () => {
     expect(one("[data-testid='message-detail-pane'] a")).toBeNull();
   });
 });
+
+describe("modal header and height", () => {
+  it("stacks the case scope under the title, clear of the dialog's close button", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render("D261217-00002", "modal");
+    const header = one("[data-testid='message-history-header']");
+    expect(header).not.toBeNull();
+    // A single column: nothing sits to the RIGHT of the title, which is where the `x` is.
+    expect(header?.className).toContain("flex-col");
+    expect(header?.className).not.toContain("justify-between");
+    const scope = one("[data-testid='message-history-scope']");
+    expect(scope?.textContent).toContain("message_history.scope_case");
+    expect(scope?.parentElement).toBe(header);
+  });
+
+  it("still says All cases for the global history", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render("", "page");
+    const scope = one("[data-testid='message-history-scope']");
+    expect(scope?.textContent).toContain("message_history.subtitle_global");
+  });
+
+  it("bounds its own height inside the dialog, and not on a page", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render("D261217-00002", "modal");
+    // Without this the grid's flex-1 divides a content-sized section, and the dialog clips a long
+    // list instead of scrolling it.
+    expect(one("[data-testid='message-history-root']")?.className).toContain("h-full");
+
+    await render("", "page");
+    expect(one("[data-testid='message-history-root']")?.className).not.toContain("h-full");
+  });
+});

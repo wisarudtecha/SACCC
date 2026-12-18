@@ -89,15 +89,23 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
     : "max-h-[70vh] min-h-0 min-w-0 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-800";
 
   return (
-    <section className="flex min-h-0 flex-col gap-3">
-      <header className="flex flex-wrap items-center justify-between gap-2">
+    <section
+      data-testid="message-history-root"
+      // In the dialog the workspace must OWN a bounded height, otherwise the grid's `flex-1`
+      // divides a content-sized section and the dialog clips a long list instead of scrolling it.
+      // On a page it grows with its content, which is what a page wants.
+      className={layout === "modal" ? "flex h-full min-h-0 flex-col gap-3" : "flex min-h-0 flex-col gap-3"}
+    >
+      {/* One column: title, then the scope beneath it. Side by side put the scope under the
+          dialog's absolutely-positioned close button in the case modal. */}
+      <header data-testid="message-history-header" className="flex flex-col gap-1">
         <h2
           id="message-history-title"
           className="text-base font-semibold text-gray-900 dark:text-white"
         >
           {t("message_history.title")}
         </h2>
-        <span className="text-xs text-gray-500 dark:text-gray-400">
+        <span data-testid="message-history-scope" className="text-xs text-gray-500 dark:text-gray-400">
           {isCaseScoped
             ? t("message_history.scope_case").replace("_CASE_", caseId)
             : t("message_history.subtitle_global")}
