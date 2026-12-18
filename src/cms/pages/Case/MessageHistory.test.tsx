@@ -14,6 +14,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+/**
+ * The page now asks whether the reader may send, which the real hook answers from an AuthProvider
+ * this file does not mount. Denying it keeps the page under test about the URL - the permission rule
+ * itself is asserted in MessageHistoryEntryPoints.test.tsx.
+ */
+vi.mock("@/core/hooks/usePermissions", () => ({
+  usePermissions: () => ({ hasPermission: () => false })
+}));
 vi.mock("@/cms/components/message-history/MessageHistoryWorkspace", () => ({
   default: ({
     caseId,

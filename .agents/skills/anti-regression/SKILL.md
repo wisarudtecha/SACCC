@@ -3578,3 +3578,35 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   SAME height policy unless there is a measured reason otherwise; two policies is how a fixed one
   comes back. And measure with a short AND a tall content case: one screenshot of one state proves
   nothing about which box is driving the height.
+
+### A hook added to a page breaks the tests that live NEXT TO THE PAGE, not the ones next to the component
+
+- **Date:** 2026-12-18
+- **Mistake:** Adding the send-permission check to `src/cms/pages/Case/MessageHistory.tsx` (one
+  `usePermissions()` call), the whole `src/cms/components/message-history` suite was run and passed -
+  223 tests green. The FULL suite then failed 6 of 6 tests in
+  `src/cms/pages/Case/MessageHistory.test.tsx`, all with `useAuth must be used within an
+  AuthProvider`, because `usePermissions` reads the auth context that page test does not mount.
+  Exactly the same failure had already been predicted and fixed for `MessageHistoryEntryPoints.test.tsx`
+  in the same change - the file that was looked at, and not the one that was not.
+- **Root Cause:** the test run was scoped to the folder that was edited. A page's test sits beside
+  the PAGE (`src/cms/pages/**`), and a component's consumers' tests sit beside each consumer, so a
+  folder-scoped run proves only that the folder agrees with itself. `grep` finds consumers; a path
+  filter does not.
+- **Correct Behavior:** list every file that renders the changed module
+  (`grep -rl "<ComponentName\|from \"@/cms/pages/…\"" src`) and give each of their test files the
+  provider or a mock, in the same change. Here: one `vi.mock("@/core/hooks/usePermissions", …)`
+  returning `hasPermission: () => false`, with a comment saying the permission rule is asserted in
+  `MessageHistoryEntryPoints.test.tsx`.
+- **Prevention Rule:** when a component or page gains a hook that reads shared state (RTK, auth,
+  a context), the verification is `npx vitest run` over the WHOLE suite, never over the edited
+  folder - or, if the run must be scoped, scope it by CONSUMERS (grep for the import) rather than by
+  path. A folder-scoped green run after adding a provider-dependent hook is not evidence; it is a
+  run that excluded the files most likely to break.
+- **Example:**
+  ```text
+  WRONG  npx vitest run src/cms/components/message-history   -> 223/223 green, ship it
+  RIGHT  npx vitest run                                     -> 6 failed in
+         src/cms/pages/Case/MessageHistory.test.tsx (useAuth must be used within an AuthProvider)
+         fix: vi.mock("@/core/hooks/usePermissions", () => ({ usePermissions: () => ({ hasPermission: () => false }) }))
+  ```
