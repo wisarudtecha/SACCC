@@ -195,7 +195,15 @@ const PlaceholderChipInput = forwardRef<PlaceholderChipInputHandle, PlaceholderC
 
     return (
       <div
-        className={`relative w-full overflow-hidden rounded-lg border bg-transparent px-4 text-sm shadow-theme-xs focus-within:ring-3 dark:bg-gray-900 ${
+        // A bordered field has to be typeable from anywhere inside it, not only on the glyphs: a click
+        // in the empty part focuses the editor instead of landing on a div.
+        onMouseDown={(event) => {
+          if (editor && !editor.view.dom.contains(event.target as Node)) {
+            event.preventDefault();
+            editor.commands.focus();
+          }
+        }}
+        className={`relative w-full cursor-text overflow-hidden rounded-lg border bg-transparent px-4 text-sm shadow-theme-xs focus-within:ring-3 dark:bg-gray-900 ${
           alignTop ? "min-h-11 max-h-32 overflow-y-auto py-2.5" : "h-11"
         } ${
           hasError
@@ -209,8 +217,10 @@ const PlaceholderChipInput = forwardRef<PlaceholderChipInputHandle, PlaceholderC
         <div
           className={
             alignTop
-              ? "flex items-start whitespace-normal [&_.ProseMirror]:w-full [&_.ProseMirror]:outline-hidden [&_.ProseMirror]:break-words"
-              : "flex h-full items-center overflow-x-auto whitespace-nowrap [&_.ProseMirror]:min-w-full [&_.ProseMirror]:outline-hidden"
+              // `[&>div]` is `EditorContent`'s own wrapper: without it the flex item shrinks to the
+              // width of the text, so most of the field is dead space that cannot be clicked into.
+              ? "flex w-full items-start whitespace-normal [&>div]:w-full [&_.ProseMirror]:w-full [&_.ProseMirror]:outline-hidden [&_.ProseMirror]:break-words"
+              : "flex h-full w-full items-center overflow-x-auto whitespace-nowrap [&>div]:min-w-full [&_.ProseMirror]:min-w-full [&_.ProseMirror]:outline-hidden"
           }
         >
           <EditorContent editor={editor} />

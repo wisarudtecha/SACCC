@@ -27,6 +27,7 @@ import {
 } from "@/core/utils/messageTemplate";
 import EscalationTemplateSelect from "@/cms/components/admin/system-configuration/case-escalation/EscalationTemplateSelect";
 import { buildTokenDisplayMap } from "./placeholderDisplay";
+import { useSendEmailPlaceholderValues } from "./useSendEmailPlaceholderValues";
 import { useEscalationPlaceholderLabels } from "@/cms/hooks/useEscalationPlaceholderLabels";
 import SendEmailBodyEditor, {
   resolveBodyHtml,
@@ -61,9 +62,10 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
   const submission = useSendEmailSubmission(caseId);
   const labels = useEscalationPlaceholderLabels(source);
   // Same rule as the preview mode: a badge shows the value this case makes known.
+  const caseValues = useSendEmailPlaceholderValues(caseId);
   const displayLabels = useMemo(
-    () => buildTokenDisplayMap(labels, source.placeholders, caseId),
-    [caseId, labels, source.placeholders]
+    () => buildTokenDisplayMap(labels, source.placeholders, caseId, caseValues),
+    [caseId, caseValues, labels, source.placeholders]
   );
   const removeLabel = useMemo(
     () => (label: string) => t("message_history.send.field.placeholder_remove", { label }),

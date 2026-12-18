@@ -40,7 +40,10 @@ export const buildTokenDisplayMap = (
   const display: Record<string, string> = { ...labels };
   const knownCaseId = caseId.trim();
   for (const placeholder of placeholders) {
+    // A caller-supplied value may be keyed by the full backend key (`cms.case.id`) or by its last
+    // segment (`id`), because the case record is addressed by field name, not by token.
     const override = extraValues[placeholder.key]
+      ?? extraValues[placeholder.key.split(".").pop() ?? placeholder.key]
       ?? (CASE_ID_KEY.test(placeholder.key) && knownCaseId !== "" ? knownCaseId : undefined);
     if (override !== undefined && override.trim() !== "") {
       display[placeholder.key] = override;

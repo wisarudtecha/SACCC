@@ -132,6 +132,11 @@ vi.mock("@/core/components/email-placeholder/PlaceholderSelector", () => ({
   default: () => <button type="button" data-testid="placeholder-trigger">placeholder</button>
 }));
 
+// The panels read the case record for badge VALUES (the case id, priority, dates ...). That read needs
+// a Redux store, so it is stood in for here; the mapping itself is covered by its own module.
+vi.mock("./useSendEmailPlaceholderValues", () => ({
+  useSendEmailPlaceholderValues: () => ({ id: "D261215-00008" })
+}));
 import SharedSendEmail from "./SharedSendEmail";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

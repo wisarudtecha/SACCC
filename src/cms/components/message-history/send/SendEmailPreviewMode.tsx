@@ -22,6 +22,7 @@ import SendEmailConfirmation from "./SendEmailConfirmation";
 import SendEmailFields from "./SendEmailFields";
 import { canSendPreviewItem, isDraftDirty, type PreviewSendStatus } from "./previewDraftState";
 import { buildTokenDisplayMap } from "./placeholderDisplay";
+import { useSendEmailPlaceholderValues } from "./useSendEmailPlaceholderValues";
 import {
   hasDraftErrors,
   validateSendEmailDraft,
@@ -52,9 +53,10 @@ const SendEmailPreviewMode: React.FC<SendEmailPreviewModeProps> = ({ caseId, sou
   const labels = useEscalationPlaceholderLabels(source);
   // Badges show the VALUE this case makes known (the case id), and the label only where the value is
   // not available to the frontend - never the `{{key}}` wire format.
+  const caseValues = useSendEmailPlaceholderValues(caseId);
   const displayLabels = useMemo(
-    () => buildTokenDisplayMap(labels, source.placeholders, caseId),
-    [caseId, labels, source.placeholders]
+    () => buildTokenDisplayMap(labels, source.placeholders, caseId, caseValues),
+    [caseId, caseValues, labels, source.placeholders]
   );
   const removeLabel = useMemo(
     () => (label: string) => t("message_history.send.field.placeholder_remove", { label }),
