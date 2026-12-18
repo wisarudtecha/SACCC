@@ -86,10 +86,11 @@ const message = (overrides: Partial<CaseMessageHistoryItem> = {}): CaseMessageHi
 let container: HTMLDivElement;
 let root: Root;
 let caseId = "";
+let layout: "page" | "modal" = "page";
 
 const Probe: React.FC = () => (
   <LanguageContext.Provider value={languageValue}>
-    <MessageHistoryWorkspace caseId={caseId} />
+    <MessageHistoryWorkspace caseId={caseId} layout={layout} />
   </LanguageContext.Provider>
 );
 
@@ -99,8 +100,12 @@ const flush = async (): Promise<void> => {
   });
 };
 
-const render = async (caseIdValue = ""): Promise<void> => {
+const render = async (
+  caseIdValue = "",
+  layoutValue: "page" | "modal" = "page"
+): Promise<void> => {
   caseId = caseIdValue;
+  layout = layoutValue;
   await act(async () => {
     root.render(<Probe /> as ReactNode);
   });
@@ -473,5 +478,48 @@ describe("case scope", () => {
 
     await render("D261217-00002");
     expect(text()).toContain("message_history.scope_case");
+  });
+});
+
+describe("independent panes", () => {
+  // The browser showed the two halves behaving as one block: a long message stretched the list and
+  // both scrolled together. jsdom has no layout, so what is pinned here is the STRUCTURE that makes
+  // them independent — the alignment rule, the per-pane height cap and the scroll ownership.
+  it("does not stretch either pane to the other's height on a page", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render("", "page");
+    const grid = one("[data-testid='message-list-pane']")?.parentElement;
+    expect(grid?.className).toContain("md:items-start");
+    // Each pane caps itself and scrolls inside its own bound.
+    expect(one("[data-testid='message-list-pane']")?.className).toContain("max-h-[70vh]");
+    expect(one("[data-testid='message-detail-pane']")?.className).toContain("max-h-[70vh]");
+  });
+
+  it("fills the dialog with two panes that each keep their own height", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render("D261217-00002", "modal");
+    const grid = one("[data-testid='message-list-pane']")?.parentElement;
+    expect(grid?.className).toContain("md:items-stretch");
+    expect(one("[data-testid='message-list-pane']")?.className).toContain("h-full");
+    expect(one("[data-testid='message-detail-pane']")?.className).toContain("h-full");
+  });
+
+  it("gives the list and the detail their own scroll containers", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render();
+    const listScroller = one("[data-testid='message-list-pane'] [class*='overflow-y-auto']");
+    expect(listScroller).not.toBeNull();
+    expect(one("[data-testid='message-detail-pane']")?.className).toContain("overflow-y-auto");
+    // The two scrollers are different elements: scrolling one cannot move the other.
+    expect(listScroller).not.toBe(one("[data-testid='message-detail-pane']"));
+  });
+
+  it("keeps the pagination out of the scrolling area, so it stays put while the rows move", async () => {
+    hookResult = makeResult({ items: [message()], totalFiltered: 31, totalPage: 4 });
+    await render();
+    const listScroller = one("[data-testid='message-list-pane'] [class*='overflow-y-auto']");
+    const pagination = one("[data-testid='message-list-pane'] nav");
+    expect(pagination).not.toBeNull();
+    expect(listScroller?.contains(pagination as Node)).toBe(false);
   });
 });

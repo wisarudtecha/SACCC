@@ -38,9 +38,25 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
     ? `message_history.list.empty.${history.folder}`
     : `message_history.list.empty.global_${history.folder}`;
 
+  // The two panes are INDEPENDENT: `items-start` stops the grid stretching the shorter one to the
+  // taller one's height, and each pane caps itself at 70vh and scrolls on its own. Without the
+  // cap the page grew with the message and both halves scrolled together, so reading a long email
+  // scrolled the list out of view.
+  //
+  // In the modal the panes fill the dialog instead (`h-full`), which is what a fixed-height
+  // dialog wants — each still owns its scrollbar, so the list footer and the message do not move
+  // together.
   const paneClasses = layout === "modal"
-    ? "grid min-h-0 flex-1 gap-3 overflow-hidden md:grid-cols-[minmax(17rem,22rem)_1fr]"
-    : "grid gap-3 md:grid-cols-[minmax(17rem,22rem)_1fr]";
+    ? "grid min-h-0 flex-1 gap-3 overflow-hidden md:grid-cols-[minmax(17rem,22rem)_1fr] md:items-stretch"
+    : "grid gap-3 md:grid-cols-[minmax(17rem,22rem)_1fr] md:items-start";
+
+  const listPaneClasses = layout === "modal"
+    ? "flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 dark:border-gray-800"
+    : "flex max-h-[70vh] min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 dark:border-gray-800";
+
+  const detailPaneClasses = layout === "modal"
+    ? "h-full min-h-0 min-w-0 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-800"
+    : "max-h-[70vh] min-h-0 min-w-0 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-800";
 
   return (
     <section className="flex min-h-0 flex-col gap-3">
@@ -65,7 +81,8 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
           role="tabpanel"
           id={folderPanelId(history.folder)}
           aria-labelledby={folderTabId(history.folder)}
-          className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 dark:border-gray-800"
+          data-testid="message-list-pane"
+          className={listPaneClasses}
         >
           <div className="min-h-0 flex-1 overflow-y-auto">
             {history.listState === "loading" && (
@@ -110,7 +127,7 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
           )}
         </div>
 
-        <div className="min-h-0 min-w-0 overflow-y-auto rounded-lg border border-gray-200 dark:border-gray-800">
+        <div data-testid="message-detail-pane" className={detailPaneClasses}>
           <MessageDetail
             item={history.detail}
             folder={history.folder}
