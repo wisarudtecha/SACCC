@@ -10,7 +10,7 @@
 //
 // Everything the screen knows about querying lives in `useMessageHistory`; this file is layout and
 // the four states a list can be in (loading / empty / error / rows).
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import Button from "@/core/components/ui/button/Button";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import MessageDetail from "./MessageDetail";
@@ -19,19 +19,49 @@ import { folderPanelId, folderTabId } from "./messageHistoryDomIds";
 import MessageList from "./MessageList";
 import MessagePagination from "./MessagePagination";
 import { useMessageHistory } from "./useMessageHistory";
+import type { MessageHistoryUrlState } from "./messageHistoryUrl";
 
 export interface MessageHistoryWorkspaceProps {
   /** `""` for the global history; a case id for the case-scoped one. */
   caseId: string;
   layout?: "page" | "modal";
+  /**
+   * The position the URL restored. Absent in the case modal, which has no URL of its own.
+   */
+  initialState?: MessageHistoryUrlState;
+  /**
+   * Called with the current position whenever it changes, so the page can write it into the URL.
+   * The page passes `setSearchParams(..., { replace: true })`; the modal passes nothing.
+   */
+  onStateChange?: (state: MessageHistoryUrlState) => void;
 }
 
 const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
   caseId,
-  layout = "page"
+  layout = "page",
+  initialState,
+  onStateChange
 }) => {
   const { t } = useTranslation();
-  const history = useMessageHistory({ caseId });
+  const history = useMessageHistory({
+    caseId,
+    initialFolder: initialState?.folder,
+    initialPage: initialState?.page,
+    initialPageSize: initialState?.pageSize,
+    initialMessageId: initialState?.messageId
+  });
+
+  const { folder, page, pageSize, selectedId } = history;
+  const topPage = history.totalPage;
+
+  // The handler is held in a ref so an inline arrow from the page cannot re-run this effect on
+  // every render (a new function identity in a dependency array is a documented loop here).
+  const onStateChangeRef = useRef(onStateChange);
+  onStateChangeRef.current = onStateChange;
+
+  useEffect(() => {
+    onStateChangeRef.current?.({ folder, page, pageSize, messageId: selectedId });
+  }, [folder, page, pageSize, selectedId, topPage]);
 
   const isCaseScoped = caseId.trim() !== "";
   const emptyCopyKey = isCaseScoped

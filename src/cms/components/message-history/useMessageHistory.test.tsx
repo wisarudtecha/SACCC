@@ -149,9 +149,16 @@ let container: HTMLDivElement;
 let root: Root;
 let latest: UseMessageHistoryResult | null = null;
 let caseIdProp = "";
+/** Initials the probe hands the hook, i.e. what the URL restored. */
+let initials: {
+  initialFolder?: "inbox" | "sent";
+  initialPage?: number;
+  initialPageSize?: number;
+  initialMessageId?: string | null;
+} = {};
 
 const Probe: React.FC = () => {
-  latest = useMessageHistory({ caseId: caseIdProp });
+  latest = useMessageHistory({ caseId: caseIdProp, ...initials });
   return null;
 };
 
@@ -161,8 +168,12 @@ const flush = async (): Promise<void> => {
   });
 };
 
-const render = async (caseId = ""): Promise<void> => {
+const render = async (
+  caseId = "",
+  initialValues: typeof initials = {}
+): Promise<void> => {
   caseIdProp = caseId;
+  initials = initialValues;
   await act(async () => {
     root.render(<Probe /> as ReactNode);
   });
@@ -465,5 +476,41 @@ describe("retry", () => {
       result().retry();
     });
     expect(refetchSpies.inboundById).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("restored from the URL", () => {
+  it("starts from the given initial folder, page, size and selection", async () => {
+    await render("", {
+      initialFolder: "sent",
+      initialPage: 2,
+      initialPageSize: 20,
+      initialMessageId: "m-3"
+    });
+    expect(result().folder).toBe("sent");
+    expect(result().page).toBe(2);
+    expect(result().pageSize).toBe(20);
+    expect(result().selectedId).toBe("m-3");
+    // The restored page is also what the first request asks for.
+    expect(outboundCalls[0]).toEqual({ caseId: "", start: 20, length: 20, pageSize: 20 });
+  });
+
+  it("does NOT reset the restored page and selection on mount", async () => {
+    // The hook resets page + selection when the folder or the case changes. On mount nothing has
+    // changed, so a reset here would silently undo everything the URL restored.
+    await render("D261217-00002", { initialPage: 3, initialMessageId: "m-1" });
+    await flush();
+    expect(result().page).toBe(3);
+    expect(result().selectedId).toBe("m-1");
+  });
+
+  it("still resets to page 1 when the folder changes after a restore", async () => {
+    await render("", { initialPage: 3 });
+    expect(result().page).toBe(3);
+    await act(async () => {
+      result().setFolder("sent");
+    });
+    await flush();
+    expect(result().page).toBe(1);
   });
 });

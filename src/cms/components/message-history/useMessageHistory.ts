@@ -23,7 +23,7 @@
 //
 // Pagination is server-side: the request carries `start`/`length`, and the page's own
 // `currentPage`/`pageSize`/`totalFiltered`/`totalPage` drive the footer.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   useGetCaseMessageInboundByIdQuery,
   useGetCaseMessageInboundListQuery,
@@ -47,6 +47,14 @@ export type MessageDetailState = "idle" | "loading" | "ready" | "error";
 export interface UseMessageHistoryArgs {
   /** `""` for the global history; a case id for the case-scoped one. */
   caseId: string;
+  /**
+   * What the URL restored. Read ONCE, at mount: they are the screen's starting position, not
+   * controlled props, so a later change cannot fight the user's own paging.
+   */
+  initialFolder?: MessageFolder;
+  initialPage?: number;
+  initialPageSize?: number;
+  initialMessageId?: string | null;
 }
 
 export interface UseMessageHistoryResult {
@@ -75,12 +83,27 @@ const isUsableId = (value: string | null): value is string =>
   typeof value === "string" && value.trim() !== "";
 
 export const useMessageHistory = ({
-  caseId
+  caseId,
+  initialFolder,
+  initialPage,
+  initialPageSize,
+  initialMessageId
 }: UseMessageHistoryArgs): UseMessageHistoryResult => {
-  const [folder, setFolderState] = useState<MessageFolder>("inbox");
-  const [page, setPageState] = useState(1);
-  const [pageSize, setPageSizeState] = useState(DEFAULT_PAGE_SIZE);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Lazy initialisers: the restored position is read exactly once, at mount.
+  const [folder, setFolderState] = useState<MessageFolder>(() => initialFolder ?? "inbox");
+  const [page, setPageState] = useState(() =>
+    typeof initialPage === "number" && Number.isFinite(initialPage) && initialPage >= 1
+      ? Math.trunc(initialPage)
+      : 1
+  );
+  const [pageSize, setPageSizeState] = useState(() =>
+    typeof initialPageSize === "number" && Number.isFinite(initialPageSize) && initialPageSize > 0
+      ? Math.trunc(initialPageSize)
+      : DEFAULT_PAGE_SIZE
+  );
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    isUsableId(initialMessageId ?? null) ? (initialMessageId as string) : null
+  );
 
   const start = (page - 1) * pageSize;
 
@@ -164,7 +187,17 @@ export const useMessageHistory = ({
 
   // A different case, or a different folder, is a different question: back to the first page,
   // and nothing selected from the old scope may survive into the new one.
+  //
+  // The ref starts at the pair the component MOUNTED with, so the first run of this effect is the
+  // "nothing changed" case and is skipped. Without that guard the effect fired on mount and undid
+  // everything the URL had restored — page 3 went back to 1 and the open message was dropped.
+  const scopeRef = useRef({ caseId, folder });
   useEffect(() => {
+    const previous = scopeRef.current;
+    if (previous.caseId === caseId && previous.folder === folder) {
+      return;
+    }
+    scopeRef.current = { caseId, folder };
     setPageState(1);
     setSelectedId(null);
   }, [caseId, folder]);

@@ -48,9 +48,14 @@ const makeResult = (
   ...overrides
 });
 
+let lastHookArgs: Record<string, unknown> = {};
+
 vi.mock("./useMessageHistory", () => ({
   DEFAULT_PAGE_SIZE: 10,
-  useMessageHistory: () => hookResult
+  useMessageHistory: (args: Record<string, unknown>) => {
+    lastHookArgs = args;
+    return hookResult;
+  }
 }));
 
 import MessageHistoryWorkspace from "./MessageHistoryWorkspace";
@@ -87,10 +92,19 @@ let container: HTMLDivElement;
 let root: Root;
 let caseId = "";
 let layout: "page" | "modal" = "page";
+/** What the page would hand the workspace when the URL restored a position. */
+let initialState: { folder: "inbox" | "sent"; page: number; pageSize: number; messageId: string | null } | undefined;
+/** What the workspace reports back, i.e. what the page writes into the URL. */
+let onStateChange: ((state: unknown) => void) | undefined;
 
 const Probe: React.FC = () => (
   <LanguageContext.Provider value={languageValue}>
-    <MessageHistoryWorkspace caseId={caseId} layout={layout} />
+    <MessageHistoryWorkspace
+      caseId={caseId}
+      layout={layout}
+      initialState={initialState}
+      onStateChange={onStateChange}
+    />
   </LanguageContext.Provider>
 );
 
@@ -102,10 +116,13 @@ const flush = async (): Promise<void> => {
 
 const render = async (
   caseIdValue = "",
-  layoutValue: "page" | "modal" = "page"
+  layoutValue: "page" | "modal" = "page",
+  options: { initial?: typeof initialState; onStateChange?: (state: unknown) => void } = {}
 ): Promise<void> => {
   caseId = caseIdValue;
   layout = layoutValue;
+  initialState = options.initial;
+  onStateChange = options.onStateChange;
   await act(async () => {
     root.render(<Probe /> as ReactNode);
   });
@@ -550,5 +567,58 @@ describe("channel", () => {
     expect(one("[data-testid='message-detail-pane']")?.textContent).toContain(
       "message_history.channel.email"
     );
+  });
+});
+
+describe("URL state plumbing", () => {
+  it("forwards the restored position to the hook", async () => {
+    await render("", "page", {
+      initial: { folder: "sent", page: 2, pageSize: 20, messageId: "m-1" }
+    });
+    expect(lastHookArgs).toMatchObject({
+      initialFolder: "sent",
+      initialPage: 2,
+      initialPageSize: 20,
+      initialMessageId: "m-1"
+    });
+  });
+
+  it("reports its state upward once on mount", async () => {
+    const onStateChangeSpy = vi.fn();
+    await render("", "page", { onStateChange: onStateChangeSpy });
+    expect(onStateChangeSpy).toHaveBeenCalledWith({
+      folder: "inbox",
+      page: 1,
+      pageSize: 10,
+      messageId: null
+    });
+    // Mount must not report twice (a second report would push a second history entry).
+    expect(onStateChangeSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the open message when the selection changes", async () => {
+    const onStateChangeSpy = vi.fn();
+    hookResult = makeResult({ items: [message()] });
+    await render("", "page", { onStateChange: onStateChangeSpy });
+
+    hookResult = makeResult({ items: [message()], selectedId: "m-1" });
+    await act(async () => {
+      root.render(<Probe /> as ReactNode);
+    });
+    await flush();
+
+    expect(onStateChangeSpy).toHaveBeenLastCalledWith({
+      folder: "inbox",
+      page: 1,
+      pageSize: 10,
+      messageId: "m-1"
+    });
+  });
+
+  it("reports nothing when the page passes no handler", async () => {
+    // The modal uses the workspace this way: no URL of its own.
+    await render("D261217-00002", "modal");
+    expect(lastHookArgs.initialFolder).toBeUndefined();
+    expect(lastHookArgs.initialMessageId).toBeUndefined();
   });
 });
