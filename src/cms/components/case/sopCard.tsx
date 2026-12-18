@@ -9,7 +9,6 @@ import {
     ChevronDown,
     ChevronUp,
     Maximize2,
-    Mail,
 
 } from "lucide-react"
 
@@ -33,6 +32,7 @@ import { usePostUploadFileMutationMutation } from "@/core/store/api/file";
 import { ToastContainer } from "@/core/components/crud/ToastContainer";
 import { useToast } from "@/core/hooks/useToast";
 import { validateFile } from "@/cms/components/Attachment/AttachmentConv";
+import CaseMessageHistoryButton from "./CaseMessageHistoryButton";
 
 interface CaseCardProps {
     onAddSubCase?: () => void;
@@ -249,6 +249,11 @@ export const CaseCard: React.FC<CaseCardProps> = ({
                         />
                     </div>}</>
                 }
+                {/* Read-only history of this case's email, beside Attach File. Deliberately gated
+                    on fewer conditions than Assign: a draft, a closed or a cancelled case all have
+                    a history worth reading, so the status guards above do not apply here. */}
+                {permissions.hasPermission("case.view_history") && caseData.caseId && onMessageHistoryClick &&
+                    <CaseMessageHistoryButton onClick={onMessageHistoryClick} />}
                 <div className="flex items-center justify-center space-x-1 sm:ml-auto">
                     {/* <Button onClick={undefined} size="sm" className="bg-blue-600 hover:bg-blue-700 text-white space-x-1 sm:ml-auto">
                         <CalendarRange className="w-4 h-4" />
@@ -262,14 +267,6 @@ export const CaseCard: React.FC<CaseCardProps> = ({
                         <Button onClick={onAssignClick} size="sm" className="bg-blue-600 hover:bg-blue-700 text-white ">
                             <User_Icon className="w-4 h-4" />
                             <span>{t("case.sop_card.assign_officer")}</span>
-                        </Button>}
-                    {/* Read-only history of this case's email. Deliberately gated on fewer
-                        conditions than Assign: a draft, a closed or a cancelled case all have a
-                        history worth reading, so the status guards above do not apply here. */}
-                    {permissions.hasPermission("case.view_history") && caseData.caseId && onMessageHistoryClick &&
-                        <Button onClick={onMessageHistoryClick} size="sm" variant="outline">
-                            <Mail className="w-4 h-4" />
-                            <span>{t("message_history.action.open")}</span>
                         </Button>}
                 </div>
             </div>
