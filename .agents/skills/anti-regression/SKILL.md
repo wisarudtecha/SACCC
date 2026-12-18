@@ -1774,6 +1774,18 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   const n = await page.getByRole("button", { name: "เพิ่มวิดเจ็ต" }).count();   // 1
   const seen = await page.locator("body").innerText();                        // "… เพิ่มวิดเจ็ต …"
   ```
+- **Recurred 2026-12-18 (Message History), and it PASSED this time.** A unit test looked for the
+  pagination buttons by `aria-label === "crud.common.paginate.next"` — the KEY — while the
+  component sets the label to the TRANSLATED word ("Next"). The filter returned `[]`, and the
+  assertion was `expect([].every(b => b.disabled)).toBe(true)`, which is **vacuously true**: a
+  green test that had inspected nothing. A sibling test in the same file did `.find(...)`, got
+  `undefined`, and threw "no next button" — that is what exposed the pair.
+  **Prevention Rule (added):** an assertion over a FILTERED collection must first assert the
+  collection is non-empty (`expect(matched.length).toBeGreaterThan(0)`), because `every`/`some`
+  on `[]` are `true`/`false` without looking at anything, and `not` flips that into a pass as
+  well. Prefer `.find(...)` + a thrown error when you mean "this element exists", and assert
+  against the value the app really sets (a catalog value, not a key) — the original rule about
+  "the label's authoritative source" applies to unit tests exactly as it does to browser probes.
 ### A request that carries the right value is not a request that succeeded
 
 - **Date:** 2026-11-16
@@ -3478,4 +3490,32 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   real defect. The same reasoning explains the sibling lesson on this page about calibrating a
   validator against known-good entries: a checker's negative result is a claim about the checker
   until the artifact's shape is confirmed to be one it can read.
+
+### A shared component's breakpoints belong to the layout it was written for, not to the app
+
+- **Date:** 2026-12-18
+- **Mistake:** The Message History list reused the shared `Pagination`
+  (`src/core/components/crud/Pagination`), which is correct on a full-width page. Inside this
+  feature's ~22rem list pane the browser showed a broken footer: that component's own layout switch
+  is `className="xl:flex items-center justify-between"`, so below `xl` it renders as three stacked
+  blocks with their own margins, and both of its controls are `h-11` (half a row of email).
+  Nothing failed: `tsc`, ESLint and 2013 unit tests were green, because a Tailwind breakpoint is a
+  string.
+- **Root Cause:** "Reuse the existing component" is the right default, but a responsive component
+  encodes the AUTHOR's container assumption. `xl` is sensible for a page and absurd for a 22rem
+  column; the component is not wrong, it was simply built for a different width. jsdom cannot see
+  any of this — no CSS engine, no layout — so the defect is invisible to the whole test suite and
+  appears only when a person opens the screen.
+- **Correct Behavior:** Build the footer for the container it will live in (one row at every width,
+  numbered pages and the page-size control only from `sm` up, previous / "Page 2 of 4" / next
+  below that), keep pagination server-side, and leave the shared component untouched for the pages
+  that suit it.
+- **Prevention Rule:** Before reusing a shared responsive component inside a NARROW container
+  (side panel, modal pane, card, column), read its breakpoints and its fixed sizes and ask whether
+  the container can ever reach them. A component whose layout switches at `xl` inside a 22rem pane
+  is a component that will look broken, and no unit test will say so — this is one of the few
+  cases where "look at it in a browser" is the only verification that counts. Either build the
+  narrow variant locally or raise the shared component's breakpoints deliberately, in a change
+  that reviews every one of its call sites.
+
 
