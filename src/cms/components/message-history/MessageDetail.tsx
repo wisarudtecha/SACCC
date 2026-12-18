@@ -102,7 +102,9 @@ const MessageDetail: React.FC<MessageDetailProps> = ({ item, folder, state, erro
         />
       </div>
 
-      <MessageBodyRenderer body={item.data.body} ariaLabel={`${t("message_history.detail.body")}: ${subject}`} />
+      {/* The region's name is the BODY's, not the subject again: the heading above already reads
+          the subject, and repeating it makes a screen reader announce the same line twice. */}
+      <MessageBodyRenderer body={item.data.body} ariaLabel={t("message_history.detail.body")} />
     </article>
   );
 };

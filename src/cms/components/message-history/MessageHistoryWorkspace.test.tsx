@@ -176,6 +176,47 @@ describe("folder tabs", () => {
     const tabs = all("[role='tab']");
     expect(tabs[1].getAttribute("aria-selected")).toBe("true");
   });
+
+  it("points aria-controls at the panel that is actually rendered", async () => {
+    // Exactly one tabpanel exists, so only its own tab may carry a reference to it.
+    hookResult = makeResult({ items: [message()] });
+    await render();
+    const tabs = all("[role='tab']");
+    expect(tabs[0].getAttribute("aria-controls")).toBe("message-history-panel-inbox");
+    expect(tabs[1].hasAttribute("aria-controls")).toBe(false);
+  });
+
+  it("keeps only the selected tab in the Tab order", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render();
+    const tabs = all<HTMLButtonElement>("[role='tab']");
+    expect(tabs[0].tabIndex).toBe(0);
+    expect(tabs[1].tabIndex).toBe(-1);
+  });
+
+  it("moves to the next folder with ArrowRight, moving focus with it", async () => {
+    hookResult = makeResult({ items: [message()] });
+    await render();
+    const tabs = all<HTMLButtonElement>("[role='tab']");
+    await act(async () => {
+      tabs[0].focus();
+      tabs[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    });
+    expect(setFolderSpy).toHaveBeenCalledWith("sent");
+    expect(document.activeElement).toBe(tabs[1]);
+  });
+
+  it("wraps back to the first folder with ArrowLeft", async () => {
+    hookResult = makeResult({ folder: "sent", items: [message({ status: 1 })] });
+    await render();
+    const tabs = all<HTMLButtonElement>("[role='tab']");
+    await act(async () => {
+      tabs[1].focus();
+      tabs[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    });
+    expect(setFolderSpy).toHaveBeenCalledWith("inbox");
+    expect(document.activeElement).toBe(tabs[0]);
+  });
 });
 
 describe("inbox list", () => {
@@ -369,6 +410,19 @@ describe("detail", () => {
     await render();
     const region = one("[role='region']");
     expect(region?.textContent).toContain("> Case Number : D261217-00002");
+  });
+
+  it("names the body region without repeating the subject", async () => {
+    // The heading above already reads "Subject: …", so a region label that repeated it would make
+    // a screen reader announce the same line twice.
+    hookResult = makeResult({
+      items: [message()],
+      selectedId: "5a94eaf9-b796-46c8-b66b-d1fbfa26a54c",
+      detail: message({ data: { ...message().data, subject: "Re: Accident" } }),
+      detailState: "ready"
+    });
+    await render();
+    expect(one("[role='region']")?.getAttribute("aria-label")).toBe("message_history.detail.body");
   });
 
   it("shows the detail loading state", async () => {
