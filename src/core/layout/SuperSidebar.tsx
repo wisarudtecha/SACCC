@@ -196,6 +196,17 @@ const SuperSidebar = (
       ])
     },
     {
+      // The shell that actually renders on /cms/* in super-app mode is THIS sidebar, so the entry
+      // has to exist here as well as in cms/layout/AppSidebar. It reuses the topbar's label key for
+      // the same screen rather than adding a third spelling of one menu item.
+      icon: <Mail />,
+      name: t("navigation.super_app.topbar.more.menu.case.sub_menu.message_history"),
+      path: "/cms/message-history",
+      permission: permissions.hasAnyPermission([
+        "case.view_history"
+      ])
+    },
+    {
       icon: <ClipboardCheck />,
       name: t("navigation.super_app.sidebar.case.menu.assign"),
       path: "/cms/case/assignment",
