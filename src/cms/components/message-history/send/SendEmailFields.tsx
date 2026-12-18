@@ -19,10 +19,8 @@ export interface SendEmailFieldsProps {
   onPatch: (patch: Partial<SendEmailDraft>) => void;
   source: EmailPlaceholderSource;
   disabled?: boolean;
-  /** The body editor, rendered between the subject and the recipient fields. */
+  /** The body editor, rendered last: recipients, subject, then the message. */
   bodySlot?: ReactNode;
-  /** Recipients first (as in the mail they are copying from), then subject, then the body. */
-  layout?: "to-first" | "subject-first";
 }
 
 const SendEmailFields: React.FC<SendEmailFieldsProps> = ({
@@ -32,8 +30,7 @@ const SendEmailFields: React.FC<SendEmailFieldsProps> = ({
   onPatch,
   source,
   disabled = false,
-  bodySlot,
-  layout = "subject-first"
+  bodySlot
 }) => {
   const { t } = useTranslation();
 
@@ -81,11 +78,13 @@ const SendEmailFields: React.FC<SendEmailFieldsProps> = ({
     />
   );
 
+  // Recipients, then subject, then the message: the order the mail itself reads in, and the order a
+  // reader fills a forwarded message in. One order for both modes, so neither can drift.
   return (
     <div className="flex flex-col gap-3">
-      {layout === "subject-first" ? subject : recipients}
+      {recipients}
+      {subject}
       {bodySlot}
-      {layout === "subject-first" ? recipients : subject}
     </div>
   );
 };
