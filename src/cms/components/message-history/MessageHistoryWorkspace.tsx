@@ -12,12 +12,12 @@
 // the four states a list can be in (loading / empty / error / rows).
 import React from "react";
 import Button from "@/core/components/ui/button/Button";
-import { Pagination } from "@/core/components/crud/Pagination";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import MessageDetail from "./MessageDetail";
 import MessageFolderTabs from "./MessageFolderTabs";
 import { folderPanelId, folderTabId } from "./messageHistoryDomIds";
 import MessageList from "./MessageList";
+import MessagePagination from "./MessagePagination";
 import { useMessageHistory } from "./useMessageHistory";
 
 export interface MessageHistoryWorkspaceProps {
@@ -34,7 +34,6 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
   const history = useMessageHistory({ caseId });
 
   const isCaseScoped = caseId.trim() !== "";
-  const pageStart = (history.page - 1) * history.pageSize;
   const emptyCopyKey = isCaseScoped
     ? `message_history.list.empty.${history.folder}`
     : `message_history.list.empty.global_${history.folder}`;
@@ -99,20 +98,15 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
           </div>
 
           {history.listState === "ready" && history.totalPage > 0 && (
-            <div className="border-t border-gray-200 p-2 dark:border-gray-800">
-              <Pagination
-                endEntry={Math.min(pageStart + history.items.length, history.totalFiltered)}
-                pagination={{
-                  page: history.page,
-                  pageSize: history.pageSize,
-                  total: history.totalFiltered
-                }}
-                startEntry={history.items.length > 0 ? pageStart + 1 : 0}
-                totalPages={history.totalPage}
-                onPageChange={history.setPage}
-                onPageSizeChange={history.setPageSize}
-              />
-            </div>
+            <MessagePagination
+              page={history.page}
+              pageSize={history.pageSize}
+              totalFiltered={history.totalFiltered}
+              totalPage={history.totalPage}
+              itemCount={history.items.length}
+              onPageChange={history.setPage}
+              onPageSizeChange={history.setPageSize}
+            />
           )}
         </div>
 

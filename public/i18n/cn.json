@@ -5442,6 +5442,7 @@
       "retry": "重试",
       "no_subject": "（无主题）",
       "case": "案件",
+      "pagination": "消息列表分页",
       "more_recipients": "其他收件人"
     },
     "detail": {

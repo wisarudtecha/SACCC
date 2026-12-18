@@ -6010,6 +6010,7 @@
       "retry": "Try again",
       "no_subject": "(No subject)",
       "case": "Case",
+      "pagination": "Message list pagination",
       "more_recipients": "Additional recipients"
     },
     "detail": {
