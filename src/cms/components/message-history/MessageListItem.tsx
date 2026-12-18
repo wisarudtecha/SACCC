@@ -19,6 +19,7 @@ import {
   primaryRecipient
 } from "@/cms/utils/caseMessageFormat";
 import { readOutboundStatus, shouldShowStatus } from "@/cms/utils/caseMessageStatus";
+import { readChannelLabel } from "@/cms/utils/caseMessageChannel";
 import MessageStatusBadge from "./MessageStatusBadge";
 
 export interface MessageListItemProps {
@@ -38,14 +39,17 @@ const MessageListItem: React.FC<MessageListItemProps> = ({ item, folder, selecte
   const subject = displaySubject(item, t("message_history.list.no_subject"));
   const timestamp = formatMessageTimestamp(item.createdAt);
   const caseId = displayOrDash(item.caseId);
+  // "email" today; an unknown channel renders itself, and a blank one renders nothing.
+  const channelLabel = readChannelLabel(item.channel, t);
 
   // The accessible name spells out what the row says, so a screen reader hears a whole row
-  // rather than a bare sender. It must include the STATUS: `aria-label` replaces the row's text
-  // for assistive tech, so a badge that is only drawn would otherwise never be announced.
+  // rather than a bare sender. It must include the STATUS and the CHANNEL: `aria-label` replaces
+  // the row's text for assistive tech, so anything only drawn is never announced.
   const accessibleName = [
     party,
     extraRecipients > 0 ? t("message_history.list.more_recipients").replace("_COUNT_", String(extraRecipients)) : "",
     subject,
+    channelLabel,
     shouldShowStatus(folder) ? t(readOutboundStatus(item.status).labelKey) : "",
     caseId,
     timestamp
@@ -84,6 +88,14 @@ const MessageListItem: React.FC<MessageListItemProps> = ({ item, folder, selecte
         <span className="min-w-0 truncate text-sm text-gray-700 dark:text-gray-200">{subject}</span>
 
         <span className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+          {channelLabel !== "" && (
+            <>
+              <span className="rounded-full bg-gray-100 px-1.5 py-0.5 dark:bg-white/10">
+                {channelLabel}
+              </span>
+              <span aria-hidden="true">·</span>
+            </>
+          )}
           <span className="font-medium">{t("message_history.list.case")}</span>
           <span>{caseId}</span>
           <span aria-hidden="true">·</span>

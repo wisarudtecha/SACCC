@@ -14,6 +14,7 @@ import { useTranslation } from "@/core/hooks/useTranslation";
 import type { CaseMessageHistoryItem, MessageFolder } from "@/cms/types/caseMessage";
 import { displayOrDash, formatMessageTimestamp, readRecipientList } from "@/cms/utils/caseMessageFormat";
 import { shouldShowStatus } from "@/cms/utils/caseMessageStatus";
+import { readChannelLabel } from "@/cms/utils/caseMessageChannel";
 import MessageBodyRenderer from "./MessageBodyRenderer";
 import MessageRecipients from "./MessageRecipients";
 import MessageStatusBadge from "./MessageStatusBadge";
@@ -71,6 +72,8 @@ const MessageDetail: React.FC<MessageDetailProps> = ({ item, folder, state, erro
   }
 
   const subject = displayOrDash(item.data.subject);
+  // "email" today; an unknown channel renders itself, and a blank one renders nothing.
+  const channelLabel = readChannelLabel(item.channel, t);
 
   return (
     <article className="flex min-w-0 flex-col gap-3 p-4">
@@ -78,7 +81,14 @@ const MessageDetail: React.FC<MessageDetailProps> = ({ item, folder, state, erro
         <h3 className="min-w-0 break-words text-base font-semibold text-gray-900 dark:text-white">
           {t("message_history.detail.subject")}: {subject}
         </h3>
-        {shouldShowStatus(folder) && <MessageStatusBadge status={item.status} />}
+        <span className="flex shrink-0 items-center gap-2">
+          {channelLabel !== "" && (
+            <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-xs text-gray-600 dark:bg-white/10 dark:text-gray-300">
+              {channelLabel}
+            </span>
+          )}
+          {shouldShowStatus(folder) && <MessageStatusBadge status={item.status} />}
+        </span>
       </header>
 
       <div className="flex flex-col gap-1 rounded-lg bg-gray-50 p-3 dark:bg-white/5">

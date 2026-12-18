@@ -14,6 +14,8 @@ const SCAN_TARGETS = [
   "src/cms/pages/Case/MessageHistory.tsx",
   // The outbound label keys are literals here, not at a call site (the badge is handed a key).
   "src/cms/utils/caseMessageStatus.ts",
+  // Same reason: the known channel keys are literals in the map, not at a call site.
+  "src/cms/utils/caseMessageChannel.ts",
   // Menu parity: the sidebar and the topbar are hand-maintained, and both must name real keys.
   "src/cms/layout/AppSidebar.tsx",
   "src/core/layout/SuperTopbar.tsx"

@@ -523,3 +523,32 @@ describe("independent panes", () => {
     expect(listScroller?.contains(pagination as Node)).toBe(false);
   });
 });
+
+describe("channel", () => {
+  it("shows the channel on every list row", async () => {
+    hookResult = makeResult({ items: [message({ channel: "email" })] });
+    await render();
+    expect(text()).toContain("message_history.channel.email");
+  });
+
+  it("shows the raw channel when the catalog has no key for it", async () => {
+    // A future channel must degrade to its own value, never to a blank chip.
+    hookResult = makeResult({ items: [message({ channel: "sms" })] });
+    await render();
+    expect(text()).toContain("sms");
+    expect(text()).not.toContain("message_history.channel.sms");
+  });
+
+  it("shows the channel in the detail", async () => {
+    hookResult = makeResult({
+      items: [message({ id: "m-1", channel: "email" })],
+      selectedId: "m-1",
+      detail: message({ id: "m-1", channel: "email" }),
+      detailState: "ready"
+    });
+    await render();
+    expect(one("[data-testid='message-detail-pane']")?.textContent).toContain(
+      "message_history.channel.email"
+    );
+  });
+});

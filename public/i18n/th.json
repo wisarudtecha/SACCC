@@ -6023,6 +6023,9 @@
     "title": "ประวัติข้อความ",
     "subtitle_global": "ทุกเคส",
     "scope_case": "เคส: _CASE_",
+    "channel": {
+      "email": "อีเมล"
+    },
     "folder": {
       "inbox": "กล่องขาเข้า",
       "sent": "กล่องขาออก"

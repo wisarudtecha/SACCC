@@ -5994,6 +5994,9 @@
     "title": "Message History",
     "subtitle_global": "All cases",
     "scope_case": "Case: _CASE_",
+    "channel": {
+      "email": "Email"
+    },
     "folder": {
       "inbox": "Inbox",
       "sent": "Sent"
