@@ -1,4 +1,16 @@
 {
+  "0.121.0": {
+    "date": "2026-12-18",
+    "segment": "MINOR",
+    "notes": "feat(cms): message history, for the whole organisation and for one case\n- A new Message History screen shows the messages a case has exchanged, and the organisation's incoming mail together with your own sent items. Each message opens beside the list with its recipients, subject, date, channel and delivery status.\n- The list works on a narrow screen, each side scrolls on its own, and the Back button returns you to where you came from. The folder, the page and the open message are part of the address, so a link takes a colleague to the same message and a refresh does not lose your place.\n- Message History is reachable from the main menu and from a case. Message bodies are displayed safely: formatting is shown, but nothing in a message can run or change the screen, and a message sent as plain text keeps its line breaks.\nfeat(cms): send an email from a case\n- A case can now send an email to its customer. The screen starts from the message the escalation settings prepare, and shows those recipients and that wording before anything is sent.\n- You can add or remove recipients (to, cc, bcc), edit the subject and rewrite the message, in either a formatted editor or plain text, switching between the two without losing what you wrote.\n- Sending asks for confirmation, naming the recipients and showing the message as it will arrive, and afterwards reports whether it was sent. A mistyped address is refused while you type it rather than at the moment you send, and Send is offered only to people allowed to send and only from a case.",
+    "author": "Wisarud Techa"
+  },
+  "0.120.0": {
+    "date": "2026-12-17",
+    "segment": "MINOR",
+    "notes": "feat(settings): escalation email behaviour is configurable\n- Organization Settings has an Escalation tab: whether escalation emails are assigned by the system or chosen by an officer, and the greatest number of escalation levels a case may have. It saves with its own button, separately from the rest of the page, because it is stored apart from the other settings.\n- An organisation that has never set this up creates it by saving, and one whose stored setting cannot be read is told so instead of having its configuration replaced with defaults. When the server refuses a save, the changes stay on screen with the server's own explanation.\n- Saving twice in quick succession no longer creates the setting twice.\nfix(settings): the mail server form requires what the server requires\n- The mail server settings now insist on the account name and password that the server actually demands. A missing account name used to be dropped silently, so the form looked complete and the save failed without saying which field was wrong; it is now reported on the field itself.",
+    "author": "Wisarud Techa"
+  },
   "0.119.0": {
     "date": "2026-12-15",
     "segment": "MINOR",
