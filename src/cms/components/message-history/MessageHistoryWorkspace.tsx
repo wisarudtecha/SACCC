@@ -52,7 +52,6 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
   });
 
   const { folder, page, pageSize, selectedId } = history;
-  const topPage = history.totalPage;
 
   // The handler is held in a ref so an inline arrow from the page cannot re-run this effect on
   // every render (a new function identity in a dependency array is a documented loop here).
@@ -61,7 +60,7 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
 
   useEffect(() => {
     onStateChangeRef.current?.({ folder, page, pageSize, messageId: selectedId });
-  }, [folder, page, pageSize, selectedId, topPage]);
+  }, [folder, page, pageSize, selectedId]);
 
   const isCaseScoped = caseId.trim() !== "";
   const emptyCopyKey = isCaseScoped
