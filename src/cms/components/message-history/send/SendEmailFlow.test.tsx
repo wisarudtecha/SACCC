@@ -11,7 +11,6 @@
 //   - there is no Send All control anywhere, and a failed send is never retried automatically;
 //   - in plain-text compose mode, what leaves the browser is HTML with the tokens intact.
 import { act } from "react";
-import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageContext } from "@/core/context/LanguageContextObject";
@@ -54,7 +53,7 @@ const sendSpy = vi.fn((input: unknown) => {
  * its drafts when the response OBJECT changes, so a mock that returned a fresh literal on every render
  * would look like an endless stream of new previews.
  */
-let previewEnvelope: unknown = { status: "0", msg: "OK", data: items };
+const previewEnvelope: unknown = { status: "0", msg: "OK", data: items };
 const emptyTemplateEnvelope = { status: "0", msg: "OK", data: [], totalRecords: 0 };
 const placeholderEnvelope = { status: "0", msg: "OK", data: {} };
 

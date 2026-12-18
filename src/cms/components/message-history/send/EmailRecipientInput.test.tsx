@@ -10,7 +10,6 @@
 //   - each chip's remove control is its own `<button type="button">` with an accessible name, so a
 //     keyboard user can take one address back without retyping the rest.
 import { act } from "react";
-import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageContext } from "@/core/context/LanguageContextObject";

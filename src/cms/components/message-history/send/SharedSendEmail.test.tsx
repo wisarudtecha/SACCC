@@ -14,7 +14,6 @@
 // the api modules have their own tests. `t` echoes its key - the wording is checked against the real
 // catalogs by machine in sendEmailI18n.test.ts.
 import { act } from "react";
-import type { ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageContext } from "@/core/context/LanguageContextObject";
