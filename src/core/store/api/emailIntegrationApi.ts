@@ -5,10 +5,12 @@
  * The BFF exposes the organization's mail integration as a single resource, NOT as a key in the
  * `org.config.properties` document the Organization Settings page saves:
  *
- *   GET /organization/integrations/email -> OrganizationIntegration.GetEmailIntegration
- *   PUT /organization/integrations/email -> OrganizationIntegration.SetEmailIntegration
+ *   GET  /organization/integrations/email      -> ConfigProperty.GetEmailIntegration
+ *   PUT  /organization/integrations/email      -> ConfigProperty.SetEmailIntegration
+ *   POST /organization/integrations/email/test -> ConfigProperty.TestEmailIntegration
  *
- * That is why the settings section built on these hooks is `editable: false` in
+ * The root is `ConfigProperty` (staging has no `OrganizationIntegration` root; verified
+ * 2026-12-21). That is why the settings section built on these hooks is `editable: false` in
  * `settings/OrganizationSettingsManagement.tsx`: the page-level Save replaces the whole settings
  * document, and mail credentials must never travel in it.
  *
@@ -56,6 +58,21 @@ export const emailIntegrationApi = baseApi.injectEndpoints({
       }),
       invalidatesTags: ["EmailIntegration"],
     }),
+
+    // POST /organization/integrations/email/test
+    //
+    // Connectivity check only — sends the draft (with the typed password, because the input
+    // requires `password: String!`) and persists nothing, so it deliberately invalidates no tag.
+    // The envelope answers `status: "0", msg: "Success"` even when the SMTP probe failed; the
+    // verdict lives in `data.smtp.ok` / `data.imap.ok` — read it with
+    // `decodeEmailIntegrationTestResult` (`@/core/utils/emailIntegration`), never from `status`.
+    testEmailIntegration: builder.mutation<ApiResponse<unknown>, EmailIntegrationInput>({
+      query: input => ({
+        url: "/organization/integrations/email/test",
+        method: "POST",
+        body: input,
+      }),
+    }),
   }),
   // Vite HMR re-runs this module without a full page reload, which calls `injectEndpoints` a
   // second time. Without this, RTK Query keeps the definitions registered by the previous run and
@@ -63,4 +80,8 @@ export const emailIntegrationApi = baseApi.injectEndpoints({
   overrideExisting: import.meta.env.DEV,
 });
 
-export const { useGetEmailIntegrationQuery, useSetEmailIntegrationMutation } = emailIntegrationApi;
+export const {
+  useGetEmailIntegrationQuery,
+  useSetEmailIntegrationMutation,
+  useTestEmailIntegrationMutation,
+} = emailIntegrationApi;

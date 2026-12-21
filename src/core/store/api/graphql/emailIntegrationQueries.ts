@@ -35,7 +35,20 @@ const SET_EMAIL_INTEGRATION_MUTATION = {
   root: "ConfigProperty",
   inputType: "EmailIntegrationInput!",
   fields: `status msg data desc`,
-  mutation: true
+  mutation: true,
+  // Clearing IMAP is a value (`imapHost: ""`, `imapPort: null`), and the mapper's default strip
+  // deletes both. Without this exemption a cleared field would vanish from the request and the
+  // old server value would remain.
+  preserveInputFields: ["imapHost", "imapPort"]
+};
+
+const TEST_EMAIL_INTEGRATION_MUTATION = {
+  operationName: "TestEmailIntegration",
+  root: "ConfigProperty",
+  inputType: "EmailIntegrationInput!",
+  fields: `status msg data desc`,
+  mutation: true,
+  preserveInputFields: ["imapHost", "imapPort"]
 };
 
 // ─── Registration Map ─────────────────────────────────────────────────────────
@@ -45,5 +58,10 @@ export const GQL_EMAIL_INTEGRATION = {
   "/organization/integrations/email": {
     GET: GET_EMAIL_INTEGRATION_QUERY,
     PUT: SET_EMAIL_INTEGRATION_MUTATION,
+  },
+  // POST /organization/integrations/email/test (verified against staging, 2026-12-21) — runs the
+  // connection check and does NOT persist the record, so callers must not invalidate a cache tag.
+  "/organization/integrations/email/test": {
+    POST: TEST_EMAIL_INTEGRATION_MUTATION,
   },
 };
