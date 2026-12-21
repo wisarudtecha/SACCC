@@ -518,7 +518,7 @@ describe("create", () => {
     expect(screenText()).not.toContain("crud.case_escalation.validation.empty_to");
     expect(screenText()).not.toContain("crud.case_escalation.validation.empty_msgId");
     expect(
-      query<HTMLInputElement>("#case-escalation-level-0-to-input").className
+      query<HTMLTextAreaElement>("#case-escalation-level-0-to-input").parentElement?.className
     ).not.toContain("border-error-500");
 
     await clickButton("crud.case_escalation.action.save");
@@ -526,9 +526,9 @@ describe("create", () => {
     expect(screenText()).toContain("crud.case_escalation.validation.empty_subject");
     expect(screenText()).toContain("crud.case_escalation.validation.empty_to");
     expect(screenText()).toContain("crud.case_escalation.validation.empty_msgId");
-    expect(query<HTMLInputElement>("#case-escalation-level-0-to-input").className).toContain(
-      "border-error-500"
-    );
+    expect(
+      query<HTMLTextAreaElement>("#case-escalation-level-0-to-input").parentElement?.className
+    ).toContain("border-error-500");
   });
 
   it("fills the Type in when the Sub-Type is chosen first, inside the dialog", async () => {

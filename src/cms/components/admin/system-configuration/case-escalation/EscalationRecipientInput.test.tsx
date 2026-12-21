@@ -1,0 +1,212 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import type { ReactNode } from "react";
+import { useState } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LanguageContext } from "@/core/context/LanguageContextObject";
+import type { I18nContextType } from "@/core/types/i18n";
+import EscalationRecipientInput from "./EscalationRecipientInput";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const languageValue: I18nContextType = {
+  language: "en",
+  setLanguage: async () => {},
+  languages: [{ code: "en", name: "English", nativeName: "English" }],
+  isLoading: false,
+  t: (key: string, params?: Record<string, string | number>) => {
+    if (!params) return key;
+    return Object.entries(params).reduce(
+      (text, [name, value]) => text.split(`{{${name}}}`).join(String(value)),
+      key
+    );
+  }
+};
+
+interface HarnessProps {
+  initial?: string[];
+  hasError?: boolean;
+  onChange?: (next: string[]) => void;
+}
+
+const Harness: React.FC<HarnessProps> = ({ initial = [], hasError = false, onChange }) => {
+  const [value, setValue] = useState(initial);
+  return (
+    <EscalationRecipientInput
+      id="recipient"
+      label="To"
+      value={value}
+      hasError={hasError}
+      onChange={(next) => {
+        setValue(next);
+        onChange?.(next);
+      }}
+    />
+  );
+};
+
+let container: HTMLDivElement;
+let root: Root;
+
+const render = (props: Partial<HarnessProps> = {}): void => {
+  act(() => {
+    root.render(
+      <LanguageContext.Provider value={languageValue}>
+        <Harness {...props} />
+      </LanguageContext.Provider>
+    );
+  });
+};
+
+const renderStatic = (value: string[], hasError: boolean): void => {
+  act(() => {
+    root.render(
+      <LanguageContext.Provider value={languageValue}>
+        <EscalationRecipientInput
+          id="recipient"
+          label="To"
+          value={value}
+          hasError={hasError}
+          onChange={() => {}}
+        />
+      </LanguageContext.Provider>
+    );
+  });
+};
+
+const query = <T extends Element>(selector: string): T => {
+  const element = container.querySelector<T>(selector);
+  if (!element) throw new Error(`not rendered: ${selector}`);
+  return element;
+};
+
+const fieldBox = (): HTMLElement => {
+  const textarea = query<HTMLTextAreaElement>("#recipient-input");
+  if (!textarea.parentElement) throw new Error("textarea has no field box");
+  return textarea.parentElement;
+};
+
+const setText = (element: HTMLTextAreaElement, value: string): void => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+  setter?.call(element, value);
+  element.dispatchEvent(new Event("input", { bubbles: true }));
+};
+
+const typeIntoField = async (value: string): Promise<HTMLTextAreaElement> => {
+  const textarea = query<HTMLTextAreaElement>("#recipient-input");
+  await act(async () => {
+    setText(textarea, value);
+  });
+  return textarea;
+};
+
+const pressEnter = async (textarea: HTMLTextAreaElement): Promise<void> => {
+  await act(async () => {
+    textarea.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    );
+  });
+};
+
+const clickAdd = async (): Promise<void> => {
+  const button = [...container.querySelectorAll<HTMLButtonElement>("button")].find(candidate =>
+    (candidate.textContent ?? "").includes("crud.case_escalation.recipient.add")
+  );
+  if (!button) throw new Error("Add button not found");
+  await act(async () => {
+    button.click();
+  });
+};
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => {
+    root.unmount();
+  });
+  container.remove();
+});
+
+describe("EscalationRecipientInput", () => {
+  it("adds an address on Enter and renders it inside the field box", async () => {
+    const onChange = vi.fn();
+    render({ onChange });
+
+    const textarea = await typeIntoField("a@example.com");
+    await pressEnter(textarea);
+
+    expect(onChange).toHaveBeenCalledWith(["a@example.com"]);
+    expect(fieldBox().textContent).toContain("a@example.com");
+    expect(container.querySelector("ul")).toBeNull();
+    expect(
+      container.querySelector('button[aria-label="crud.case_escalation.recipient.remove"]')
+    ).not.toBeNull();
+  });
+
+  it("adds an address with the Add button", async () => {
+    const onChange = vi.fn();
+    render({ onChange });
+
+    await typeIntoField("b@example.com");
+    await clickAdd();
+
+    expect(onChange).toHaveBeenCalledWith(["b@example.com"]);
+    expect(fieldBox().textContent).toContain("b@example.com");
+  });
+
+  it("refuses an invalid address with a message", async () => {
+    const onChange = vi.fn();
+    render({ onChange });
+
+    const textarea = await typeIntoField("bad");
+    await pressEnter(textarea);
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(query<HTMLElement>('[role="alert"]').textContent).toContain(
+      "crud.case_escalation.recipient.invalid"
+    );
+  });
+
+  it("refuses a duplicate address", async () => {
+    const onChange = vi.fn();
+    render({ initial: ["a@example.com"], onChange });
+
+    const textarea = await typeIntoField("A@example.com");
+    await pressEnter(textarea);
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(query<HTMLElement>('[role="alert"]').textContent).toContain(
+      "crud.case_escalation.recipient.duplicate"
+    );
+    expect(container.querySelectorAll('button[aria-label*="remove"]')).toHaveLength(1);
+  });
+
+  it("removes a chip through its own button", async () => {
+    const onChange = vi.fn();
+    render({ initial: ["a@example.com", "b@example.com"], onChange });
+
+    const removeButton = [...container.querySelectorAll<HTMLButtonElement>(
+      'button[aria-label="crud.case_escalation.recipient.remove"]'
+    )].find((button) => (button.parentElement?.textContent ?? "").includes("a@example.com"));
+    if (!removeButton) throw new Error("remove button for a@example.com not found");
+    await act(async () => {
+      removeButton.click();
+    });
+
+    expect(onChange).toHaveBeenCalledWith(["b@example.com"]);
+    expect(fieldBox().textContent).not.toContain("a@example.com");
+  });
+
+  it("shows the field error border only when hasError is true", () => {
+    renderStatic(["a@example.com"], false);
+    expect(fieldBox().className).not.toContain("border-error-500");
+
+    renderStatic(["a@example.com"], true);
+    expect(fieldBox().className).toContain("border-error-500");
+  });
+});

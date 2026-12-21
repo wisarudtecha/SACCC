@@ -1,6 +1,10 @@
 // src/cms/case-escalation/components/EscalationRecipientInput.tsx
 /**
- * One recipient field (TO / CC / BCC) as a tag input.
+ * One recipient field (TO / CC / BCC) as a token field.
+ *
+ * Accepted addresses render as inline pills INSIDE the field box, beside a borderless
+ * auto-wrapping textarea - the same idea as a token input, so the field itself shows
+ * everything the admin has added instead of a separate list above it.
  *
  * The value is the string array `CaseEscalationRuleLevelInput` expects - this
  * component never joins addresses into a delimited string, because the wire format
@@ -22,7 +26,6 @@
  *     touch.
  */
 import React, { useId, useRef, useState } from "react";
-import Input from "@/core/components/form/input/InputField";
 import Button from "@/core/components/ui/button/Button";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import { isValidEmail } from "@/cms/utils/storeEmailList";
@@ -52,7 +55,7 @@ const EscalationRecipientInput: React.FC<EscalationRecipientInputProps> = ({
   const { t } = useTranslation();
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const hintId = useId();
   const errorId = useId();
@@ -78,7 +81,7 @@ const EscalationRecipientInput: React.FC<EscalationRecipientInputProps> = ({
     setError(null);
     setDraft("");
     onChange([...value, candidate]);
-    inputRef.current?.focus();
+    textareaRef.current?.focus();
   };
 
   const remove = (index: number) => {
@@ -90,6 +93,8 @@ const EscalationRecipientInput: React.FC<EscalationRecipientInputProps> = ({
     .filter(Boolean)
     .join(" ") || undefined;
 
+  const hasFieldError = hasError || Boolean(error);
+
   return (
     <div className="flex flex-col gap-1">
       <label
@@ -99,50 +104,56 @@ const EscalationRecipientInput: React.FC<EscalationRecipientInputProps> = ({
         {label}
       </label>
 
-      {value.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5" aria-label={label}>
+      <div className="flex items-start gap-2">
+        <div
+          className={`flex min-h-11 min-w-0 flex-1 flex-wrap items-start gap-1.5 rounded-lg border bg-transparent px-3 py-2 text-sm shadow-theme-xs transition focus-within:ring-3 ${
+            hasFieldError
+              ? "border-error-500 focus-within:border-error-300 focus-within:ring-error-500/20 dark:border-error-500 dark:focus-within:border-error-800"
+              : "border-gray-300 focus-within:border-brand-300 focus-within:ring-brand-500/20 dark:border-gray-700 dark:focus-within:border-brand-800"
+          } ${
+            disabled
+              ? "cursor-not-allowed border-gray-300 bg-gray-100 opacity-40 dark:bg-gray-800 dark:border-gray-700"
+              : ""
+          }`}
+        >
           {value.map((email, index) => {
             const invalid = !isValidEmail(email);
             return (
-              <li key={`${email}-${index}`}>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium ring-1 ring-inset ${
-                    invalid
-                      ? "bg-error-50 text-error-700 ring-error-300 dark:bg-error-500/15 dark:text-error-300 dark:ring-error-700"
-                      : "bg-gray-50 text-gray-700 ring-gray-200 dark:bg-white/[0.04] dark:text-gray-300 dark:ring-gray-700"
-                  }`}
-                >
-                  <span className="max-w-56 truncate" title={email}>
-                    {email}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => remove(index)}
-                    disabled={disabled}
-                    // The address is in the name: "Remove" repeated for every chip is
-                    // useless to a screen-reader user moving through the list.
-                    aria-label={t("crud.case_escalation.recipient.remove", { email })}
-                    className="rounded p-0.5 text-gray-400 transition hover:bg-gray-200 hover:text-gray-700 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-white"
-                  >
-                    <span aria-hidden="true">×</span>
-                  </button>
+              <span
+                key={`${email}-${index}`}
+                className={`inline-flex min-h-7 items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
+                  invalid
+                    ? "bg-error-50 text-error-700 ring-error-300 dark:bg-error-500/15 dark:text-error-300 dark:ring-error-700"
+                    : "bg-gray-50 text-gray-700 ring-gray-200 dark:bg-white/[0.04] dark:text-gray-300 dark:ring-gray-700"
+                }`}
+              >
+                <span className="max-w-56 truncate" title={email}>
+                  {email}
                 </span>
-              </li>
+                <button
+                  type="button"
+                  onClick={() => remove(index)}
+                  disabled={disabled}
+                  // The address is in the name: "Remove" repeated for every chip is
+                  // useless to a screen-reader user moving through the list.
+                  aria-label={t("crud.case_escalation.recipient.remove", { email })}
+                  className="rounded p-0.5 text-gray-400 transition hover:bg-gray-200 hover:text-gray-700 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-white/10 dark:hover:text-white"
+                >
+                  <span aria-hidden="true">×</span>
+                </button>
+              </span>
             );
           })}
-        </ul>
-      )}
 
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <Input
-            ref={inputRef}
+          <textarea
+            ref={textareaRef}
             id={`${id}-input`}
-            type="email"
+            rows={1}
             value={draft}
             disabled={disabled}
-            error={hasError || Boolean(error)}
-            placeholder={t("crud.case_escalation.recipient.placeholder")}
+            placeholder={
+              value.length === 0 ? t("crud.case_escalation.recipient.placeholder") : ""
+            }
             aria-describedby={describedBy}
             onChange={event => {
               setDraft(event.target.value);
@@ -160,12 +171,14 @@ const EscalationRecipientInput: React.FC<EscalationRecipientInputProps> = ({
               event.stopPropagation();
               commit();
             }}
+            className="min-h-6 min-w-[8rem] flex-1 resize-none border-0 bg-transparent p-0 text-sm text-gray-900 placeholder:text-gray-400 focus:outline-hidden focus:ring-0 disabled:cursor-not-allowed dark:bg-transparent dark:text-white/90 dark:placeholder:text-white/30"
           />
         </div>
+
         <Button
           variant="outline"
           size="xs"
-          // Same height as the input beside it, so the pair reads as one control row.
+          // Same height as the field beside it, so the pair reads as one control row.
           className="h-11 px-4"
           disabled={disabled || draft.trim() === ""}
           onClick={commit}
