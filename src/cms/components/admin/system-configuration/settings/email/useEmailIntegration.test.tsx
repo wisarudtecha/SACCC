@@ -321,12 +321,13 @@ describe("test action", () => {
     desc: "",
   };
 
+  // Captured from the TestEmailIntegration response example in organizationSettingsCURL.sh.
   const CAPTURED_TEST_SUCCESS = {
     status: "0",
     msg: "Success",
     data: {
-      smtp: { ok: true, latencyMs: 12 },
-      imap: { ok: true, latencyMs: 8, messageCount: 2 },
+      imap: { latencyMs: 1780, messageCount: 139, ok: true },
+      smtp: { latencyMs: 1702, ok: true },
     },
     desc: "",
   };
@@ -349,8 +350,8 @@ describe("test action", () => {
     // Test must never write the record: only the Set mutation records a lastMutationArg.
     expect(state.lastMutationArg).toBeUndefined();
     expect(result?.ok).toBe(true);
-    expect(result?.smtp?.latencyMs).toBe(12);
-    expect(result?.imap?.messageCount).toBe(2);
+    expect(result?.smtp?.latencyMs).toBe(1702);
+    expect(result?.imap?.messageCount).toBe(139);
   });
 
   it("never treats an envelope Success as a passed connection test", async () => {

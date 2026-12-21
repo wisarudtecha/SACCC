@@ -94,7 +94,13 @@
           "label": "测试连接",
           "testing": "测试中...",
           "success": "连接测试通过。",
-          "failed": "连接测试失败。"
+          "failed": "连接测试失败。",
+          "smtp_label": "SMTP",
+          "imap_label": "IMAP",
+          "probe_passed": "连接成功",
+          "probe_failed": "连接失败",
+          "latency": "{{latencyMs}} 毫秒",
+          "message_count": "{{count}} 封邮件"
         }
       },
       "validation": {

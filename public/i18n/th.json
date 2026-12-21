@@ -94,7 +94,13 @@
           "label": "ทดสอบการเชื่อมต่อ",
           "testing": "กำลังทดสอบ...",
           "success": "การทดสอบการเชื่อมต่อผ่าน",
-          "failed": "การทดสอบการเชื่อมต่อไม่ผ่าน"
+          "failed": "การทดสอบการเชื่อมต่อไม่ผ่าน",
+          "smtp_label": "SMTP",
+          "imap_label": "IMAP",
+          "probe_passed": "เชื่อมต่อได้",
+          "probe_failed": "เชื่อมต่อไม่สำเร็จ",
+          "latency": "{{latencyMs}} ms",
+          "message_count": "{{count}} ข้อความ"
         }
       },
       "validation": {

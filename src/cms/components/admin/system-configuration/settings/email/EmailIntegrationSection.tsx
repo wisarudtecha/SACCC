@@ -15,13 +15,14 @@
 // yet — Save is how you start), `error` (the record could not be read — Save is refused, because
 // writing defaults over a real configuration is worse than making the admin retry), and a
 // rejected save (edits kept, banner shown).
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CloseIcon } from "@/core/icons";
 import Button from "@/core/components/ui/button/Button";
 import { ToastContainer } from "@/core/components/crud/ToastContainer";
 import { useToast } from "@/core/hooks/useToast";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import type {
+  EmailIntegrationProbeResult,
   EmailIntegrationSettings,
   EmailIntegrationTestResult,
 } from "@/core/types/emailIntegration";
@@ -47,6 +48,16 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveFailedMessage, setSaveFailedMessage] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<EmailIntegrationTestResult | null>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+
+  // The result panel sits below the fields, so on a long/short viewport it can appear just out of
+  // sight. Bring it into view whenever a fresh result arrives.
+  useEffect(() => {
+    if (!testResult) {
+      return;
+    }
+    resultRef.current?.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+  }, [testResult]);
 
   const current = draft ?? loaded;
 
@@ -97,6 +108,9 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
 
     const result = await test(current, typedPassword);
     setTestResult(result);
+    if (result.ok) {
+      addToast("success", "settings.email.action.test.success", 4000, true);
+    }
   };
 
   const handleCancel = () => {
@@ -107,16 +121,33 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
     setTestResult(null);
   };
 
-  /** Prefer the probe's own error text; the envelope's "Success" is not a failure reason. */
-  const testFailureDetail = (result: EmailIntegrationTestResult): string => {
-    const probeErrors = [result.smtp?.error, result.imap?.error].filter(
-      (entry): entry is string => typeof entry === "string" && entry.trim() !== ""
-    );
-    if (probeErrors.length > 0) {
-      return probeErrors.join(" • ");
+  /** One probe line, mirroring the response's `{ ok, latencyMs, error, messageCount }` shape. */
+  const testProbeRow = (labelKey: string, probe: EmailIntegrationProbeResult | null) => {
+    if (!probe) {
+      return null;
     }
-    const envelope = result.message?.trim() ?? "";
-    return envelope.toLowerCase() === "success" ? "" : envelope;
+
+    return (
+      <li key={labelKey}>
+        <span className="font-medium">{t(labelKey)}</span>
+        {" · "}
+        <span>
+          {probe.ok
+            ? t("settings.email.action.test.probe_passed")
+            : t("settings.email.action.test.probe_failed")}
+        </span>
+        {typeof probe.latencyMs === "number" && (
+          <span> · {t("settings.email.action.test.latency", { latencyMs: probe.latencyMs })}</span>
+        )}
+        {typeof probe.messageCount === "number" && (
+          <span>
+            {" "}
+            · {t("settings.email.action.test.message_count", { count: probe.messageCount })}
+          </span>
+        )}
+        {probe.error && <p className="mt-0.5 text-xs opacity-80">{probe.error}</p>}
+      </li>
+    );
   };
 
   if (isLoading && loadState === "loading") {
@@ -206,6 +237,7 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
 
       {testResult && (
         <div
+          ref={resultRef}
           role={testResult.ok ? "status" : "alert"}
           className={
             testResult.ok
@@ -218,8 +250,14 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
               ? t("settings.email.action.test.success")
               : t("settings.email.action.test.failed")}
           </p>
-          {!testResult.ok && testFailureDetail(testResult) !== "" && (
-            <p className="mt-0.5 text-xs opacity-80">{testFailureDetail(testResult)}</p>
+          {(testResult.smtp || testResult.imap) && (
+            <ul className="mt-1 text-xs">
+              {testProbeRow("settings.email.action.test.smtp_label", testResult.smtp)}
+              {testProbeRow("settings.email.action.test.imap_label", testResult.imap)}
+            </ul>
+          )}
+          {!testResult.ok && !testResult.smtp && !testResult.imap && testResult.message && (
+            <p className="mt-0.5 text-xs opacity-80">{testResult.message}</p>
           )}
         </div>
       )}

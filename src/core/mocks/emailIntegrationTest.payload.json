@@ -1,0 +1,11 @@
+{
+  "imap": {
+    "latencyMs": 1780,
+    "messageCount": 139,
+    "ok": true
+  },
+  "smtp": {
+    "latencyMs": 1702,
+    "ok": true
+  }
+}

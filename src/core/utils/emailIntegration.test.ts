@@ -30,6 +30,11 @@ const captured = JSON.parse(
   readFileSync("src/core/mocks/emailIntegration.payload.json", "utf8")
 ) as Record<string, unknown>;
 
+// Captured from the TestEmailIntegration response example (staging, 2026-12-21).
+const capturedTest = JSON.parse(
+  readFileSync("src/core/mocks/emailIntegrationTest.payload.json", "utf8")
+) as Record<string, unknown>;
+
 describe("buildDefaultEmailIntegrationSettings", () => {
   it("starts disabled, on the submission port", () => {
     const defaults = buildDefaultEmailIntegrationSettings();
@@ -305,13 +310,10 @@ describe("decodeEmailIntegrationTestResult", () => {
   });
 
   it("keeps a passing smtp + imap pair as ok and captures messageCount/latencyMs", () => {
-    const result = decodeEmailIntegrationTestResult(
-      { smtp: { ok: true, latencyMs: 42 }, imap: { ok: true, latencyMs: 9, messageCount: 3 } },
-      "Success"
-    );
+    const result = decodeEmailIntegrationTestResult(capturedTest, "Success");
     expect(result).toMatchObject({ ok: true, message: "Success" });
-    expect(result?.smtp).toEqual({ ok: true, latencyMs: 42 });
-    expect(result?.imap).toEqual({ ok: true, latencyMs: 9, messageCount: 3 });
+    expect(result?.smtp).toEqual({ ok: true, latencyMs: 1702 });
+    expect(result?.imap).toEqual({ ok: true, latencyMs: 1780, messageCount: 139 });
   });
 
   it("returns null for an unrecognisable payload instead of claiming success", () => {

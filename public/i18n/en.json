@@ -94,7 +94,13 @@
           "label": "Test connection",
           "testing": "Testing...",
           "success": "Connection test passed.",
-          "failed": "Connection test failed."
+          "failed": "Connection test failed.",
+          "smtp_label": "SMTP",
+          "imap_label": "IMAP",
+          "probe_passed": "Connected",
+          "probe_failed": "Failed",
+          "latency": "{{latencyMs}} ms",
+          "message_count": "{{count}} messages"
         }
       },
       "validation": {

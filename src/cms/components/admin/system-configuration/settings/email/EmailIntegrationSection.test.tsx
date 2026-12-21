@@ -21,6 +21,10 @@ const hookState = vi.hoisted(() => ({
   current: null as UseEmailIntegrationResult | null,
 }));
 
+const toastState = vi.hoisted(() => ({
+  addToast: vi.fn(),
+}));
+
 vi.mock("./useEmailIntegration", () => ({
   useEmailIntegration: () => hookState.current,
 }));
@@ -30,7 +34,7 @@ vi.mock("@/core/hooks/useTranslation", () => ({
 }));
 
 vi.mock("@/core/hooks/useToast", () => ({
-  useToast: () => ({ toasts: [], addToast: vi.fn(), removeToast: vi.fn() }),
+  useToast: () => ({ toasts: [], addToast: toastState.addToast, removeToast: vi.fn() }),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -44,8 +48,8 @@ const loaded = {
 
 const OK_RESULT: EmailIntegrationTestResult = {
   ok: true,
-  smtp: { ok: true, latencyMs: 12 },
-  imap: null,
+  smtp: { ok: true, latencyMs: 1702 },
+  imap: { ok: true, latencyMs: 1780, messageCount: 139 },
   message: "Success",
 };
 
@@ -99,6 +103,7 @@ const typeInto = async (element: HTMLInputElement, value: string) => {
 };
 
 beforeEach(() => {
+  toastState.addToast.mockClear();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -138,8 +143,43 @@ describe("Test connection action", () => {
     const status = container.querySelector('[role="status"]');
     expect(status).not.toBeNull();
     expect(status?.textContent).toContain("settings.email.action.test.success");
+    // The response's probe detail (ok, latency, messageCount) is shown inside the result box.
+    expect(status?.textContent).toContain("settings.email.action.test.smtp_label");
+    expect(status?.textContent).toContain("settings.email.action.test.probe_passed");
+    expect(status?.textContent).toContain("settings.email.action.test.latency");
+    expect(status?.textContent).toContain("settings.email.action.test.message_count");
+    // And the same success is announced in a toast.
+    expect(toastState.addToast).toHaveBeenCalledWith(
+      "success",
+      "settings.email.action.test.success",
+      4000,
+      true
+    );
     // A passing test is not a save: the draft is not cleared.
     expect(onDraftChange).not.toHaveBeenCalledWith(null);
+  });
+
+  it("scrolls the result into view when a test result appears", async () => {
+    const scrollSpy = vi.fn();
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      configurable: true,
+      writable: true,
+      value: scrollSpy,
+    });
+    try {
+      await render();
+      await typeInto(
+        container.querySelector<HTMLInputElement>("#email-password") as HTMLInputElement,
+        "secret"
+      );
+
+      await click(findButton("settings.email.action.test.label") as HTMLButtonElement);
+
+      expect(scrollSpy).toHaveBeenCalled();
+      expect(scrollSpy.mock.instances[0]).toBe(container.querySelector('[role="status"]'));
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
   });
 
   it("shows the probe's own error and never presents the envelope's Success as a pass", async () => {
@@ -164,6 +204,7 @@ describe("Test connection action", () => {
     expect(alert?.textContent).toContain("settings.email.action.test.failed");
     expect(alert?.textContent).toContain("dial tcp refused");
     expect(alert?.textContent).not.toContain("Success");
+    expect(toastState.addToast).not.toHaveBeenCalled();
   });
 
   it("clears a previous result when the draft is edited", async () => {
