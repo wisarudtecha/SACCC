@@ -37,6 +37,8 @@ import EscalationLevelList from "./EscalationLevelList";
 export interface CaseEscalationFormProps {
   levels: CaseEscalationLevel[];
   validation: CaseEscalationValidationResult;
+  /** Presentation of validation waits for the first Save attempt. */
+  showValidation: boolean;
   canAddLevel: boolean;
   /** A save or a delete is in flight: every control in here is disabled. */
   isBusy: boolean;
@@ -60,6 +62,7 @@ export interface CaseEscalationFormProps {
 const CaseEscalationForm: React.FC<CaseEscalationFormProps> = ({
   levels,
   validation,
+  showValidation,
   canAddLevel,
   isBusy,
   isDetailLoading,
@@ -97,7 +100,7 @@ const CaseEscalationForm: React.FC<CaseEscalationFormProps> = ({
       )}
 
       {/* -------------------------------------------------------------- messages */}
-      {groupIssues.length > 0 && (
+      {showValidation && groupIssues.length > 0 && (
         <div
           role="alert"
           className="rounded-lg border border-error-300 bg-error-50 p-3 dark:border-error-700 dark:bg-error-500/15"
@@ -116,7 +119,7 @@ const CaseEscalationForm: React.FC<CaseEscalationFormProps> = ({
         </div>
       )}
 
-      {levelIssuesCount > 0 && (
+      {showValidation && levelIssuesCount > 0 && (
         <p role="alert" className="text-sm text-error-600 dark:text-error-400">
           {t("crud.case_escalation.form.level_errors", {
             count: String(levelIssuesCount)
@@ -124,7 +127,7 @@ const CaseEscalationForm: React.FC<CaseEscalationFormProps> = ({
         </p>
       )}
 
-      {validation.warnings.map((warning, position) => (
+      {showValidation && validation.warnings.map((warning, position) => (
         <div
           key={`${warning.code}-${position}`}
           role="status"
@@ -161,6 +164,7 @@ const CaseEscalationForm: React.FC<CaseEscalationFormProps> = ({
           <EscalationLevelList
             levels={levels}
             validation={validation}
+            showValidation={showValidation}
             canAddLevel={canAddLevel}
             onAddLevel={onAddLevel}
             onRemoveLevel={onRemoveLevel}

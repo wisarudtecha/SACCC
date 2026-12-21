@@ -33,11 +33,12 @@ export const renumberCaseEscalationLevels = (
 /**
  * A Level with the stated type and empty configuration.
  *
- * Only `type`, `sla` and `active` carry a value, and each is deliberate:
- *   - `type` is the caller's choice (`assign` for the single Level a new
- *     Configuration starts with, `escalate` for one the user adds);
- *   - `sla` starts at 0 rather than blank: "not specified" means "no delay", and the
- *     admin can still type a value (or clear it, which the payload turns back into 0);
+ * Only `type` and `active` carry a value, and each is deliberate:
+ *   - `type` is the caller's choice (the first level added to an empty
+ *     configuration is `assign` so the required Assign rule exists; later ones
+ *     default to `escalate`);
+ *   - `sla` starts as `null` (blank): SLA is optional, and the payload builder
+ *     turns an unspecified SLA into `0` ("no delay");
  *   - `active` is `true` because that is what every captured payload stores for a
  *     configured rule, so the UI shows what will actually be sent. The field is
  *     optional in `CaseEscalationRuleLevelInput`, so a value here is ours to state;
@@ -55,37 +56,42 @@ export const createCaseEscalationLevel = (
   to: [],
   cc: [],
   bcc: [],
-  sla: 0,
+  sla: null,
   msgId: null,
   active: true
 });
 
 /**
- * The draft a Configuration with no stored rules starts from: exactly one Assign
- * Rule at Level 0 (confirmed requirement 2.4).
+ * The draft a Configuration with no stored rules starts from: no levels at all.
+ *
+ * A new configuration does not get a default Level 0; the admin adds the first
+ * level themselves (the instruction note in the editor says so).
  */
-export const createInitialCaseEscalationLevels = (): CaseEscalationLevel[] => [
-  { ...createCaseEscalationLevel(CASE_ESCALATION_INITIAL_TYPE), level: 0 }
-];
+export const createInitialCaseEscalationLevels = (): CaseEscalationLevel[] => [];
 
 /** True when another Level may be appended (the limit counts Assign and Escalate alike). */
 export const canAddCaseEscalationLevel = (levels: readonly CaseEscalationLevel[]): boolean =>
   levels.length < MAX_CASE_ESCALATION_LEVELS;
 
 /**
- * Append one Level of the given type, renumbered.
+ * Append one Level, renumbered.
  *
- * Returns the SAME array when the limit is reached, so a disabled button and this
- * guard cannot disagree about whether the add happened.
+ * The default type depends on whether the list is empty: the first added level is
+ * `assign` (the validator requires at least one Assign rule), later ones default
+ * to `escalate`. Returns the SAME array when the limit is reached, so a disabled
+ * button and this guard cannot disagree about whether the add happened.
  */
 export const addCaseEscalationLevel = (
   levels: readonly CaseEscalationLevel[],
-  type: string = CASE_ESCALATION_DEFAULT_TYPE
+  type?: string
 ): CaseEscalationLevel[] => {
   if (!canAddCaseEscalationLevel(levels)) {
     return levels as CaseEscalationLevel[];
   }
-  return renumberCaseEscalationLevels([...levels, createCaseEscalationLevel(type)]);
+  const nextType =
+    type ??
+    (levels.length === 0 ? CASE_ESCALATION_INITIAL_TYPE : CASE_ESCALATION_DEFAULT_TYPE);
+  return renumberCaseEscalationLevels([...levels, createCaseEscalationLevel(nextType)]);
 };
 
 /**

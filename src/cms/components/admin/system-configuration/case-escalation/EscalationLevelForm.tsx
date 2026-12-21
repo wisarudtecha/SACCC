@@ -45,6 +45,8 @@ export interface EscalationLevelFormProps {
   onChange: (patch: Partial<Omit<CaseEscalationLevel, "level">>) => void;
   /** Validation issues belonging to THIS Level. */
   issues: CaseEscalationIssue[];
+  /** Presentation of validation waits for the first Save attempt. */
+  showValidation?: boolean;
   placeholderSource: EmailPlaceholderSource;
   templates: MessageTemplate[];
   isTemplatesLoading: boolean;
@@ -58,6 +60,7 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
   level,
   onChange,
   issues,
+  showValidation = false,
   placeholderSource,
   templates,
   isTemplatesLoading,
@@ -74,7 +77,7 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
   const selectedTemplate = templates.find(template => template.id === level.msgId) ?? null;
 
   const hasIssue = (field: CaseEscalationIssue["field"]): boolean =>
-    issues.some(issue => issue.field === field);
+    showValidation && issues.some(issue => issue.field === field);
 
   const slaText = level.sla === null ? "" : String(level.sla);
 
@@ -275,7 +278,7 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
       </div>
 
       {/* ------------------------------------------------------ level messages */}
-      {issues.length > 0 && (
+      {showValidation && issues.length > 0 && (
         <ul className="lg:col-span-2 flex flex-col gap-1" aria-live="polite">
           {issues.map((issue, position) => (
             <li

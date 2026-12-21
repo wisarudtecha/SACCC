@@ -4198,6 +4198,13 @@
         "edit_title": "Edit escalation configuration",
         "subtitle": "Escalation rules for {{type}} / {{subType}}",
         "scope_hint": "Choose the case type and sub-type this configuration belongs to, then add its escalation rules.",
+        "guide": {
+          "title": "How to set up a configuration",
+          "step_scope": "Choose the case type and sub-type this configuration applies to.",
+          "step_add": "Press Add level to create a rule. A configuration needs at least one level.",
+          "step_fill": "Fill in each level: type, subject, at least one To address and a message template.",
+          "step_save": "Press Save configuration and confirm. Saving replaces the whole configuration."
+        },
         "scope_required": "Choose both a case type and a sub-type before saving",
         "pair_locked": "The case type and sub-type cannot be changed here: a configuration is identified by them. Create a new configuration instead."
       },

@@ -32,6 +32,8 @@ export interface EscalationLevelItemProps {
   onRemove: () => void;
   onChange: (patch: Partial<Omit<CaseEscalationLevel, "level">>) => void;
   issues: CaseEscalationIssue[];
+  /** Presentation of validation waits for the first Save attempt. */
+  showValidation?: boolean;
   /** Resolved template name, or `null` when none is selected / not in the page. */
   templateName: string | null;
   placeholderSource: EmailPlaceholderSource;
@@ -50,6 +52,7 @@ const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
   onRemove,
   onChange,
   issues,
+  showValidation = false,
   templateName,
   placeholderSource,
   templates,
@@ -63,7 +66,7 @@ const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
   const levelLabel = t("crud.case_escalation.level", { level: String(level.level) });
   const panelId = `${idBase}-panel`;
   const headerId = `${idBase}-header`;
-  const hasErrors = issues.length > 0;
+  const hasErrors = showValidation && issues.length > 0;
 
   const typeLabel = level.type
     ? t(`crud.case_escalation.type.${level.type}`, { type: level.type })
@@ -160,6 +163,7 @@ const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
             level={level}
             onChange={onChange}
             issues={issues}
+            showValidation={showValidation}
             placeholderSource={placeholderSource}
             templates={templates}
             isTemplatesLoading={isTemplatesLoading}

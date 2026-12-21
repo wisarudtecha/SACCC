@@ -29,6 +29,8 @@ import EscalationLevelItem from "./EscalationLevelItem";
 export interface EscalationLevelListProps {
   levels: CaseEscalationLevel[];
   validation: CaseEscalationValidationResult;
+  /** Presentation of validation waits for the first Save attempt. */
+  showValidation?: boolean;
   canAddLevel: boolean;
   onAddLevel: () => void;
   onRemoveLevel: (index: number) => void;
@@ -52,6 +54,7 @@ const issuesForLevel = (
 const EscalationLevelList: React.FC<EscalationLevelListProps> = ({
   levels,
   validation,
+  showValidation = false,
   canAddLevel,
   onAddLevel,
   onRemoveLevel,
@@ -167,6 +170,7 @@ const EscalationLevelList: React.FC<EscalationLevelListProps> = ({
               onRemove={() => handleRemove(index)}
               onChange={patch => onChangeLevel(index, patch)}
               issues={issuesForLevel(validation.errors, index)}
+              showValidation={showValidation}
               templateName={
                 level.msgId ? templateNamesById.get(level.msgId) ?? null : null
               }

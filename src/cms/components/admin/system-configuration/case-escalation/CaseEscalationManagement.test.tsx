@@ -468,15 +468,22 @@ describe("template list paging", () => {
 });
 
 describe("create", () => {
-  it("opens a dialog that asks for the pair, with Save blocked until it is complete", async () => {
+  it("shows the setup guide, starts with no levels and hides validation until Save", async () => {
     await renderScreen();
     await clickButton("crud.case_escalation.action.create");
 
     expect(screenText()).toContain("crud.case_escalation.form.create_title");
-    // Both pickers exist inside the dialog, and a new draft has exactly one level.
+    expect(screenText()).toContain("crud.case_escalation.form.guide.title");
+    expect(screenText()).toContain("crud.case_escalation.form.guide.step_scope");
+    expect(screenText()).toContain("crud.case_escalation.form.guide.step_add");
+    expect(screenText()).toContain("crud.case_escalation.form.guide.step_fill");
+    expect(screenText()).toContain("crud.case_escalation.form.guide.step_save");
+    // Both pickers exist inside the dialog, but a new draft has no levels.
     expect(container.querySelector("#case-escalation-draft-type")).not.toBeNull();
     expect(container.querySelector("#case-escalation-draft-sub-type")).not.toBeNull();
-    expect(checkedTypeRadio(0)).toBe("assign");
+    expect(container.querySelector("#case-escalation-level-0-header")).toBeNull();
+    expect(screenText()).not.toContain("crud.case_escalation.validation.no_levels");
+    expect(screenText()).not.toContain("crud.case_escalation.validation.empty_subject");
 
     // No pair yet, so Save is unreachable - and the tooltip says why.
     const save = buttonsByText("crud.case_escalation.action.save")[0];
@@ -484,13 +491,44 @@ describe("create", () => {
     expect(save.title).toBe("crud.case_escalation.form.scope_required");
   });
 
-  it("reports the missing required fields of a new level", async () => {
+  it("reveals validation only after Save is pressed", async () => {
     await renderScreen();
     await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+
+    expect(screenText()).not.toContain("crud.case_escalation.validation.no_levels");
+
+    await clickButton("crud.case_escalation.action.save");
+
+    expect(screenText()).toContain("crud.case_escalation.validation.no_levels");
+    expect(screenText()).toContain("crud.case_escalation.validation.missing_assign");
+    expect(screenText()).not.toContain("crud.case_escalation.dialog.save.title");
+    expect(saveMutation).not.toHaveBeenCalled();
+  });
+
+  it("shows level field errors only after Save once a level exists", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await clickButton("crud.case_escalation.action.add_level");
+
+    expect(screenText()).not.toContain("crud.case_escalation.validation.empty_subject");
+    expect(screenText()).not.toContain("crud.case_escalation.validation.empty_to");
+    expect(screenText()).not.toContain("crud.case_escalation.validation.empty_msgId");
+    expect(
+      query<HTMLInputElement>("#case-escalation-level-0-to-input").className
+    ).not.toContain("border-error-500");
+
+    await clickButton("crud.case_escalation.action.save");
 
     expect(screenText()).toContain("crud.case_escalation.validation.empty_subject");
     expect(screenText()).toContain("crud.case_escalation.validation.empty_to");
     expect(screenText()).toContain("crud.case_escalation.validation.empty_msgId");
+    expect(query<HTMLInputElement>("#case-escalation-level-0-to-input").className).toContain(
+      "border-error-500"
+    );
   });
 
   it("fills the Type in when the Sub-Type is chosen first, inside the dialog", async () => {
@@ -518,11 +556,14 @@ describe("create", () => {
     );
   });
 
-  it("starts a new level with SLA 0", async () => {
+  it("starts a new level with a blank SLA", async () => {
     await renderScreen();
     await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await clickButton("crud.case_escalation.action.add_level");
 
-    expect(query<HTMLInputElement>("#case-escalation-level-0-sla").value).toBe("0");
+    expect(query<HTMLInputElement>("#case-escalation-level-0-sla").value).toBe("");
   });
 
   it("keeps the Case Type after choosing it without a Sub-Type", async () => {
@@ -658,6 +699,11 @@ describe("edit", () => {
     await renderScreen();
     await openEdit();
 
+    expect(screenText()).not.toContain("crud.case_escalation.validation.no_active_assign");
+
+    await clickButton("crud.case_escalation.action.save");
+
+    expect(screenText()).toContain("crud.case_escalation.dialog.save.title");
     expect(screenText()).toContain("crud.case_escalation.validation.no_active_assign");
     expect(buttonsByText("crud.case_escalation.action.save")[0].disabled).toBe(false);
   });

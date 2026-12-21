@@ -59,20 +59,18 @@ describe("renumberCaseEscalationLevels", () => {
 });
 
 describe("createCaseEscalationLevel", () => {
-  it("defaults a newly added level to escalate, SLA 0 and empty config", () => {
+  it("defaults a newly added level to escalate, a blank SLA and empty config", () => {
     const created = createCaseEscalationLevel();
     expect(created.type).toBe("escalate");
     expect(created.subject).toBe("");
     expect(created.to).toEqual([]);
-    // "Not specified" means "no delay", so a new level starts at 0 rather than blank.
-    expect(created.sla).toBe(0);
+    // SLA is optional and starts blank; the payload sends 0 when it is left blank.
+    expect(created.sla).toBeNull();
     expect(created.msgId).toBeNull();
   });
 
-  it("starts a new configuration with exactly one assign rule at level 0", () => {
-    const initial = createInitialCaseEscalationLevels();
-    expect(initial).toHaveLength(1);
-    expect(initial[0]).toMatchObject({ level: 0, type: "assign" });
+  it("starts a new configuration with no levels", () => {
+    expect(createInitialCaseEscalationLevels()).toEqual([]);
   });
 });
 
@@ -137,6 +135,16 @@ describe("removeCaseEscalationLevel", () => {
 });
 
 describe("addCaseEscalationLevel", () => {
+  it("adds the first level as assign and later ones as escalate", () => {
+    const first = addCaseEscalationLevel([]);
+    expect(first).toHaveLength(1);
+    expect(first[0]).toMatchObject({ level: 0, type: "assign", sla: null });
+
+    const second = addCaseEscalationLevel(first);
+    expect(second).toHaveLength(2);
+    expect(second[1]).toMatchObject({ level: 1, type: "escalate" });
+  });
+
   it("appends at the end with the next sequential number", () => {
     const after = addCaseEscalationLevel([level(0, "assign"), level(1, "escalate")]);
     expect(after.map(item => item.level)).toEqual([0, 1, 2]);

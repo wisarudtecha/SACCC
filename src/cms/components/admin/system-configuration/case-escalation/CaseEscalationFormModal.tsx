@@ -23,7 +23,7 @@
  *
  * Not a `<form>` element: inside a modal an Enter keypress must never save.
  */
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import Button from "@/core/components/ui/button/Button";
 import CustomizableSelect from "@/core/components/form/CustomizableSelect";
@@ -130,6 +130,17 @@ const CaseEscalationFormModal: React.FC<CaseEscalationFormModalProps> = ({
     ? t("crud.case_escalation.form.edit_title")
     : t("crud.case_escalation.form.create_title");
 
+  /**
+   * Validation is computed live, but the admin only sees its presentation after an
+   * explicit Save attempt. Otherwise a freshly opened form reads as broken before
+   * anything was asked of it.
+   */
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+
+  useEffect(() => {
+    setHasSubmitted(false);
+  }, [isOpen, selectedGroupId]);
+
   const selection: CaseEscalationScopeSelection = {
     typeId: draftScope?.typeId ?? "",
     sTypeId: draftScope?.sTypeId ?? ""
@@ -153,9 +164,17 @@ const CaseEscalationFormModal: React.FC<CaseEscalationFormModalProps> = ({
    */
   const saveBlockedReason = !isScopeComplete
     ? t("crud.case_escalation.form.scope_required")
-    : validation.isValid
-      ? t("crud.case_escalation.action.save")
-      : t("crud.case_escalation.action.save_blocked");
+    : hasSubmitted && !validation.isValid
+      ? t("crud.case_escalation.action.save_blocked")
+      : t("crud.case_escalation.action.save");
+
+  const handleSaveClick = () => {
+    setHasSubmitted(true);
+    if (!validation.isValid) {
+      return;
+    }
+    onRequestSave();
+  };
 
   return (
     <Modal
@@ -185,6 +204,25 @@ const CaseEscalationFormModal: React.FC<CaseEscalationFormModalProps> = ({
           <p className="mb-4 pr-10 text-sm text-gray-500 dark:text-gray-400">
             {t("crud.case_escalation.form.scope_hint")}
           </p>
+
+          {/* --------------------------------------------------- setup guide */}
+          <section
+            aria-labelledby="case-escalation-guide-title"
+            className="mb-5 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-white/[0.03]"
+          >
+            <h4
+              id="case-escalation-guide-title"
+              className="mb-1 text-xs font-semibold text-gray-700 dark:text-gray-200"
+            >
+              {t("crud.case_escalation.form.guide.title")}
+            </h4>
+            <ol className="list-decimal space-y-1 ps-5 text-xs text-gray-600 dark:text-gray-300">
+              <li>{t("crud.case_escalation.form.guide.step_scope")}</li>
+              <li>{t("crud.case_escalation.form.guide.step_add")}</li>
+              <li>{t("crud.case_escalation.form.guide.step_fill")}</li>
+              <li>{t("crud.case_escalation.form.guide.step_save")}</li>
+            </ol>
+          </section>
 
           {/* ------------------------------------------------------ the pair */}
           <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -249,6 +287,7 @@ const CaseEscalationFormModal: React.FC<CaseEscalationFormModalProps> = ({
           <CaseEscalationForm
             levels={levels}
             validation={validation}
+            showValidation={hasSubmitted}
             canAddLevel={canAddLevel}
             isBusy={isBusy}
             isDetailLoading={isDetailLoading}
@@ -289,8 +328,8 @@ const CaseEscalationFormModal: React.FC<CaseEscalationFormModalProps> = ({
             </Button>
             <Button
               variant="primary"
-              onClick={onRequestSave}
-              disabled={isBusy || !isScopeComplete || !validation.isValid || levels.length === 0}
+              onClick={handleSaveClick}
+              disabled={isBusy || !isScopeComplete}
               title={saveBlockedReason}
             >
               {isSaving
