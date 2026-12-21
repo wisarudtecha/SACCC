@@ -780,6 +780,114 @@ describe("edit", () => {
     // The removed level is simply absent, which is what Save's replace-all acts on.
     expect(container.querySelector("#case-escalation-level-1-header")).toBeNull();
   });
+
+  it("keeps Cc and Bcc collapsed until their header is clicked", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await clickButton("crud.case_escalation.action.add_level");
+
+    expect(container.querySelector("#case-escalation-level-0-cc-input")).toBeNull();
+    expect(container.querySelector("#case-escalation-level-0-bcc-input")).toBeNull();
+
+    const ccToggle = query<HTMLButtonElement>("#case-escalation-level-0-cc-toggle");
+    await act(async () => {
+      ccToggle.click();
+    });
+    await settle();
+
+    expect(container.querySelector("#case-escalation-level-0-cc-input")).not.toBeNull();
+    expect(
+      query<HTMLButtonElement>("#case-escalation-level-0-cc-toggle").getAttribute("aria-expanded")
+    ).toBe("true");
+
+    const ccToggleAgain = query<HTMLButtonElement>("#case-escalation-level-0-cc-toggle");
+    await act(async () => {
+      ccToggleAgain.click();
+    });
+    await settle();
+    expect(container.querySelector("#case-escalation-level-0-cc-input")).toBeNull();
+  });
+
+  it("opens an optional recipient section when Submit finds an error there", async () => {
+    const invalidCc = { ...STORED_GROUP_ROWS[0], cc: ["not-an-email"] };
+    listRows = [invalidCc];
+    storedRows = [invalidCc];
+
+    await renderScreen();
+    await openEdit();
+    await toggleLevel(0);
+
+    expect(container.querySelector("#case-escalation-level-0-cc-input")).toBeNull();
+    await clickButton("crud.case_escalation.action.save");
+
+    expect(container.querySelector("#case-escalation-level-0-cc-input")).not.toBeNull();
+    expect(screenText()).toContain("crud.case_escalation.validation.invalid_recipient");
+  });
+
+  it("places SLA last and marks it optional", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await clickButton("crud.case_escalation.action.add_level");
+
+    const text = screenText();
+    expect(text).toContain("crud.case_escalation.field.sla.optional");
+    expect(text.indexOf("crud.case_escalation.field.sla.label")).toBeGreaterThan(
+      text.indexOf("crud.case_escalation.field.template.label")
+    );
+    expect(text.indexOf("crud.case_escalation.field.sla.label")).toBeGreaterThan(
+      text.indexOf("crud.case_escalation.field.active.label")
+    );
+  });
+
+  it("sends 0 for a blank SLA", async () => {
+    await renderScreen();
+    await openEdit();
+    await toggleLevel(0);
+
+    const slaInput = query<HTMLInputElement>("#case-escalation-level-0-sla");
+    expect(slaInput.value).toBe("30");
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )?.set;
+      setter?.call(slaInput, "");
+      slaInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+
+    await clickButton("crud.case_escalation.action.save");
+    await clickButton("crud.case_escalation.dialog.save.confirm");
+    await settle();
+
+    expect(saveMutation).toHaveBeenCalledTimes(1);
+    const payload = saveMutation.mock.calls[0][0] as unknown as {
+      levels: { sla: number }[];
+    };
+    expect(payload.levels[0].sla).toBe(0);
+  });
+
+  it("shows the template preview inline instead of a sub-dialog", async () => {
+    await renderScreen();
+    await openEdit();
+    await toggleLevel(0);
+
+    const dialogCount = container.querySelectorAll('[role="dialog"]').length;
+    expect(container.querySelector("#case-escalation-level-0-preview")).toBeNull();
+
+    await clickButton("crud.case_escalation.action.preview");
+
+    expect(container.querySelector("#case-escalation-level-0-preview")).not.toBeNull();
+    expect(screenText()).toContain("crud.case_escalation.preview.body");
+    expect(container.querySelectorAll('[role="dialog"]').length).toBe(dialogCount);
+
+    await clickButton("crud.case_escalation.action.preview");
+    expect(container.querySelector("#case-escalation-level-0-preview")).toBeNull();
+  });
 });
 
 describe("view", () => {

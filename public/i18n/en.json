@@ -4228,6 +4228,7 @@
           "remove_token": "Remove {{label}}"
         },
         "recipients": {
+          "count": "{{count}} addresses",
           "to": {
             "label": "To",
             "hint": "Required: at least one address. Press Enter or Add to add it."
@@ -4243,6 +4244,7 @@
         },
         "sla": {
           "label": "SLA",
+          "optional": "Optional",
           "unit": "minutes",
           "hint": "A whole number of minutes, 0 or more. Leave it empty when this level has no time limit."
         },
@@ -4342,6 +4344,7 @@
       },
       "preview": {
         "title": "Preview · {{level}}",
+        "inline_title": "Template preview",
         "subtitle": "What this level's email will read like, using sample data.",
         "subject": "Subject",
         "subject_empty": "No subject yet.",

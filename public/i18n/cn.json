@@ -4117,6 +4117,7 @@
           "remove_token": "移除 {{label}}"
         },
         "recipients": {
+          "count": "{{count}} 个地址",
           "to": {
             "label": "收件人",
             "hint": "必填：至少一个地址。按 Enter 或“添加”来添加。"
@@ -4132,6 +4133,7 @@
         },
         "sla": {
           "label": "SLA",
+          "optional": "可选",
           "unit": "分钟",
           "hint": "以分钟为单位的整数，0 或更大。若此级别没有时限可留空。"
         },
@@ -4231,6 +4233,7 @@
       },
       "preview": {
         "title": "预览 · {{level}}",
+        "inline_title": "模板预览",
         "subtitle": "此级别的邮件效果示例（使用示例数据）。",
         "subject": "主题",
         "subject_empty": "尚无主题。",

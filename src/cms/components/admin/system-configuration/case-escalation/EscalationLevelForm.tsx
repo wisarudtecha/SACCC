@@ -16,12 +16,11 @@
  * shown as a checked, unpickable option, so opening the record shows what it holds
  * instead of silently displaying a supported type it does not have.
  */
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Input from "@/core/components/form/input/InputField";
 import Radio from "@/core/components/form/input/Radio";
 import Switch from "@/core/components/form/switch/Switch";
 import { EyeIcon } from "@/core/icons";
-import Button from "@/core/components/ui/button/Button";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import {
   CASE_ESCALATION_TYPES,
@@ -35,7 +34,7 @@ import type { MessageTemplate } from "@/core/types/messageTemplate";
 import EscalationSubjectInput from "./EscalationSubjectInput";
 import EscalationRecipientInput from "./EscalationRecipientInput";
 import EscalationTemplateSelect from "./EscalationTemplateSelect";
-import EscalationPreviewModal from "./EscalationPreviewModal";
+import EscalationLevelPreview from "./EscalationLevelPreview";
 import { useEscalationPlaceholderLabels } from "@/cms/hooks/useEscalationPlaceholderLabels";
 
 export interface EscalationLevelFormProps {
@@ -70,14 +69,33 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const levelLabel = t("crud.case_escalation.level", { level: String(level.level) });
-
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [openOptional, setOpenOptional] = useState({ cc: false, bcc: false });
   const placeholderLabels = useEscalationPlaceholderLabels(placeholderSource);
   const selectedTemplate = templates.find(template => template.id === level.msgId) ?? null;
 
   const hasIssue = (field: CaseEscalationIssue["field"]): boolean =>
     showValidation && issues.some(issue => issue.field === field);
+
+  const hasCcIssue = hasIssue("cc");
+  const hasBccIssue = hasIssue("bcc");
+
+  useEffect(() => {
+    if (!hasCcIssue && !hasBccIssue) {
+      return;
+    }
+    setOpenOptional(previous => {
+      const next = {
+        cc: previous.cc || hasCcIssue,
+        bcc: previous.bcc || hasBccIssue
+      };
+      return next.cc === previous.cc && next.bcc === previous.bcc ? previous : next;
+    });
+  }, [hasCcIssue, hasBccIssue]);
+
+  const toggleOptional = (field: "cc" | "bcc") => {
+    setOpenOptional(previous => ({ ...previous, [field]: !previous[field] }));
+  };
 
   const slaText = level.sla === null ? "" : String(level.sla);
 
@@ -164,28 +182,151 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
       </div>
 
       {/* ----------------------------------------------------------- recipients */}
-      {(["to", "cc", "bcc"] as const).map(field => (
-        <div key={field} className="lg:col-span-2">
-          <EscalationRecipientInput
-            id={`${idBase}-${field}`}
-            label={t(`crud.case_escalation.field.recipients.${field}.label`)}
-            value={level[field]}
-            onChange={next => onChange({ [field]: next })}
-            disabled={disabled}
-            hasError={hasIssue(field)}
-            hint={t(`crud.case_escalation.field.recipients.${field}.hint`)}
-          />
+      <div className="lg:col-span-2">
+        <EscalationRecipientInput
+          id={`${idBase}-to`}
+          label={t("crud.case_escalation.field.recipients.to.label")}
+          value={level.to}
+          onChange={next => onChange({ to: next })}
+          disabled={disabled}
+          hasError={hasIssue("to")}
+          hint={t("crud.case_escalation.field.recipients.to.hint")}
+        />
+      </div>
+
+      {/*
+        Cc and Bcc are optional and start collapsed. A collapsed section that owns
+        addresses still shows their count, and Submit opens a section whose addresses
+        the validator rejected so the message is not hidden inside a closed disclosure.
+      */}
+      {(["cc", "bcc"] as const).map(field => {
+        const isOpen = openOptional[field];
+        const panelId = `${idBase}-${field}-panel`;
+        const count = level[field].length;
+        return (
+          <div
+            key={field}
+            className="lg:col-span-2 rounded-lg border border-gray-200 dark:border-gray-700"
+          >
+            <button
+              type="button"
+              id={`${idBase}-${field}-toggle`}
+              aria-expanded={isOpen}
+              aria-controls={panelId}
+              onClick={() => toggleOptional(field)}
+              className="flex min-h-9 w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-gray-700 transition hover:bg-gray-50 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:text-gray-200 dark:hover:bg-white/[0.04]"
+            >
+              <span className="inline-flex items-center gap-2">
+                <span aria-hidden="true" className="text-xs text-gray-400">
+                  {isOpen ? "▾" : "▸"}
+                </span>
+                {t(`crud.case_escalation.field.recipients.${field}.label`)}
+                {count > 0 && (
+                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-normal text-gray-600 dark:bg-white/10 dark:text-gray-300">
+                    {t("crud.case_escalation.recipients.count", { count: String(count) })}
+                  </span>
+                )}
+              </span>
+            </button>
+
+            {isOpen && (
+              <div
+                id={panelId}
+                className="border-t border-gray-100 px-3 pb-3 pt-2 dark:border-gray-800"
+              >
+                <EscalationRecipientInput
+                  id={`${idBase}-${field}`}
+                  label={t(`crud.case_escalation.field.recipients.${field}.label`)}
+                  value={level[field]}
+                  onChange={next => onChange({ [field]: next })}
+                  disabled={disabled}
+                  hasError={hasIssue(field)}
+                  hint={t(`crud.case_escalation.field.recipients.${field}.hint`)}
+                />
+              </div>
+            )}
+          </div>
+        );
+      })}
+
+      {/* ------------------------------------------------------------- template */}
+      <div className="flex flex-col gap-1 lg:col-span-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
+            {t("crud.case_escalation.field.template.label")}
+          </span>
+          {/* Preview opens INLINE under the picker, with the subject and the chosen
+              template's body substituted with sample values. */}
+          <button
+            type="button"
+            aria-expanded={isPreviewOpen}
+            aria-controls={`${idBase}-preview`}
+            onClick={() => setIsPreviewOpen(open => !open)}
+            className="inline-flex items-center justify-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-blue-light-700 ring-1 ring-inset ring-blue-light-300 transition hover:bg-blue-light-50 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:bg-gray-800 dark:text-blue-light-400 dark:ring-blue-light-700 dark:hover:bg-white/[0.03]"
+          >
+            <EyeIcon className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+            {t("crud.case_escalation.action.preview")}
+          </button>
         </div>
-      ))}
+
+        <EscalationTemplateSelect
+          id={`${idBase}-template`}
+          value={level.msgId}
+          onChange={msgId => onChange({ msgId })}
+          templates={templates}
+          isLoading={isTemplatesLoading}
+          isError={isTemplatesError}
+          totalRecords={templateTotalRecords}
+          disabled={disabled}
+          hasError={hasIssue("msgId")}
+        />
+
+        {isPreviewOpen && (
+          <div
+            id={`${idBase}-preview`}
+            className="mt-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700"
+          >
+            <h5 className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+              {t("crud.case_escalation.preview.inline_title")}
+            </h5>
+            <EscalationLevelPreview
+              subject={level.subject}
+              labels={placeholderLabels}
+              templateBody={selectedTemplate?.body ?? null}
+              noTemplateLabel={t("crud.case_escalation.preview.no_template")}
+            />
+          </div>
+        )}
+      </div>
+
+      {/* -------------------------------------------------------------- active */}
+      <div className="flex flex-col gap-1 lg:col-span-2">
+        <Switch
+          label={t("crud.case_escalation.field.active.label")}
+          checked={level.active}
+          onChange={active => onChange({ active })}
+          disabled={disabled}
+        />
+        <p className="text-xs text-gray-500 dark:text-gray-400">
+          {level.active
+            ? t("crud.case_escalation.field.active.hint_on")
+            : t("crud.case_escalation.field.active.hint_off")}
+        </p>
+      </div>
 
       {/* ------------------------------------------------------------------ SLA */}
-      <div className="flex flex-col gap-1">
-        <label
-          htmlFor={`${idBase}-sla`}
-          className="text-sm font-medium text-gray-700 dark:text-gray-200"
-        >
-          {t("crud.case_escalation.field.sla.label")}
-        </label>
+      <div className="flex flex-col gap-1 lg:col-span-2">
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor={`${idBase}-sla`}
+            className="text-sm font-medium text-gray-700 dark:text-gray-200"
+          >
+            {t("crud.case_escalation.field.sla.label")}
+          </label>
+          <span className="rounded-md bg-gray-100 px-2 py-0.5 text-[11px] font-normal text-gray-600 dark:bg-white/10 dark:text-gray-300">
+            {t("crud.case_escalation.field.sla.optional")}
+          </span>
+        </div>
         <div className="flex items-center gap-2">
           <Input
             id={`${idBase}-sla`}
@@ -204,62 +345,6 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
         </div>
         <p className="text-xs text-gray-500 dark:text-gray-400">
           {t("crud.case_escalation.field.sla.hint")}
-        </p>
-      </div>
-
-      {/* ------------------------------------------------------------- template */}
-      <div className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
-            {t("crud.case_escalation.field.template.label")}
-          </span>
-          {/* The preview opens for THIS level, with the subject and the chosen
-              template's body substituted with sample values. */}
-          <Button
-            variant="outline-info"
-            size="xxs"
-            onClick={() => setIsPreviewOpen(true)}
-            startIcon={<EyeIcon className="h-3.5 w-3.5 fill-current" />}
-          >
-            {t("crud.case_escalation.action.preview")}
-          </Button>
-        </div>
-
-        <EscalationTemplateSelect
-          id={`${idBase}-template`}
-          value={level.msgId}
-          onChange={msgId => onChange({ msgId })}
-          templates={templates}
-          isLoading={isTemplatesLoading}
-          isError={isTemplatesError}
-          totalRecords={templateTotalRecords}
-          disabled={disabled}
-          hasError={hasIssue("msgId")}
-        />
-      </div>
-
-      <EscalationPreviewModal
-        isOpen={isPreviewOpen}
-        onClose={() => setIsPreviewOpen(false)}
-        levelLabel={levelLabel}
-        subject={level.subject}
-        labels={placeholderLabels}
-        templateBody={selectedTemplate?.body ?? null}
-        noTemplateLabel={t("crud.case_escalation.preview.no_template")}
-      />
-
-      {/* -------------------------------------------------------------- active */}
-      <div className="flex flex-col gap-1 lg:col-span-2">
-        <Switch
-          label={t("crud.case_escalation.field.active.label")}
-          checked={level.active}
-          onChange={active => onChange({ active })}
-          disabled={disabled}
-        />
-        <p className="text-xs text-gray-500 dark:text-gray-400">
-          {level.active
-            ? t("crud.case_escalation.field.active.hint_on")
-            : t("crud.case_escalation.field.active.hint_off")}
         </p>
       </div>
 
