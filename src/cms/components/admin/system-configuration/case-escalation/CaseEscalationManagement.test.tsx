@@ -860,6 +860,13 @@ describe("edit", () => {
     await toggleLevel(0);
     await chooseTypeRadio(0, "escalate");
     expect(screenText()).toContain("crud.case_escalation.form.unsaved");
+    // The unsaved badge sits beside the dialog title on the left, not at the far right.
+    const unsavedBadge = [...container.querySelectorAll<HTMLElement>("span")].find(
+      span => (span.textContent ?? "").trim() === "crud.case_escalation.form.unsaved"
+    );
+    const titleRow = unsavedBadge?.parentElement;
+    expect(titleRow?.textContent).toContain("crud.case_escalation.form.edit_title");
+    expect(titleRow?.className).not.toContain("justify-between");
 
     await clickButton("crud.case_escalation.action.cancel");
     expect(screenText()).toContain("crud.case_escalation.dialog.discard.title");

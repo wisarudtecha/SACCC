@@ -192,8 +192,8 @@ const CaseEscalationFormModal: React.FC<CaseEscalationFormModalProps> = ({
     >
       <div className="flex max-h-[85vh] w-full flex-col">
         <div className="px-6 pt-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="mb-1 pr-10 text-lg font-semibold text-gray-900 dark:text-white">
+          <div className="mb-1 flex flex-wrap items-center gap-2 pr-10">
+            <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
               {title}
             </h3>
             {isDirty && (
