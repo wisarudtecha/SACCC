@@ -65,7 +65,25 @@ curl --location 'http://localhost:3000/graphql' \
 --header 'Content-Type: application/json' \
 --header 'Authorization: Bearer {{bearer_token_graphql}}' \
 --data '{
-  "query": "query { OrganizationIntegration { GetEmailIntegration { status msg data desc } } }"
+  "query": "query { ConfigProperty { GetEmailIntegration { status msg data desc } } }"
+}'
+--response '{
+  "status": "0",
+  "msg": "Success",
+  "data": {
+    "provider": "smtp",
+    "host": "smtp.gmail.com",
+    "port": 587,
+    "username": "callvoice.aws.aeon.nonprd@gmail.com",
+    "password": "",
+    "fromEmail": "callvoice.aws.aeon.nonprd@gmail.com",
+    "fromName": "SuperApp - Lotus",
+    "secure": true,
+    "active": true,
+    "imapHost": "imap.gmail.com",
+    "imapPort": 993
+  },
+  "desc": ""
 }'
 
 ---
@@ -270,18 +288,94 @@ curl --location 'http://localhost:3000/graphql' \
 --header 'Content-Type: application/json' \
 --header 'Authorization: Bearer {{bearer_token_graphql}}' \
 --data '{
-  "query": "mutation SetEmailIntegration($input: EmailIntegrationInput!) { OrganizationIntegration { SetEmailIntegration(input: $input) { status msg data desc } } }",
+  "query": "mutation ($input: EmailIntegrationInput!) { ConfigProperty { SetEmailIntegration(input: $input) { status msg data desc } } }",
   "variables": {
     "input": {
       "provider": "smtp",
       "host": "smtp.gmail.com",
       "port": 587,
-      "username": "callvoice.aws.rbh.nonprd@gmail.com",
+      "username": "callvoice.aws.aeon.nonprd@gmail.com",
       "password": "",
-      "fromEmail": "callvoice.aws.rbh.nonprd@gmail.com",
+      "fromEmail": "callvoice.aws.aeon.nonprd@gmail.com",
       "fromName": "SuperApp - Lotus",
       "secure": true,
-      "active": true
+      "active": true,
+      "imapHost": "imap.gmail.com",
+      "imapPort": 993
+    }
+  }
+}'
+--response '{
+  "data": {
+    "ConfigProperty": {
+      "SetEmailIntegration": {
+        "status": "0",
+        "msg": "Success",
+        "data": {
+          "provider": "smtp",
+          "host": "smtp.gmail.com",
+          "port": 587,
+          "username": "callvoice.aws.aeon.nonprd@gmail.com",
+          "password": "",
+          "fromEmail": "callvoice.aws.aeon.nonprd@gmail.com",
+          "fromName": "SuperApp - Lotus",
+          "secure": true,
+          "active": true,
+          "imapHost": "imap.gmail.com",
+          "imapPort": 993
+        },
+        "desc": "Set successfully"
+      }
+    }
+  }
+}'
+
+---
+
+### TestEmailIntegration
+
+#### REST API Endpoint: POST /api/v1/organization/integrations/email/test
+
+curl --location 'http://localhost:3000/graphql' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer {{bearer_token_graphql}}' \
+--data '{
+  "query": "mutation ($input: EmailIntegrationInput!) { ConfigProperty { TestEmailIntegration(input: $input) { status msg data desc } } }",
+  "variables": {
+    "input": {
+      "provider": "smtp",
+      "host": "smtp.gmail.com",
+      "port": 587,
+      "username": "callvoice.aws.aeon.nonprd@gmail.com",
+      "password": "obrhbfpklulqlwrh",
+      "fromEmail": "callvoice.aws.aeon.nonprd@gmail.com",
+      "fromName": "SuperApp - Lotus",
+      "secure": true,
+      "active": true,
+      "imapHost": "imap.gmail.com",
+      "imapPort": 993
+    }
+  }
+}'
+--response '{
+  "data": {
+    "ConfigProperty": {
+      "TestEmailIntegration": {
+        "status": "0",
+        "msg": "Success",
+        "data": {
+          "imap": {
+            "latencyMs": 1780,
+            "messageCount": 139,
+            "ok": true
+          },
+          "smtp": {
+            "latencyMs": 1702,
+            "ok": true
+          }
+        },
+        "desc": ""
+      }
     }
   }
 }'
