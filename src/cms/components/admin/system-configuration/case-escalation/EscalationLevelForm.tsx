@@ -228,7 +228,9 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
                 {t(`crud.case_escalation.field.recipients.${field}.label`)}
                 {count > 0 && (
                   <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-normal text-gray-600 dark:bg-white/10 dark:text-gray-300">
-                    {t("crud.case_escalation.recipients.count", { count: String(count) })}
+                    {t("crud.case_escalation.field.recipients.count", {
+                      count: String(count)
+                    })}
                   </span>
                 )}
               </span>
