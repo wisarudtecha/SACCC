@@ -116,6 +116,8 @@ describe("organization settings i18n coverage", () => {
     expect(keys.length).toBeGreaterThan(30);
     expect(keys).toContain("settings.section.email");
     expect(keys).toContain("settings.email.field.host.label");
+    expect(keys).toContain("settings.email.field.imap_host.label");
+    expect(keys).toContain("settings.email.action.test.label");
     // The Escalation tab, through its prefix family above.
     expect(keys).toContain("settings.section.escalation");
     expect(keys).toContain("settings.escalation.email_external.field.max_limit.error");

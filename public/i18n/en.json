@@ -12,7 +12,11 @@
     "email": {
       "group": {
         "title": "Mail server",
-        "help": "The SMTP account used to send Case Escalation email notifications."
+        "help": "The SMTP account used to send Case Escalation email notifications.",
+        "imap": {
+          "title": "Incoming mail (IMAP)",
+          "help": "Optional. Used to check the inbox connection alongside SMTP."
+        }
       },
       "provider": {
         "smtp": "SMTP"
@@ -55,6 +59,15 @@
         "active": {
           "label": "Enable email sending",
           "help": "When off, Case Escalation notifications are not sent by email."
+        },
+        "imap_host": {
+          "label": "IMAP host",
+          "placeholder": "imap.example.com",
+          "help": "Hostname of the incoming mail server. Fill in both IMAP fields to enable it."
+        },
+        "imap_port": {
+          "label": "IMAP port",
+          "help": "993 for IMAP over TLS. Leave both IMAP fields empty if not used."
         }
       },
       "banner": {
@@ -76,6 +89,12 @@
       "action": {
         "save": {
           "success": "Mail settings saved"
+        },
+        "test": {
+          "label": "Test connection",
+          "testing": "Testing...",
+          "success": "Connection test passed.",
+          "failed": "Connection test failed."
         }
       },
       "validation": {
@@ -85,7 +104,10 @@
         "port_range": "Enter a port between 1 and 65535.",
         "from_email_required": "Enter the address emails are sent from.",
         "from_email_invalid": "Enter a valid email address.",
-        "from_name_too_long": "Use 100 characters or fewer."
+        "from_name_too_long": "Use 100 characters or fewer.",
+        "imap_host_required": "Enter the IMAP host together with the port.",
+        "imap_port_required": "Enter the IMAP port together with the host.",
+        "imap_port_range": "Enter an IMAP port between 1 and 65535."
       }
     },
     "shell": {
