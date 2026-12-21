@@ -100,6 +100,15 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
     });
   }, [hasCcIssue, hasBccIssue]);
 
+  // The template review only exists once a Message Template has been chosen; a new
+  // or cleared template field must not show an empty review. Selecting a template
+  // again re-opens the preview.
+  useEffect(() => {
+    if (level.msgId) {
+      setIsPreviewOpen(true);
+    }
+  }, [level.msgId]);
+
   const toggleOptional = (field: "cc" | "bcc") => {
     setOpenOptional(previous => ({ ...previous, [field]: !previous[field] }));
   };
@@ -298,36 +307,39 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
 
         {/* The preview sits directly under the Message Template picker and shows
             the same Subject + Message result the Preview modal used to show, using
-            sample values. Only the Hide Preview toggle controls it. */}
-        <div
-          id={`${idBase}-preview`}
-          className="mt-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700"
-        >
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h5 className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
-              {t("crud.case_escalation.preview.inline_title")}
-            </h5>
-            <button
-              type="button"
-              aria-expanded={isPreviewOpen}
-              aria-controls={`${idBase}-preview-content`}
-              onClick={() => setIsPreviewOpen(open => !open)}
-              className="rounded-md px-2 py-1 text-xs font-medium text-gray-600 transition hover:bg-gray-100 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:text-gray-300 dark:hover:bg-white/[0.06]"
-            >
-              {isPreviewOpen ? t("common.hide_preview") : t("common.show_preview")}
-            </button>
-          </div>
-          {isPreviewOpen && (
-            <div id={`${idBase}-preview-content`}>
-              <EscalationLevelPreview
-                subject={level.subject}
-                labels={placeholderLabels}
-                templateBody={selectedTemplate?.body ?? null}
-                noTemplateLabel={t("crud.case_escalation.preview.no_template")}
-              />
+            sample values. It stays hidden until a template is selected, and only
+            the Hide Preview toggle controls it. */}
+        {level.msgId && (
+          <div
+            id={`${idBase}-preview`}
+            className="mt-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700"
+          >
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h5 className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+                {t("crud.case_escalation.preview.inline_title")}
+              </h5>
+              <button
+                type="button"
+                aria-expanded={isPreviewOpen}
+                aria-controls={`${idBase}-preview-content`}
+                onClick={() => setIsPreviewOpen(open => !open)}
+                className="rounded-md px-2 py-1 text-xs font-medium text-gray-600 transition hover:bg-gray-100 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:text-gray-300 dark:hover:bg-white/[0.06]"
+              >
+                {isPreviewOpen ? t("common.hide_preview") : t("common.show_preview")}
+              </button>
             </div>
-          )}
-        </div>
+            {isPreviewOpen && (
+              <div id={`${idBase}-preview-content`}>
+                <EscalationLevelPreview
+                  subject={level.subject}
+                  labels={placeholderLabels}
+                  templateBody={selectedTemplate?.body ?? null}
+                  noTemplateLabel={t("crud.case_escalation.preview.no_template")}
+                />
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* -------------------------------------------------------------- active */}

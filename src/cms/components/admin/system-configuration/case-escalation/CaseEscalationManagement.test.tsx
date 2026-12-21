@@ -1019,6 +1019,30 @@ describe("edit", () => {
     expect(container.querySelector("#case-escalation-level-0-preview-content")).not.toBeNull();
   });
 
+  it("shows the template review only after a Message Template is selected", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await clickButton("crud.case_escalation.action.add_level");
+
+    expect(container.querySelector("#case-escalation-level-0-preview")).toBeNull();
+    expect(screenText()).not.toContain("crud.case_escalation.preview.body");
+
+    await chooseFromPicker("case-escalation-level-0-template", "Escalation template");
+    expect(container.querySelector("#case-escalation-level-0-preview")).not.toBeNull();
+    expect(screenText()).toContain("crud.case_escalation.preview.body");
+
+    const clearButton = query<HTMLElement>("#case-escalation-level-0-template")
+      .parentElement?.querySelector<HTMLButtonElement>('button[aria-label="Clear selection"]');
+    expect(clearButton).not.toBeNull();
+    await act(async () => {
+      clearButton?.click();
+    });
+    await settle();
+    expect(container.querySelector("#case-escalation-level-0-preview")).toBeNull();
+  });
+
   it("shows the selected template in the single inline preview", async () => {
     await renderScreen();
     await openEdit();
