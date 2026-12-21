@@ -1,4 +1,10 @@
 {
+  "0.122.0": {
+    "date": "2026-12-21",
+    "segment": "MINOR",
+    "notes": "feat(cms): escalation rules are easier to set up and read\n- A new escalation configuration starts blank with a short setup guide rather than a pre-filled example, and the form only highlights missing details after you try to save. Keeping a case type selected while you are still choosing its sub-type now works too.\n- Each escalation level is shown as a collapsed card with a summary at the top, so a long configuration is readable at a glance. In the details view, levels can be folded, and a level can be deleted from there as well as in the editor.\n- Recipients are shown as individual names in the email field, so one can be read, removed or edited without touching the rest. The optional SLA field sits last, and the Cc/Bcc rows fold away.\n- Choosing a message template shows its preview right there in the form, and the 'unsaved changes' badge sits beside the dialog title where you look for it. The filters at the top of the list can be folded away and are more compact.\nfeat(shared): pick a data field from a side panel and see option contents before choosing\n- The list of data fields now opens as a panel on the right with a search box, collapsible groups and each field shown as a labelled chip, instead of a long dropdown.\n- Searchable dropdowns show a preview of what each option contains, so a template can be recognised without opening it.\nfeat(settings): mail settings add incoming-mail details and a connection test\n- Organization Settings can now also store the incoming mail server as well as the outgoing one, keeping values already saved and clearing them when that is what you choose.\n- A Test connection button checks the mail settings before saving and reports the result on screen, with the detail of what the service answered. The test does not save anything.\n- The Send Email action is written the same way everywhere in English.",
+    "author": "Wisarud Techa"
+  },
   "0.121.0": {
     "date": "2026-12-18",
     "segment": "MINOR",
