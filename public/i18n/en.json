@@ -4070,7 +4070,8 @@
           "hint": "The server rejects deactivation of a template email escalation still uses."
         }
       },
-      "view": {
+      "view": {
+
         "title": "Message Template Details",
         "body": "Message Body",
         "body_empty": "This template has no body.",
@@ -6048,11 +6049,11 @@
   },
   "message_history": {
     "send": {
-      "title": "Send email",
+      "title": "Send Email",
       "subtitle": "Send one email about this case. Every send asks for confirmation.",
       "scope_case": "Case: {{caseId}}",
       "action": {
-        "open": "Send email",
+        "open": "Send Email",
         "send": "Send",
         "close": "Close the send email panel"
       },
