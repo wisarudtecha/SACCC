@@ -11,8 +11,9 @@
 // password (it comes back as an empty string) and demands one on every save. The screen therefore
 // requires it each time, and the encoder always sends the key.
 //
-// The read fixture `src/core/mocks/emailIntegration.payload.json` is the real response captured
-// after that write, so the field names below are observed rather than guessed.
+// The read fixture `src/core/mocks/emailIntegration.payload.json` is the real data object captured
+// from `ConfigProperty.GetEmailIntegration` on staging (2026-12-21), so the field names below are
+// observed rather than guessed.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -20,6 +21,7 @@ import {
   EMAIL_PORT_MIN,
   buildDefaultEmailIntegrationSettings,
   decodeEmailIntegration,
+  decodeEmailIntegrationTestResult,
   encodeEmailIntegrationInput,
   validateEmailIntegration,
 } from "./emailIntegration";
@@ -41,6 +43,8 @@ describe("buildDefaultEmailIntegrationSettings", () => {
       secure: false,
       // Sending must not look switched on before anybody configured a server.
       active: false,
+      imapHost: "",
+      imapPort: null,
     });
   });
 });
@@ -57,6 +61,26 @@ describe("decodeEmailIntegration", () => {
     expect(decoded?.fromName).toBe(captured.fromName);
     expect(decoded?.secure).toBe(captured.secure);
     expect(decoded?.active).toBe(captured.active);
+    expect(decoded?.imapHost).toBe(captured.imapHost);
+    expect(decoded?.imapPort).toBe(captured.imapPort);
+  });
+
+  it("decodes missing IMAP fields as not configured, never as a default port", () => {
+    const decoded = decodeEmailIntegration({ host: "smtp.example.com" });
+    expect(decoded?.imapHost).toBe("");
+    expect(decoded?.imapPort).toBeNull();
+  });
+
+  it("coerces a numeric-string imapPort and ignores an unreadable one", () => {
+    expect(decodeEmailIntegration({ imapPort: "993" })?.imapPort).toBe(993);
+    expect(decodeEmailIntegration({ imapPort: " 993 " })?.imapPort).toBe(993);
+    expect(decodeEmailIntegration({ imapPort: "nope" })?.imapPort).toBeNull();
+  });
+
+  it("trims a surrounding-whitespace imapHost", () => {
+    expect(decodeEmailIntegration({ imapHost: "  imap.example.com  " })?.imapHost).toBe(
+      "imap.example.com"
+    );
   });
 
   it("carries no password state, because the server never returns one", () => {
@@ -112,13 +136,26 @@ describe("encodeEmailIntegrationInput", () => {
       username: " ops@example.com ",
       fromEmail: " ops@example.com ",
       fromName: " Ops ",
+      imapHost: "  imap.example.com  ",
+      imapPort: 993,
     };
     expect(encodeEmailIntegrationInput(draft, "")).toMatchObject({
       host: "smtp.example.com",
       username: "ops@example.com",
       fromEmail: "ops@example.com",
       fromName: "Ops",
+      imapHost: "imap.example.com",
+      imapPort: 993,
     });
+  });
+
+  it("sends null imapPort when IMAP is not configured, so a clear can reach the server", () => {
+    const draft = { ...buildDefaultEmailIntegrationSettings(), imapHost: "", imapPort: null };
+    const input = encodeEmailIntegrationInput(draft, "secret");
+    expect("imapHost" in input).toBe(true);
+    expect("imapPort" in input).toBe(true);
+    expect(input.imapHost).toBe("");
+    expect(input.imapPort).toBeNull();
   });
 });
 
@@ -188,6 +225,34 @@ describe("validateEmailIntegration", () => {
     ).toBe("settings.email.validation.from_name_too_long");
   });
 
+  it("accepts an empty IMAP pair and a complete one", () => {
+    expect(validateEmailIntegration(valid, "secret").imapHost).toBeUndefined();
+    expect(validateEmailIntegration(valid, "secret").imapPort).toBeUndefined();
+    const withImap = { ...valid, imapHost: "imap.gmail.com", imapPort: 993 };
+    expect(validateEmailIntegration(withImap, "secret")).toEqual({});
+  });
+
+  it("requires imapHost and imapPort as a pair", () => {
+    expect(validateEmailIntegration({ ...valid, imapHost: "imap.gmail.com", imapPort: null }, "secret").imapPort).toBe(
+      "settings.email.validation.imap_port_required"
+    );
+    expect(validateEmailIntegration({ ...valid, imapHost: "  ", imapPort: 993 }, "secret").imapHost).toBe(
+      "settings.email.validation.imap_host_required"
+    );
+  });
+
+  it("rejects a non-integer or out-of-range imapPort when set", () => {
+    expect(validateEmailIntegration({ ...valid, imapHost: "imap.example.com", imapPort: 0 }, "secret").imapPort).toBe(
+      "settings.email.validation.imap_port_range"
+    );
+    expect(
+      validateEmailIntegration({ ...valid, imapHost: "imap.example.com", imapPort: EMAIL_PORT_MAX + 1 }, "secret").imapPort
+    ).toBe("settings.email.validation.imap_port_range");
+    expect(
+      validateEmailIntegration({ ...valid, imapHost: "imap.example.com", imapPort: 993.5 }, "secret").imapPort
+    ).toBe("settings.email.validation.imap_port_range");
+  });
+
   it("reports every invalid field at once, so one Save surfaces them all", () => {
     const errors = validateEmailIntegration(
       { ...buildDefaultEmailIntegrationSettings(), host: "", port: 0, fromEmail: "nope" },
@@ -200,5 +265,60 @@ describe("validateEmailIntegration", () => {
       "port",
       "username",
     ]);
+  });
+});
+
+describe("decodeEmailIntegrationTestResult", () => {
+  // Captured from staging 2026-12-21: a refused local port still answers status "0", msg "Success".
+  const capturedFailure = {
+    smtp: { ok: false, error: "dial tcp 127.0.0.1:1: connect: connection refused", latencyMs: 0 },
+  };
+  const capturedFailureWithImap = {
+    imap: {
+      ok: false,
+      error: "dial tcp 127.0.0.1:1: connect: connection refused",
+      latencyMs: 0,
+      messageCount: 0,
+    },
+    smtp: { ok: false, error: "dial tcp 127.0.0.1:1: connect: connection refused", latencyMs: 0 },
+  };
+
+  it("does not treat the envelope's Success as a passed connection test", () => {
+    const result = decodeEmailIntegrationTestResult(capturedFailure, "Success");
+    expect(result).not.toBeNull();
+    expect(result?.ok).toBe(false);
+    expect(result?.smtp?.error).toContain("connection refused");
+    expect(result?.message).toBe("Success");
+  });
+
+  it("requires the IMAP probe to pass when it is reported, and when IMAP was configured", () => {
+    const withImap = decodeEmailIntegrationTestResult(capturedFailureWithImap, "Success", true);
+    expect(withImap?.ok).toBe(false);
+    expect(withImap?.imap?.messageCount).toBe(0);
+
+    const smtpOnly = decodeEmailIntegrationTestResult({ smtp: { ok: true, latencyMs: 12 } }, "Success");
+    expect(smtpOnly?.ok).toBe(true);
+    expect(smtpOnly?.imap).toBeNull();
+
+    const missingImap = decodeEmailIntegrationTestResult({ smtp: { ok: true, latencyMs: 12 } }, "Success", true);
+    expect(missingImap?.ok).toBe(false);
+  });
+
+  it("keeps a passing smtp + imap pair as ok and captures messageCount/latencyMs", () => {
+    const result = decodeEmailIntegrationTestResult(
+      { smtp: { ok: true, latencyMs: 42 }, imap: { ok: true, latencyMs: 9, messageCount: 3 } },
+      "Success"
+    );
+    expect(result).toMatchObject({ ok: true, message: "Success" });
+    expect(result?.smtp).toEqual({ ok: true, latencyMs: 42 });
+    expect(result?.imap).toEqual({ ok: true, latencyMs: 9, messageCount: 3 });
+  });
+
+  it("returns null for an unrecognisable payload instead of claiming success", () => {
+    expect(decodeEmailIntegrationTestResult(null)).toBeNull();
+    expect(decodeEmailIntegrationTestResult([])).toBeNull();
+    expect(decodeEmailIntegrationTestResult("ok")).toBeNull();
+    expect(decodeEmailIntegrationTestResult({})).toBeNull();
+    expect(decodeEmailIntegrationTestResult({ smtp: { ok: "true" } })).toBeNull();
   });
 });

@@ -21,7 +21,9 @@ import {
   EMAIL_PROVIDERS,
   isEmailIntegrationPayload,
   type EmailIntegrationInput,
+  type EmailIntegrationProbeResult,
   type EmailIntegrationSettings,
+  type EmailIntegrationTestResult,
 } from "@/core/types/emailIntegration";
 
 /** Valid TCP port range. Anything outside it is a typo, not a preference. */
@@ -57,7 +59,29 @@ const asPort = (value: unknown, fallback: number): number => {
   return Number.isFinite(numeric) ? numeric : fallback;
 };
 
-/** A record nobody has saved yet: disabled, on the submission port. */
+/** Nullable port for IMAP: absent or unparsable means "not configured" (`null`), never a default. */
+const asOptionalPort = (value: unknown): number | null => {
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value === "string" && value.trim() === "") {
+    return null;
+  }
+  const numeric = typeof value === "number" ? value : typeof value === "string" ? Number(value.trim()) : Number.NaN;
+  return Number.isFinite(numeric) ? numeric : null;
+};
+
+const asOptionalNumber = (value: unknown): number | undefined => {
+  const numeric =
+    typeof value === "number"
+      ? value
+      : typeof value === "string" && value.trim() !== ""
+        ? Number(value.trim())
+        : Number.NaN;
+  return Number.isFinite(numeric) ? numeric : undefined;
+};
+
+/** A record nobody has saved yet: disabled, on the submission port, IMAP not configured. */
 export function buildDefaultEmailIntegrationSettings(): EmailIntegrationSettings {
   return {
     provider: EMAIL_PROVIDERS[0],
@@ -68,6 +92,8 @@ export function buildDefaultEmailIntegrationSettings(): EmailIntegrationSettings
     fromName: "",
     secure: false,
     active: false,
+    imapHost: "",
+    imapPort: null,
   };
 }
 
@@ -95,6 +121,8 @@ export function decodeEmailIntegration(payload: unknown): EmailIntegrationSettin
     fromName: asString(payload.fromName),
     secure: asBoolean(payload.secure, defaults.secure),
     active: asBoolean(payload.active, defaults.active),
+    imapHost: asString(payload.imapHost),
+    imapPort: asOptionalPort(payload.imapPort),
   };
 }
 
@@ -123,6 +151,8 @@ export function encodeEmailIntegrationInput(
     fromName: draft.fromName.trim(),
     secure: draft.secure,
     active: draft.active,
+    imapHost: draft.imapHost.trim(),
+    imapPort: draft.imapPort,
   };
 }
 
@@ -172,5 +202,82 @@ export function validateEmailIntegration(
     errors.fromName = "settings.email.validation.from_name_too_long";
   }
 
+  // IMAP is an optional PAIR: both empty means "not configured"; one filled without the other
+  // is an incomplete server. The port rule runs only when a port is present.
+  const imapHost = draft.imapHost.trim();
+  const imapPort = draft.imapPort;
+  if (imapHost === "" && imapPort !== null) {
+    errors.imapHost = "settings.email.validation.imap_host_required";
+  } else if (imapHost !== "" && imapPort === null) {
+    errors.imapPort = "settings.email.validation.imap_port_required";
+  }
+  if (
+    imapPort !== null &&
+    !(typeof imapPort === "number" && Number.isInteger(imapPort) && imapPort >= EMAIL_PORT_MIN && imapPort <= EMAIL_PORT_MAX)
+  ) {
+    errors.imapPort = "settings.email.validation.imap_port_range";
+  }
+
   return errors;
+}
+
+const decodeProbe = (value: unknown): EmailIntegrationProbeResult | null => {
+  if (!isEmailIntegrationPayload(value) || typeof value.ok !== "boolean") {
+    return null;
+  }
+
+  const probe: EmailIntegrationProbeResult = { ok: value.ok };
+  if (typeof value.error === "string" && value.error.trim() !== "") {
+    probe.error = value.error.trim();
+  }
+  const latencyMs = asOptionalNumber(value.latencyMs);
+  if (latencyMs !== undefined) {
+    probe.latencyMs = latencyMs;
+  }
+  const messageCount = asOptionalNumber(value.messageCount);
+  if (messageCount !== undefined) {
+    probe.messageCount = messageCount;
+  }
+  return probe;
+};
+
+/**
+ * Read `TestEmailIntegration`'s `data` (`{ smtp: Probe, imap?: Probe }`) into a verdict.
+ *
+ * THE ENVELOPE STATUS IS NOT THE VERDICT. Staging answers `{ status: "0", msg: "Success" }` even
+ * when the SMTP dial failed and only reports `data.smtp.ok: false` (measured 2026-12-21). So this
+ * reader decides `ok` from the probes themselves; unrecognisable data returns `null` so the caller
+ * reports a failure instead of a false success.
+ *
+ * `expectImap` is true when the caller sent `imapHost`/`imapPort`; a missing `imap` probe then
+ * counts as a failure rather than a silent pass.
+ */
+export function decodeEmailIntegrationTestResult(
+  payload: unknown,
+  envelopeMessage?: string,
+  expectImap = false
+): EmailIntegrationTestResult | null {
+  if (!isEmailIntegrationPayload(payload)) {
+    return null;
+  }
+
+  const smtp = decodeProbe(payload.smtp);
+  const imap = decodeProbe(payload.imap);
+  if (!smtp && !imap) {
+    return null;
+  }
+
+  const imapOk = imap === null ? !expectImap : imap.ok;
+  const result: EmailIntegrationTestResult = {
+    ok: smtp?.ok === true && imapOk,
+    smtp,
+    imap,
+  };
+
+  const message = typeof envelopeMessage === "string" ? envelopeMessage.trim() : "";
+  if (message) {
+    result.message = message;
+  }
+
+  return result;
 }
