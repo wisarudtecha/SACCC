@@ -30,6 +30,9 @@ const state = vi.hoisted(() => ({
   lastMutationArg: undefined as unknown,
   mutationRejects: false,
   mutationResponse: undefined as unknown,
+  lastTestArg: undefined as unknown,
+  testRejects: false,
+  testResponse: undefined as unknown,
 }));
 
 vi.mock("@/cms/utils/constants", () => ({
@@ -68,6 +71,20 @@ vi.mock("@/core/store/api/emailIntegrationApi", () => ({
             throw new Error("rejected");
           }
           return state.mutationResponse;
+        },
+      };
+    },
+    { isLoading: false },
+  ],
+  useTestEmailIntegrationMutation: () => [
+    (arg: unknown) => {
+      state.lastTestArg = arg;
+      return {
+        unwrap: async () => {
+          if (state.testRejects) {
+            throw new Error("rejected");
+          }
+          return state.testResponse;
         },
       };
     },
@@ -116,6 +133,9 @@ beforeEach(() => {
   state.lastMutationArg = undefined;
   state.mutationRejects = false;
   state.mutationResponse = undefined;
+  state.lastTestArg = undefined;
+  state.testRejects = false;
+  state.testResponse = undefined;
 
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -288,6 +308,111 @@ describe("write contract", () => {
   });
 });
 
+describe("test action", () => {
+  // Captured from staging 2026-12-21: a failed SMTP dial still answers `{ status: "0",
+  // msg: "Success" }` and reports the verdict inside `data.smtp.ok`.
+  const CAPTURED_TEST_FAILURE = {
+    status: "0",
+    msg: "Success",
+    data: {
+      smtp: { ok: false, error: "dial tcp 127.0.0.1:1: connect: connection refused", latencyMs: 0 },
+      imap: { ok: false, error: "dial tcp 127.0.0.1:1: connect: connection refused", latencyMs: 0, messageCount: 0 },
+    },
+    desc: "",
+  };
+
+  const CAPTURED_TEST_SUCCESS = {
+    status: "0",
+    msg: "Success",
+    data: {
+      smtp: { ok: true, latencyMs: 12 },
+      imap: { ok: true, latencyMs: 8, messageCount: 2 },
+    },
+    desc: "",
+  };
+
+  it("sends the draft with the typed password and IMAP pair, and returns the probes' verdict", async () => {
+    state.data = { status: "0", msg: "Success", data: {} };
+    const hook = await render();
+    state.testResponse = CAPTURED_TEST_SUCCESS;
+
+    const draft = { ...hook.loaded, host: "smtp.example.com", imapHost: "imap.example.com", imapPort: 993 };
+    let result: Awaited<ReturnType<UseEmailIntegrationResult["test"]>> | undefined;
+    await act(async () => {
+      result = await hook.test(draft, "  typed-secret  ");
+    });
+
+    const sent = state.lastTestArg as Record<string, unknown>;
+    expect(sent.password).toBe("typed-secret");
+    expect(sent.imapHost).toBe("imap.example.com");
+    expect(sent.imapPort).toBe(993);
+    // Test must never write the record: only the Set mutation records a lastMutationArg.
+    expect(state.lastMutationArg).toBeUndefined();
+    expect(result?.ok).toBe(true);
+    expect(result?.smtp?.latencyMs).toBe(12);
+    expect(result?.imap?.messageCount).toBe(2);
+  });
+
+  it("never treats an envelope Success as a passed connection test", async () => {
+    state.data = { status: "0", msg: "Success", data: {} };
+    const hook = await render();
+    state.testResponse = CAPTURED_TEST_FAILURE;
+
+    let result: Awaited<ReturnType<UseEmailIntegrationResult["test"]>> | undefined;
+    await act(async () => {
+      result = await hook.test(
+        { ...hook.loaded, host: "127.0.0.1", imapHost: "127.0.0.1", imapPort: 1 },
+        "secret"
+      );
+    });
+
+    expect(result?.ok).toBe(false);
+    expect(result?.smtp?.ok).toBe(false);
+    expect(result?.smtp?.error).toContain("connection refused");
+    expect(result?.imap?.ok).toBe(false);
+  });
+
+  it("refuses to report success for the captured 401 envelope", async () => {
+    state.data = { status: "0", msg: "Success", data: {} };
+    const hook = await render();
+    state.testResponse = CAPTURED_UNAUTHORIZED;
+
+    let result: Awaited<ReturnType<UseEmailIntegrationResult["test"]>> | undefined;
+    await act(async () => {
+      result = await hook.test(hook.loaded, "secret");
+    });
+
+    expect(result?.ok).toBe(false);
+    expect(result?.message).toBe("Missing Authorization header");
+  });
+
+  it("refuses to report success when the request rejects", async () => {
+    state.data = { status: "0", msg: "Success", data: {} };
+    const hook = await render();
+    state.testRejects = true;
+
+    let result: Awaited<ReturnType<UseEmailIntegrationResult["test"]>> | undefined;
+    await act(async () => {
+      result = await hook.test(hook.loaded, "secret");
+    });
+
+    expect(result?.ok).toBe(false);
+  });
+
+  it("reports failure when the response data is unrecognisable", async () => {
+    state.data = { status: "0", msg: "Success", data: {} };
+    const hook = await render();
+    state.testResponse = { status: "0", msg: "Success", data: null };
+
+    let result: Awaited<ReturnType<UseEmailIntegrationResult["test"]>> | undefined;
+    await act(async () => {
+      result = await hook.test(hook.loaded, "secret");
+    });
+
+    expect(result?.ok).toBe(false);
+  });
+});
+
 describe("mock mode", () => {
   it("never queries and round-trips a save through the session stub", async () => {
     state.isMock = true;
@@ -306,5 +431,29 @@ describe("mock mode", () => {
     expect(result?.record?.host).toBe("smtp.mock.test");
     // The password is dropped, exactly like the real endpoint: the record never carries it.
     expect(result?.record && "password" in result.record).toBe(false);
+  });
+
+  it("tests through the deterministic stub without a network call or a persisted record", async () => {
+    state.isMock = true;
+    const hook = await render();
+    const beforeHost = hook.loaded.host;
+    const beforeImapHost = hook.loaded.imapHost;
+
+    const draft = { ...hook.loaded, host: "smtp.mock.test", imapHost: "imap.mock.test", imapPort: 993 };
+    let result: Awaited<ReturnType<UseEmailIntegrationResult["test"]>> | undefined;
+    await act(async () => {
+      result = await hook.test(draft, "secret");
+    });
+
+    expect(state.lastTestArg).toBeUndefined();
+    expect(result?.ok).toBe(true);
+    expect(result?.smtp?.ok).toBe(true);
+    expect(result?.imap?.ok).toBe(true);
+
+    // Test must not persist into the stub store.
+    const after = await render();
+    expect(after.loaded.host).toBe(beforeHost);
+    expect(after.loaded.imapHost).toBe(beforeImapHost);
+    expect(after.loaded.imapPort).toBeNull();
   });
 });

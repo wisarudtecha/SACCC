@@ -20,8 +20,12 @@ import { useAuth } from "@/core/hooks/useAuth";
 import {
   useGetEmailIntegrationQuery,
   useSetEmailIntegrationMutation,
+  useTestEmailIntegrationMutation,
 } from "@/core/store/api/emailIntegrationApi";
-import type { EmailIntegrationSettings } from "@/core/types/emailIntegration";
+import type {
+  EmailIntegrationSettings,
+  EmailIntegrationTestResult,
+} from "@/core/types/emailIntegration";
 import {
   isNotStoredMessage,
   readMutationError,
@@ -33,12 +37,14 @@ import {
 import {
   buildDefaultEmailIntegrationSettings,
   decodeEmailIntegration,
+  decodeEmailIntegrationTestResult,
   encodeEmailIntegrationInput,
 } from "@/core/utils/emailIntegration";
 import { DEV_CONFIG } from "@/cms/utils/constants";
 import {
   patchEmailIntegrationStub,
   readEmailIntegrationStub,
+  testEmailIntegrationStub,
 } from "./emailIntegrationStub";
 
 /**
@@ -66,12 +72,21 @@ export interface UseEmailIntegrationResult {
   /** First fetch only — never a literal, so a settled section can leave its skeleton. */
   isLoading: boolean;
   isSaving: boolean;
+  isTesting: boolean;
   isMock: boolean;
-  /** Persist the record. `typedPassword` is the field's raw text: blank means "keep the stored one". */
+  /** Persist the record. `typedPassword` is required on every write (`String!`). */
   save: (
     draft: EmailIntegrationSettings,
     typedPassword: string
   ) => Promise<EmailIntegrationSaveResult>;
+  /**
+   * Run the connectivity check with the current draft + typed password. Never persists the
+   * record; the verdict comes from the probes (`data.smtp.ok` / `data.imap.ok`), not the envelope.
+   */
+  test: (
+    draft: EmailIntegrationSettings,
+    typedPassword: string
+  ) => Promise<EmailIntegrationTestResult>;
   reload: () => void;
 }
 
@@ -87,6 +102,7 @@ export function useEmailIntegration(): UseEmailIntegrationResult {
     { skip: !orgId || isMock }
   );
   const [setEmailIntegration, { isLoading: isSaving }] = useSetEmailIntegrationMutation();
+  const [testEmailIntegration, { isLoading: isTesting }] = useTestEmailIntegrationMutation();
 
   // Mock mode keeps the record in state so a mock Save re-renders the section from it.
   const [mockRecord, setMockRecord] = useState<EmailIntegrationSettings | null>(null);
@@ -185,6 +201,45 @@ export function useEmailIntegration(): UseEmailIntegrationResult {
     [isMock, orgId, setEmailIntegration]
   );
 
+  const test = useCallback<UseEmailIntegrationResult["test"]>(
+    async (draft, typedPassword) => {
+      const input = encodeEmailIntegrationInput(draft, typedPassword);
+
+      if (isMock) {
+        return testEmailIntegrationStub(input);
+      }
+
+      const failed = (message: string): EmailIntegrationTestResult => ({
+        ok: false,
+        smtp: null,
+        imap: null,
+        message,
+      });
+
+      try {
+        const response = await testEmailIntegration(input).unwrap();
+
+        // Same rule as save: a 401 arrives as HTTP 200 with `status: "401"`, which the shared
+        // classifier calls "unknown" — never let that read as a passed connection test.
+        if (hasHttpStyleEnvelopeFailure(response)) {
+          return failed(readHttpStyleFailureMessage(response));
+        }
+
+        // The envelope's `status: "0"/msg: "Success"` is NOT the verdict: staging reports a failed
+        // SMTP dial inside `data.smtp.ok = false` while the envelope still says Success.
+        const expectImap = input.imapHost.trim() !== "" || input.imapPort !== null;
+        const decoded = decodeEmailIntegrationTestResult(response?.data, response?.msg, expectImap);
+        if (!decoded) {
+          return failed("");
+        }
+        return decoded;
+      } catch (caught) {
+        return failed(readMutationError(caught));
+      }
+    },
+    [isMock, testEmailIntegration]
+  );
+
   const reload = useCallback(() => {
     void refetch();
   }, [refetch]);
@@ -197,8 +252,10 @@ export function useEmailIntegration(): UseEmailIntegrationResult {
     // leaves the section on its skeleton forever.
     isLoading: !isMock && !!orgId && isLoading,
     isSaving,
+    isTesting,
     isMock,
     save,
+    test,
     reload,
   };
 }
