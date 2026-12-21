@@ -907,6 +907,81 @@ describe("view", () => {
     // A preview substitutes the demo value; the raw key is never printed.
     expect(text).not.toContain("{{case.id}}");
   });
+
+  it("collapses and expands a level in the view dialog", async () => {
+    listRows = STORED_GROUP_ROWS;
+    storedRows = STORED_GROUP_ROWS;
+
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.view");
+    await settle();
+
+    expect(container.querySelector("#case-escalation-view-level-0-panel")).not.toBeNull();
+    expect(container.querySelector("#case-escalation-view-level-1-panel")).not.toBeNull();
+
+    const header = query<HTMLButtonElement>("#case-escalation-view-level-1-header");
+    await act(async () => {
+      header.click();
+    });
+    await settle();
+
+    expect(container.querySelector("#case-escalation-view-level-1-panel")).toBeNull();
+    expect(container.querySelector("#case-escalation-view-level-0-panel")).not.toBeNull();
+    expect(
+      query<HTMLButtonElement>("#case-escalation-view-level-1-header").getAttribute(
+        "aria-expanded"
+      )
+    ).toBe("false");
+
+    await act(async () => {
+      query<HTMLButtonElement>("#case-escalation-view-level-1-header").click();
+    });
+    await settle();
+    expect(container.querySelector("#case-escalation-view-level-1-panel")).not.toBeNull();
+  });
+
+  it("sends delete from the view dialog through the confirmation", async () => {
+    listRows = STORED_GROUP_ROWS;
+    storedRows = STORED_GROUP_ROWS;
+
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.view");
+    await settle();
+
+    const deleteButton = query<HTMLButtonElement>(
+      'button[aria-label="crud.case_escalation.action.delete_view_label"]'
+    );
+    await act(async () => {
+      deleteButton.click();
+    });
+    await settle();
+
+    expect(screenText()).toContain("crud.case_escalation.dialog.delete.title");
+    expect(deleteMutation).not.toHaveBeenCalled();
+
+    await clickButton("crud.case_escalation.dialog.delete.confirm");
+    await settle();
+
+    expect(deleteMutation).toHaveBeenCalledTimes(1);
+    expect(deleteMutation.mock.calls[0][0]).toBe("group-1");
+  });
+
+  it("has no bottom separator on the last level", async () => {
+    listRows = STORED_GROUP_ROWS;
+    storedRows = STORED_GROUP_ROWS;
+
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.view");
+    await settle();
+
+    const lastHeader = query<HTMLButtonElement>("#case-escalation-view-level-1-header");
+    expect(lastHeader.closest("li")?.className).toContain("last:border-b-0");
+
+    const closeButton = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      button => (button.textContent ?? "").trim() === "crud.case_escalation.action.close"
+    );
+    expect(closeButton?.parentElement?.className).not.toContain("border-t");
+  });
 });
 
 describe("delete", () => {

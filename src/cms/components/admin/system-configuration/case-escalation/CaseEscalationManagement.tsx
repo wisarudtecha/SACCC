@@ -508,6 +508,7 @@ const CaseEscalationManagement: React.FC = () => {
         group={viewingGroup}
         onClose={() => setViewingGroup(null)}
         onEdit={handleEdit}
+        onDelete={group => requestDelete(group)}
         scopeIndex={scopeIndex}
         isThai={isThai}
         templates={templates}

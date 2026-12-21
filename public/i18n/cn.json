@@ -4174,6 +4174,7 @@
         "delete_configuration": "删除配置",
         "create": "创建配置",
         "delete_label": "删除配置 {{id}}",
+        "delete_view_label": "删除 {{type}} / {{subType}} 的配置",
         "edit": "编辑",
         "edit_label": "编辑配置 {{id}}",
         "cancel": "取消",

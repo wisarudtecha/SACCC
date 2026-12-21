@@ -4283,6 +4283,7 @@
         "delete_configuration": "ลบชุดการกำหนดค่า",
         "create": "สร้างชุดการกำหนดค่า",
         "delete_label": "ลบชุดการกำหนดค่า {{id}}",
+        "delete_view_label": "ลบชุดการกำหนดค่าของ {{type}} / {{subType}}",
         "edit": "แก้ไข",
         "edit_label": "แก้ไขชุดการกำหนดค่า {{id}}",
         "cancel": "ยกเลิก",
