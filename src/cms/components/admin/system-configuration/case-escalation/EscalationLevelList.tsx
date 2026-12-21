@@ -69,18 +69,18 @@ const EscalationLevelList: React.FC<EscalationLevelListProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  /**
-   * ONE card open at a time, Level 0 by default.
-   *
-   * An accordion rather than a free-for-all: a configuration can hold ten Levels, and ten
-   * expanded forms make the dialog unusable. `null` means "all collapsed", which is a
-   * state the admin can reach by clicking the open card's header.
-   */
-  const [expandedIndex, setExpandedIndex] = useState<number | null>(0);
+  /** No card is open initially; adding a level opens the new one. */
+  const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
 
   const toggle = useCallback((index: number) => {
     setExpandedIndex(current => (current === index ? null : index));
   }, []);
+
+  const handleAdd = useCallback(() => {
+    // The new level is appended at `levels.length`; open it so its fields are reachable.
+    setExpandedIndex(levels.length);
+    onAddLevel();
+  }, [levels.length, onAddLevel]);
 
   /**
    * Remove a Level, and keep the open card pointing at the same CONFIGURATION.
@@ -122,9 +122,9 @@ const EscalationLevelList: React.FC<EscalationLevelListProps> = ({
         </div>
 
         <Button
-          variant="outline"
-          size="xs"
-          onClick={onAddLevel}
+          variant="primary"
+          size="sm"
+          onClick={handleAdd}
           disabled={disabled || !canAddLevel}
           startIcon={<span aria-hidden="true">+</span>}
           title={

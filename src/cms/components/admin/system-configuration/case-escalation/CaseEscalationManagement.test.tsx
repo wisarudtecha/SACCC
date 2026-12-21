@@ -556,14 +556,63 @@ describe("create", () => {
     );
   });
 
-  it("starts a new level with a blank SLA", async () => {
+  it("starts a new level as Assign, opened, with a blank SLA", async () => {
     await renderScreen();
     await clickButton("crud.case_escalation.action.create");
     await chooseFromPicker("case-escalation-draft-type", "Incident");
     await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
     await clickButton("crud.case_escalation.action.add_level");
 
+    expect(checkedTypeRadio(0)).toBe("assign");
+    expect(container.querySelector("#case-escalation-level-0-panel")).not.toBeNull();
     expect(query<HTMLInputElement>("#case-escalation-level-0-sla").value).toBe("");
+  });
+
+  it("removes the level number heading and level-prefixed field labels", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await clickButton("crud.case_escalation.action.add_level");
+
+    const text = screenText();
+    expect(text).not.toContain("crud.case_escalation.field.level.label");
+    expect(text).toContain("crud.case_escalation.field.subject.label");
+    expect(text).toContain("crud.case_escalation.field.recipients.to.label");
+    expect(text).not.toContain("crud.case_escalation.level — ");
+  });
+
+  it("shows only the type in the expanded header and moves meta badges to the footer", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await clickButton("crud.case_escalation.action.add_level");
+
+    const header = query<HTMLButtonElement>("#case-escalation-level-0-header");
+    const panel = query<HTMLElement>("#case-escalation-level-0-panel");
+    expect(header.textContent).toContain("crud.case_escalation.header.assign");
+    expect(header.textContent).not.toContain("crud.case_escalation.status.active");
+    expect(panel.textContent).toContain("crud.case_escalation.status.active");
+
+    await toggleLevel(0);
+
+    const collapsedHeader = query<HTMLButtonElement>("#case-escalation-level-0-header");
+    expect(collapsedHeader.textContent).toContain("crud.case_escalation.status.active");
+  });
+
+  it("uses the Escalation Level header for an escalate rule", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await clickButton("crud.case_escalation.action.add_level");
+
+    await chooseTypeRadio(0, "escalate");
+
+    expect(query<HTMLButtonElement>("#case-escalation-level-0-header").textContent).toContain(
+      "crud.case_escalation.header.escalation"
+    );
   });
 
   it("keeps the Case Type after choosing it without a Sub-Type", async () => {
@@ -623,26 +672,25 @@ describe("edit", () => {
     expect(typePicker.getAttribute("aria-disabled")).toBe("true");
   });
 
+  it("opens in Edit with every level collapsed", async () => {
+    await renderScreen();
+    await openEdit();
+
+    expect(container.querySelector("#case-escalation-level-0-panel")).toBeNull();
+    expect(container.querySelector("#case-escalation-level-1-panel")).toBeNull();
+
+    await toggleLevel(0);
+    expect(container.querySelector("#case-escalation-level-0-panel")).not.toBeNull();
+  });
+
   it("shows the stored token as its label, not as the raw key", async () => {
     await renderScreen();
     await openEdit();
+    await toggleLevel(0);
 
     const badge = container.querySelector(".rc-token");
     expect(badge).not.toBeNull();
     expect(badge?.getAttribute("data-label")).toBe("Case number");
-  });
-
-  it("opens with level 0 expanded and collapses the rest", async () => {
-    await renderScreen();
-    await openEdit();
-
-    expect(container.querySelector("#case-escalation-level-0-panel")).not.toBeNull();
-    expect(container.querySelector("#case-escalation-level-1-panel")).toBeNull();
-
-    // One card at a time: opening level 1 closes level 0.
-    await toggleLevel(1);
-    expect(container.querySelector("#case-escalation-level-0-panel")).toBeNull();
-    expect(container.querySelector("#case-escalation-level-1-panel")).not.toBeNull();
   });
 
   it("does not call the API when Save is pressed: it asks for confirmation first", async () => {

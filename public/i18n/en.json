@@ -4138,6 +4138,10 @@
         "hide": "Hide filters"
       },
       "level": "Level {{level}}",
+      "header": {
+        "assign": "Assign",
+        "escalation": "Escalation Level {{level}}"
+      },
       "status": {
         "active": "Active",
         "inactive": "Inactive"
@@ -4150,7 +4154,7 @@
       },
       "type": {
         "assign": "Assign",
-        "escalate": "Escalate",
+        "escalate": "Escalation",
         "unsupported": "Unsupported: {{type}}",
         "none": "Not set"
       },
@@ -4218,7 +4222,7 @@
           "hint": "Assign is the first notification, Escalate is a follow-up. At least one Assign rule is required."
         },
         "subject": {
-          "label": "Email subject",
+          "label": "Subject",
           "placeholder": "e.g. A new case needs attention",
           "hint": "Required. Use Insert data to add a value at the cursor.",
           "remove_token": "Remove {{label}}"
@@ -4243,7 +4247,7 @@
           "hint": "A whole number of minutes, 0 or more. Leave it empty when this level has no time limit."
         },
         "template": {
-          "label": "Email template",
+          "label": "Message Template",
           "placeholder": "Choose a template",
           "loading": "Loading templates...",
           "error": "The templates could not be loaded.",

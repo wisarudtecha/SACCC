@@ -97,22 +97,8 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
 
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-      {/* ---------------------------------------------------------- identity row */}
-      <div className="flex flex-col gap-1">
-        <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
-          {t("crud.case_escalation.field.level.label")}
-        </span>
-        <div className="flex h-11 items-center">
-          <span className="inline-flex items-center rounded-md bg-brand-50 px-2.5 py-1 text-sm font-semibold text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-800">
-            {levelLabel}
-          </span>
-        </div>
-        <p className="text-xs text-gray-500 dark:text-gray-400">
-          {t("crud.case_escalation.field.level.hint")}
-        </p>
-      </div>
-
-      <div className="flex flex-col gap-1">
+      {/* ------------------------------------------------------------------ type */}
+      <div className="flex flex-col gap-1 lg:col-span-2">
         {/*
           A RADIO GROUP, not a select: there are exactly two kinds, and showing both
           makes the choice (and the fact that a level other than 0 may be Assign)
@@ -168,7 +154,7 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
       <div className="lg:col-span-2">
         <EscalationSubjectInput
           id={`${idBase}-subject`}
-          label={`${levelLabel} — ${t("crud.case_escalation.field.subject.label")}`}
+          label={t("crud.case_escalation.field.subject.label")}
           value={level.subject}
           onChange={subject => onChange({ subject })}
           source={placeholderSource}
@@ -182,7 +168,7 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
         <div key={field} className="lg:col-span-2">
           <EscalationRecipientInput
             id={`${idBase}-${field}`}
-            label={`${levelLabel} — ${t(`crud.case_escalation.field.recipients.${field}.label`)}`}
+            label={t(`crud.case_escalation.field.recipients.${field}.label`)}
             value={level[field]}
             onChange={next => onChange({ [field]: next })}
             disabled={disabled}

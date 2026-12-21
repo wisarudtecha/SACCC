@@ -4027,6 +4027,10 @@
         "hide": "隐藏筛选"
       },
       "level": "第 {{level}} 级",
+      "header": {
+        "assign": "指派",
+        "escalation": "升级第 {{level}} 级"
+      },
       "status": {
         "active": "启用",
         "inactive": "停用"
@@ -4107,7 +4111,7 @@
           "hint": "指派是首次通知，升级是后续跟进。至少需要一条指派规则。"
         },
         "subject": {
-          "label": "邮件主题",
+          "label": "主题",
           "placeholder": "例如：有新用例需要处理",
           "hint": "必填。使用插入数据可在光标位置添加值。",
           "remove_token": "移除 {{label}}"
@@ -4132,7 +4136,7 @@
           "hint": "以分钟为单位的整数，0 或更大。若此级别没有时限可留空。"
         },
         "template": {
-          "label": "邮件模板",
+          "label": "消息模板",
           "placeholder": "选择模板",
           "loading": "正在加载模板...",
           "error": "无法加载模板。",

@@ -44,6 +44,48 @@ export interface EscalationLevelItemProps {
   disabled?: boolean;
 }
 
+const LevelMeta: React.FC<{
+  level: CaseEscalationLevel;
+  templateName: string | null;
+  showInvalid: boolean;
+}> = ({ level, templateName, showInvalid }) => {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      {/* Status is text plus a small dot, never colour alone; kept understated so
+          the rule type stays the dominant label in the card. */}
+      <span className="inline-flex items-center gap-1.5 text-[11px] font-normal text-gray-500 dark:text-gray-400">
+        <span
+          aria-hidden="true"
+          className={`h-1.5 w-1.5 rounded-full ${
+            level.active ? "bg-success-500" : "bg-gray-400 dark:bg-gray-500"
+          }`}
+        />
+        {level.active
+          ? t("crud.case_escalation.status.active")
+          : t("crud.case_escalation.status.inactive")}
+      </span>
+
+      <span className="truncate text-xs font-normal text-gray-500 dark:text-gray-400">
+        {level.sla === null
+          ? t("crud.case_escalation.summary.sla_unset")
+          : t("crud.case_escalation.summary.sla", { value: String(level.sla) })}
+      </span>
+
+      <span className="truncate text-xs font-normal text-gray-500 dark:text-gray-400">
+        {templateName ?? t("crud.case_escalation.summary.template_none")}
+      </span>
+
+      {showInvalid && (
+        <span className="inline-flex items-center rounded-md bg-error-50 px-1.5 py-0.5 text-[11px] font-medium text-error-700 ring-1 ring-inset ring-error-200 dark:bg-error-500/15 dark:text-error-300 dark:ring-error-800">
+          {t("crud.case_escalation.summary.invalid")}
+        </span>
+      )}
+    </>
+  );
+};
+
 const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
   idBase,
   level,
@@ -63,14 +105,18 @@ const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const levelLabel = t("crud.case_escalation.level", { level: String(level.level) });
   const panelId = `${idBase}-panel`;
   const headerId = `${idBase}-header`;
   const hasErrors = showValidation && issues.length > 0;
 
-  const typeLabel = level.type
-    ? t(`crud.case_escalation.type.${level.type}`, { type: level.type })
-    : t("crud.case_escalation.type.none");
+  const typeLabel =
+    level.type === "assign"
+      ? t("crud.case_escalation.header.assign")
+      : level.type === "escalate"
+        ? t("crud.case_escalation.header.escalation", { level: String(level.level) })
+        : level.type
+          ? t("crud.case_escalation.type.unsupported", { type: level.type })
+          : t("crud.case_escalation.type.none");
 
   return (
     <li
@@ -97,41 +143,12 @@ const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
           </span>
 
           <span className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="text-sm font-semibold text-gray-900 dark:text-white">
-              {levelLabel}
-            </span>
-
-            <span className="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-white/10 dark:text-gray-300">
+            <span className="inline-flex items-center rounded-md bg-brand-50 px-2.5 py-1 text-sm font-semibold text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-800">
               {typeLabel}
             </span>
 
-            {/* Status is text, never colour alone. */}
-            <span
-              className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
-                level.active
-                  ? "bg-success-50 text-success-700 ring-success-200 dark:bg-success-500/15 dark:text-success-300 dark:ring-success-800"
-                  : "bg-gray-100 text-gray-600 ring-gray-300 dark:bg-white/10 dark:text-gray-300 dark:ring-gray-700"
-              }`}
-            >
-              {level.active
-                ? t("crud.case_escalation.status.active")
-                : t("crud.case_escalation.status.inactive")}
-            </span>
-
-            <span className="truncate text-xs text-gray-500 dark:text-gray-400">
-              {level.sla === null
-                ? t("crud.case_escalation.summary.sla_unset")
-                : t("crud.case_escalation.summary.sla", { value: String(level.sla) })}
-            </span>
-
-            <span className="truncate text-xs text-gray-500 dark:text-gray-400">
-              {templateName ?? t("crud.case_escalation.summary.template_none")}
-            </span>
-
-            {hasErrors && (
-              <span className="inline-flex items-center rounded-md bg-error-50 px-2 py-0.5 text-xs font-medium text-error-700 ring-1 ring-inset ring-error-200 dark:bg-error-500/15 dark:text-error-300 dark:ring-error-800">
-                {t("crud.case_escalation.summary.invalid")}
-              </span>
+            {!isExpanded && (
+              <LevelMeta level={level} templateName={templateName} showInvalid={hasErrors} />
             )}
           </span>
         </button>
@@ -145,7 +162,7 @@ const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
             level: String(level.level)
           })}
           disabled={disabled}
-          className="shrink-0 self-start rounded-lg px-3 py-2 text-xs font-medium text-error-600 ring-1 ring-inset ring-error-200 transition hover:bg-error-50 focus:outline-hidden focus:ring-3 focus:ring-error-500/20 disabled:cursor-not-allowed disabled:opacity-50 sm:self-center dark:text-error-400 dark:ring-error-800 dark:hover:bg-error-500/10"
+          className="shrink-0 self-start rounded-md px-2.5 py-1.5 text-xs font-medium text-gray-500 transition hover:bg-gray-100 hover:text-error-600 focus:outline-hidden focus:ring-3 focus:ring-error-500/20 disabled:cursor-not-allowed disabled:opacity-50 sm:self-center dark:text-gray-400 dark:hover:bg-white/[0.06] dark:hover:text-error-400"
         >
           {t("crud.case_escalation.action.remove_level")}
         </button>
@@ -171,6 +188,10 @@ const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
             templateTotalRecords={templateTotalRecords}
             disabled={disabled}
           />
+
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-gray-100 pt-3 dark:border-gray-800">
+            <LevelMeta level={level} templateName={templateName} showInvalid={hasErrors} />
+          </div>
         </div>
       )}
     </li>
