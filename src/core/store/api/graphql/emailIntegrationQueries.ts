@@ -1,13 +1,18 @@
 // src/core/store/api/graphql/emailIntegrationQueries.ts
-// Maps the REST-shaped email-integration endpoints to the BFF's OrganizationIntegration root.
+// Maps the REST-shaped email-integration endpoints to the BFF's ConfigProperty root.
 //
-// Verified against the live schema by anonymous introspection (cc-bff-stg, 2026-12-15) rather
-// than inferred from the mock document:
+// Re-verified against the live schema by anonymous introspection AND an authenticated call
+// (cc-bff-stg, 2026-12-21) rather than inferred from the mock document:
 //
-//   Query.OrganizationIntegration.GetEmailIntegration: ApiResponse          (no input)
-//   Mutation.OrganizationIntegration.SetEmailIntegration(input: EmailIntegrationInput!): ApiResponse
-//   EmailIntegrationInput { provider host port username password fromEmail fromName secure active }
+//   Query.ConfigProperty.GetEmailIntegration: ApiResponse          (no input)
+//   Mutation.ConfigProperty.SetEmailIntegration(input: EmailIntegrationInput!): ApiResponse
+//   Mutation.ConfigProperty.TestEmailIntegration(input: EmailIntegrationInput!): ApiResponse
+//   EmailIntegrationInput { provider host port username password fromEmail fromName secure active
+//                           imapHost imapPort }
 //   ApiResponse           { status msg data desc }
+//
+// There is NO `OrganizationIntegration` root on staging: both Query and Mutation expose these
+// fields under `ConfigProperty` only (the validator flagged the old root).
 //
 // `data` is the JSON scalar and `GetEmailIntegration` takes no input at all, so the REST path
 // below is a constant — it carries no `:propKey`-style segment and therefore no path params.
@@ -18,7 +23,7 @@
 
 const GET_EMAIL_INTEGRATION_QUERY = {
   operationName: "GetEmailIntegration",
-  root: "OrganizationIntegration",
+  root: "ConfigProperty",
   fields: `status msg data desc`
 };
 
@@ -27,7 +32,7 @@ const GET_EMAIL_INTEGRATION_QUERY = {
 // REST shape.
 const SET_EMAIL_INTEGRATION_MUTATION = {
   operationName: "SetEmailIntegration",
-  root: "OrganizationIntegration",
+  root: "ConfigProperty",
   inputType: "EmailIntegrationInput!",
   fields: `status msg data desc`,
   mutation: true
