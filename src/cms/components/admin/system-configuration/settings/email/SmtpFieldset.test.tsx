@@ -34,6 +34,8 @@ const CONTROL_IDS = [
   "email-from-name",
   "email-secure",
   "email-active",
+  "email-imap-host",
+  "email-imap-port",
 ];
 
 const baseValue = (patch: Partial<EmailIntegrationSettings> = {}): EmailIntegrationSettings => ({
@@ -187,6 +189,55 @@ describe("editing", () => {
     // The previous value (587) is restored in the field and nothing is committed.
     expect(port.value).toBe("587");
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("IMAP fields", () => {
+  it("reports an IMAP host edit as a patch", async () => {
+    const { onChange } = await render();
+    await typeInto(
+      container.querySelector<HTMLInputElement>("#email-imap-host") as HTMLInputElement,
+      "imap.example.com"
+    );
+    expect(onChange).toHaveBeenCalledWith({ imapHost: "imap.example.com" });
+  });
+
+  it("clamps an IMAP port into the valid range on blur", async () => {
+    const { onChange } = await render({
+      value: baseValue({ imapHost: "imap.example.com", imapPort: 993 }),
+    });
+    const port = container.querySelector<HTMLInputElement>("#email-imap-port") as HTMLInputElement;
+
+    await typeInto(port, "70000");
+    await blur(port);
+
+    expect(onChange).toHaveBeenCalledWith({ imapPort: 65535 });
+  });
+
+  it("clears the IMAP port as null, never 0, when the field is emptied", async () => {
+    const { onChange } = await render({
+      value: baseValue({ imapHost: "imap.example.com", imapPort: 993 }),
+    });
+    const port = container.querySelector<HTMLInputElement>("#email-imap-port") as HTMLInputElement;
+
+    await typeInto(port, "");
+    await blur(port);
+
+    expect(onChange).toHaveBeenCalledWith({ imapPort: null });
+    expect(port.value).toBe("");
+  });
+
+  it("shows an IMAP validation error through aria-describedby", async () => {
+    await render({
+      value: baseValue({ imapHost: "imap.example.com", imapPort: null }),
+      errors: { imapPort: "settings.email.validation.imap_port_required" },
+    });
+
+    const port = container.querySelector<HTMLInputElement>("#email-imap-port");
+    expect(port?.getAttribute("aria-invalid")).toBe("true");
+    expect(container.querySelector("#email-imap-port-help")?.textContent).toContain(
+      "settings.email.validation.imap_port_required"
+    );
   });
 });
 

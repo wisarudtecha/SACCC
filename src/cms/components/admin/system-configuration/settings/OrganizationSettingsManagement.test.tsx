@@ -676,6 +676,17 @@ vi.mock("@/core/store/api/emailIntegrationApi", () => ({
     },
     { isLoading: false },
   ],
+  useTestEmailIntegrationMutation: () => [
+    () => ({
+      unwrap: async () => ({
+        status: "0",
+        msg: "Success",
+        data: { smtp: { ok: true, latencyMs: 1 } },
+        desc: "",
+      }),
+    }),
+    { isLoading: false },
+  ],
 }));
 
 const EMAIL_TAB = "settings.section.email";

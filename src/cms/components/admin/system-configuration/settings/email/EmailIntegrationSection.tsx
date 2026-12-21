@@ -21,7 +21,10 @@ import Button from "@/core/components/ui/button/Button";
 import { ToastContainer } from "@/core/components/crud/ToastContainer";
 import { useToast } from "@/core/hooks/useToast";
 import { useTranslation } from "@/core/hooks/useTranslation";
-import type { EmailIntegrationSettings } from "@/core/types/emailIntegration";
+import type {
+  EmailIntegrationSettings,
+  EmailIntegrationTestResult,
+} from "@/core/types/emailIntegration";
 import { validateEmailIntegration } from "@/core/utils/emailIntegration";
 import { SmtpFieldset } from "./SmtpFieldset";
 import { useEmailIntegration } from "./useEmailIntegration";
@@ -34,7 +37,8 @@ export interface EmailIntegrationSectionProps {
 
 export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrationSectionProps) {
   const { t } = useTranslation();
-  const { loaded, loadState, loadError, isLoading, isSaving, save, reload } = useEmailIntegration();
+  const { loaded, loadState, loadError, isLoading, isSaving, isTesting, save, test, reload } =
+    useEmailIntegration();
   const { toasts, addToast, removeToast } = useToast();
 
   // The password is the one value that never enters the draft: it is not part of the record, and
@@ -42,6 +46,7 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
   const [typedPassword, setTypedPassword] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saveFailedMessage, setSaveFailedMessage] = useState<string | null>(null);
+  const [testResult, setTestResult] = useState<EmailIntegrationTestResult | null>(null);
 
   const current = draft ?? loaded;
 
@@ -49,7 +54,14 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
     const next = { ...current, ...patch };
     // Report "clean" as soon as the draft matches the stored record again, so the page does not
     // keep warning about unsaved work the admin has already undone.
+    setTestResult(null);
     onDraftChange(JSON.stringify(next) === JSON.stringify(loaded) ? null : next);
+  };
+
+  const handlePasswordChange = (password: string) => {
+    setTypedPassword(password);
+    // A result belongs to the draft it was produced from; editing the form invalidates it.
+    setTestResult(null);
   };
 
   const isDirty = draft !== null || typedPassword.trim() !== "";
@@ -67,6 +79,7 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
     if (result.ok) {
       setTypedPassword("");
       setSaveFailedMessage(null);
+      setTestResult(null);
       onDraftChange(null);
       addToast("success", "settings.email.action.save.success", 4000, true);
       return;
@@ -75,11 +88,35 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
     setSaveFailedMessage(result.message ?? "");
   };
 
+  const handleTest = async () => {
+    const nextErrors = validateEmailIntegration(current, typedPassword);
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      return;
+    }
+
+    const result = await test(current, typedPassword);
+    setTestResult(result);
+  };
+
   const handleCancel = () => {
     onDraftChange(null);
     setTypedPassword("");
     setErrors({});
     setSaveFailedMessage(null);
+    setTestResult(null);
+  };
+
+  /** Prefer the probe's own error text; the envelope's "Success" is not a failure reason. */
+  const testFailureDetail = (result: EmailIntegrationTestResult): string => {
+    const probeErrors = [result.smtp?.error, result.imap?.error].filter(
+      (entry): entry is string => typeof entry === "string" && entry.trim() !== ""
+    );
+    if (probeErrors.length > 0) {
+      return probeErrors.join(" • ");
+    }
+    const envelope = result.message?.trim() ?? "";
+    return envelope.toLowerCase() === "success" ? "" : envelope;
   };
 
   if (isLoading && loadState === "loading") {
@@ -161,17 +198,42 @@ export function EmailIntegrationSection({ draft, onDraftChange }: EmailIntegrati
       <SmtpFieldset
         value={current}
         errors={errors}
-        disabled={isSaving}
+        disabled={isSaving || isTesting}
         typedPassword={typedPassword}
         onChange={applyPatch}
-        onPasswordChange={setTypedPassword}
+        onPasswordChange={handlePasswordChange}
       />
 
+      {testResult && (
+        <div
+          role={testResult.ok ? "status" : "alert"}
+          className={
+            testResult.ok
+              ? "rounded-lg border border-green-300 bg-green-50 p-4 text-sm text-green-800 dark:border-green-700 dark:bg-green-900/30 dark:text-green-100"
+              : "rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-700 dark:bg-red-900/30 dark:text-red-100"
+          }
+        >
+          <p className="font-semibold">
+            {testResult.ok
+              ? t("settings.email.action.test.success")
+              : t("settings.email.action.test.failed")}
+          </p>
+          {!testResult.ok && testFailureDetail(testResult) !== "" && (
+            <p className="mt-0.5 text-xs opacity-80">{testFailureDetail(testResult)}</p>
+          )}
+        </div>
+      )}
+
       <div className="flex items-center justify-end gap-3 border-t border-gray-200 pt-4 dark:border-gray-800">
-        <Button variant="outline" onClick={handleCancel} disabled={!isDirty || isSaving}>
+        <Button variant="outline" onClick={handleTest} disabled={cannotSave || isTesting}>
+          {isTesting
+            ? t("settings.email.action.test.testing")
+            : t("settings.email.action.test.label")}
+        </Button>
+        <Button variant="outline" onClick={handleCancel} disabled={!isDirty || isSaving || isTesting}>
           {t("settings.actions.cancel")}
         </Button>
-        <Button variant="primary" onClick={handleSave} disabled={cannotSave}>
+        <Button variant="primary" onClick={handleSave} disabled={cannotSave || isTesting}>
           {isSaving ? t("settings.actions.saving") : t("settings.actions.save")}
         </Button>
       </div>

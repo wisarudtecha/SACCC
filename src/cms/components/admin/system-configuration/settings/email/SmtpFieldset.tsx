@@ -54,6 +54,15 @@ export function SmtpFieldset({
     setPortText(String(value.port));
   }, [value.port]);
 
+  // IMAP port is nullable: an empty field means "not configured" (`null`), never `0`.
+  const [imapPortText, setImapPortText] = useState(
+    value.imapPort === null ? "" : String(value.imapPort)
+  );
+
+  useEffect(() => {
+    setImapPortText(value.imapPort === null ? "" : String(value.imapPort));
+  }, [value.imapPort]);
+
   const commitPort = () => {
     const parsed = Number(portText.trim());
     if (portText.trim() === "" || !Number.isFinite(parsed)) {
@@ -64,6 +73,29 @@ export function SmtpFieldset({
     setPortText(String(clamped));
     if (clamped !== value.port) {
       onChange({ port: clamped });
+    }
+  };
+
+  const commitImapPort = () => {
+    const trimmed = imapPortText.trim();
+    if (trimmed === "") {
+      setImapPortText("");
+      if (value.imapPort !== null) {
+        onChange({ imapPort: null });
+      }
+      return;
+    }
+
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) {
+      setImapPortText(value.imapPort === null ? "" : String(value.imapPort));
+      return;
+    }
+
+    const clamped = Math.min(EMAIL_PORT_MAX, Math.max(EMAIL_PORT_MIN, Math.trunc(parsed)));
+    setImapPortText(String(clamped));
+    if (clamped !== value.imapPort) {
+      onChange({ imapPort: clamped });
     }
   };
 
@@ -289,6 +321,68 @@ export function SmtpFieldset({
         <p id="email-active-help" className={HELP_CLASSES}>
           {t("settings.email.field.active.help")}
         </p>
+      </div>
+
+      <div className="border-t border-gray-200 pt-5 dark:border-gray-800">
+        <h4 className="text-sm font-semibold text-gray-900 dark:text-white">
+          {t("settings.email.group.imap.title")}
+        </h4>
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          {t("settings.email.group.imap.help")}
+        </p>
+
+        <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="email-imap-host" className={LABEL_CLASSES}>
+              {t("settings.email.field.imap_host.label")}
+            </label>
+            <input
+              id="email-imap-host"
+              type="text"
+              value={value.imapHost}
+              disabled={disabled}
+              placeholder={t("settings.email.field.imap_host.placeholder")}
+              aria-describedby="email-imap-host-help"
+              aria-invalid={fieldError("imapHost") ? true : undefined}
+              onChange={event => onChange({ imapHost: event.target.value })}
+              className={CONTROL_CLASSES}
+            />
+            <p id="email-imap-host-help" className={HELP_CLASSES}>
+              {fieldError("imapHost") ? (
+                <span className={ERROR_CLASSES}>{fieldError("imapHost")}</span>
+              ) : (
+                t("settings.email.field.imap_host.help")
+              )}
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="email-imap-port" className={LABEL_CLASSES}>
+              {t("settings.email.field.imap_port.label")}
+            </label>
+            <input
+              id="email-imap-port"
+              type="number"
+              inputMode="numeric"
+              min={EMAIL_PORT_MIN}
+              max={EMAIL_PORT_MAX}
+              value={imapPortText}
+              disabled={disabled}
+              aria-describedby="email-imap-port-help"
+              aria-invalid={fieldError("imapPort") ? true : undefined}
+              onChange={event => setImapPortText(event.target.value)}
+              onBlur={commitImapPort}
+              className={CONTROL_CLASSES}
+            />
+            <p id="email-imap-port-help" className={HELP_CLASSES}>
+              {fieldError("imapPort") ? (
+                <span className={ERROR_CLASSES}>{fieldError("imapPort")}</span>
+              ) : (
+                t("settings.email.field.imap_port.help")
+              )}
+            </p>
+          </div>
+        </div>
       </div>
     </div>
   );
