@@ -922,6 +922,8 @@
     "import": "นำเข้า",
     "export": "ส่งออก",
     "preview": "แสดงตัวอย่าง",
+    "show_preview": "แสดงตัวอย่าง",
+    "hide_preview": "ซ่อนตัวอย่าง",
     "submit": "ส่ง",
     "close": "ปิด",
     "addField": "เพิ่มฟิลด์",

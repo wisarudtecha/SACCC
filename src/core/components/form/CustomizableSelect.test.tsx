@@ -8,7 +8,8 @@
 //     browser: `focus()` scrolled the list 21px and pushed the search box 20px above the
 //     list's top edge).
 import { act } from "react";
-import type { ComponentProps } from "react";
+import { useState } from "react";
+import type { ComponentProps, FC } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageContext } from "@/core/context/LanguageContextObject";
@@ -30,6 +31,63 @@ const OPTIONS = [
   { value: "b", label: "Bravo" },
   { value: "c", label: "Charlie" }
 ];
+
+interface PreviewOption {
+  value: string;
+  label: string;
+  body?: string;
+}
+
+const OPTIONS_WITH_BODY: PreviewOption[] = [
+  { value: "a", label: "Alpha", body: "<p>Hello, {{case.unitName}}.</p>" },
+  { value: "b", label: "Bravo" }
+];
+
+const ControlledPreviewSelect: FC<{
+  options: PreviewOption[];
+  resolvePreviewToken?: (key: string) => string;
+}> = ({ options, resolvePreviewToken }) => {
+  const [value, setValue] = useState("");
+  return (
+    <CustomizableSelect
+      id="picker"
+      multiple={false}
+      options={options}
+      value={value}
+      onChange={next => setValue(typeof next === "string" ? next : next[0] ?? "")}
+      resolvePreviewToken={resolvePreviewToken}
+    />
+  );
+};
+
+const renderControlled = (
+  options: PreviewOption[],
+  resolvePreviewToken?: (key: string) => string
+): void => {
+  act(() => {
+    root.render(
+      <LanguageContext.Provider value={languageValue}>
+        <ControlledPreviewSelect options={options} resolvePreviewToken={resolvePreviewToken} />
+      </LanguageContext.Provider>
+    );
+  });
+};
+
+const hoverOption = (option: HTMLElement): void => {
+  act(() => {
+    option.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  });
+};
+
+const chooseOption = (label: string): void => {
+  const option = [...(listbox()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].find(
+    candidate => (candidate.textContent ?? "").trim() === label
+  );
+  if (!option) throw new Error(`option "${label}" not found`);
+  act(() => {
+    option.click();
+  });
+};
 
 let container: HTMLDivElement;
 let root: Root;
@@ -125,6 +183,95 @@ describe("placement", () => {
 
     expect(listbox()?.className).toContain("absolute");
     expect(listbox()?.style.position).toBe("");
+  });
+});
+
+describe("preview", () => {
+  it("shows a large tooltip preview on hover and none for options without a body", () => {
+    renderControlled(OPTIONS_WITH_BODY);
+    openList();
+
+    const options = [...(listbox()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+    hoverOption(options[0]);
+    const tooltip = container.querySelector<HTMLElement>('[role="tooltip"]');
+    expect(tooltip).not.toBeNull();
+    expect(tooltip?.textContent).toContain("Hello, [case.unitName].");
+
+    hoverOption(options[1]);
+    expect(container.querySelector('[role="tooltip"]')).toBeNull();
+  });
+
+  it("uses the resolver and never prints raw token syntax", () => {
+    renderControlled(OPTIONS_WITH_BODY, key => (key === "case.unitName" ? "Unit A" : key));
+    openList();
+    chooseOption("Alpha");
+
+    const preview = container.querySelector<HTMLElement>('[role="region"]');
+    expect(preview).not.toBeNull();
+    expect(preview?.textContent).toContain("Hello, Unit A.");
+    expect(preview?.textContent).not.toContain("{{");
+  });
+
+  it("shows the selected preview below the dropdown and toggles it", () => {
+    renderControlled(OPTIONS_WITH_BODY);
+    openList();
+    chooseOption("Alpha");
+
+    const hideButton = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+      (button.textContent ?? "").includes("common.hide_preview")
+    );
+    expect(hideButton).not.toBeUndefined();
+    expect(container.querySelector('[role="region"]')?.textContent).toContain(
+      "Hello, [case.unitName]."
+    );
+
+    act(() => {
+      hideButton?.click();
+    });
+    expect(hideButton?.getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector('[role="region"]')).toBeNull();
+
+    const showButton = [...container.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+      (button.textContent ?? "").includes("common.show_preview")
+    );
+    expect(showButton).not.toBeUndefined();
+    act(() => {
+      showButton?.click();
+    });
+    expect(container.querySelector('[role="region"]')?.textContent).toContain(
+      "Hello, [case.unitName]."
+    );
+  });
+
+  it("renders no preview for an option without a body", () => {
+    renderControlled(OPTIONS_WITH_BODY);
+    openList();
+    chooseOption("Bravo");
+
+    expect(container.querySelector('[role="region"]')).toBeNull();
+    expect(
+      [...container.querySelectorAll("button")].some(button =>
+        (button.textContent ?? "").match(/common\.(show|hide)_preview/)
+      )
+    ).toBe(false);
+  });
+
+  it("renders untrusted body HTML through the allowlist", () => {
+    const hostile: PreviewOption[] = [
+      {
+        value: "x",
+        label: "Hostile",
+        body: "<p>Safe text</p><script>window.__xss=1</script><img src='x' onerror='alert(1)'>"
+      }
+    ];
+    renderControlled(hostile);
+    openList();
+    chooseOption("Hostile");
+
+    const preview = container.querySelector<HTMLElement>('[role="region"]');
+    expect(preview?.textContent).toContain("Safe text");
+    expect(preview?.querySelector("script")).toBeNull();
+    expect(preview?.querySelector("img")).toBeNull();
   });
 });
 

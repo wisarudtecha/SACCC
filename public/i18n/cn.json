@@ -926,6 +926,8 @@
     "import": "导入",
     "export": "导出",
     "preview": "预览",
+    "show_preview": "显示预览",
+    "hide_preview": "隐藏预览",
     "submit": "提交",
     "close": "关闭",
     "addField": "添加字段",

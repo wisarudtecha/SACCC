@@ -49,6 +49,8 @@ export interface EscalationTemplateSelectProps {
   totalRecords: number;
   disabled?: boolean;
   hasError?: boolean;
+  /** `{{key}}` substitution for the Option body live preview. */
+  resolvePreviewToken?: (key: string) => string;
 }
 
 const EscalationTemplateSelect: React.FC<EscalationTemplateSelectProps> = ({
@@ -61,7 +63,8 @@ const EscalationTemplateSelect: React.FC<EscalationTemplateSelectProps> = ({
   isError,
   totalRecords,
   disabled = false,
-  hasError = false
+  hasError = false,
+  resolvePreviewToken
 }) => {
   const { t } = useTranslation();
 
@@ -75,7 +78,7 @@ const EscalationTemplateSelect: React.FC<EscalationTemplateSelectProps> = ({
   const options = useMemo(() => {
     const active = templates
       .filter(template => template.active)
-      .map(template => ({ value: template.id, label: template.name }));
+      .map(template => ({ value: template.id, label: template.name, body: template.body }));
 
     if (!value) {
       return active;
@@ -93,7 +96,8 @@ const EscalationTemplateSelect: React.FC<EscalationTemplateSelectProps> = ({
         value,
         label: known
           ? t("crud.case_escalation.field.template.inactive_option", { name: known.name })
-          : t("crud.case_escalation.field.template.unknown", { id: value })
+          : t("crud.case_escalation.field.template.unknown", { id: value }),
+        body: known?.body
       },
       ...active
     ];
@@ -121,6 +125,7 @@ const EscalationTemplateSelect: React.FC<EscalationTemplateSelectProps> = ({
         options={options}
         value={value ?? ""}
         hasError={hasError}
+        resolvePreviewToken={resolvePreviewToken}
         onChange={next => {
           const chosen = typeof next === "string" ? next : next[0] ?? "";
           onChange(chosen === "" ? null : chosen);

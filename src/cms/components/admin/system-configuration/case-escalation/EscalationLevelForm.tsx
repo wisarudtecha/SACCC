@@ -16,7 +16,7 @@
  * shown as a checked, unpickable option, so opening the record shows what it holds
  * instead of silently displaying a supported type it does not have.
  */
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Input from "@/core/components/form/input/InputField";
 import Radio from "@/core/components/form/input/Radio";
 import Switch from "@/core/components/form/switch/Switch";
@@ -36,6 +36,7 @@ import EscalationRecipientInput from "./EscalationRecipientInput";
 import EscalationTemplateSelect from "./EscalationTemplateSelect";
 import EscalationLevelPreview from "./EscalationLevelPreview";
 import { useEscalationPlaceholderLabels } from "@/cms/hooks/useEscalationPlaceholderLabels";
+import { createPreviewTokenResolver } from "@/core/utils/messageTemplatePreview";
 
 export interface EscalationLevelFormProps {
   /** Stable id base for this Level's fields. */
@@ -72,6 +73,10 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [openOptional, setOpenOptional] = useState({ cc: false, bcc: false });
   const placeholderLabels = useEscalationPlaceholderLabels(placeholderSource);
+  const resolvePreviewToken = useMemo(
+    () => createPreviewTokenResolver(placeholderLabels),
+    [placeholderLabels]
+  );
   const selectedTemplate = templates.find(template => template.id === level.msgId) ?? null;
 
   const hasIssue = (field: CaseEscalationIssue["field"]): boolean =>
@@ -279,6 +284,7 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
           totalRecords={templateTotalRecords}
           disabled={disabled}
           hasError={hasIssue("msgId")}
+          resolvePreviewToken={resolvePreviewToken}
         />
 
         {isPreviewOpen && (

@@ -15,18 +15,43 @@
 // `placeholder` is now used as given. It was previously read as
 // `t("common.search_placeholder") || placeholder`, and since `t` returns the key when it
 // resolves (and that key DOES resolve) the caller's placeholder could never appear.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import Input from "@/core/components/form/input/InputField";
 import { CloseIcon } from "@/core/icons";
+import RichTextPreview from "@/core/components/rich-text/RichTextPreview";
 import {
   computePanelPlacement,
   type PanelPlacement
 } from "@/core/utils/floatingPanel";
 
-interface Option {
+export interface CustomSelectOption {
   value: string;
   label: string;
+  /**
+   * HTML body for live preview (e.g. a MessageTemplate's `body`). An absent or blank
+   * body disables preview for that option; tokens render through `RichTextPreview`.
+   */
+  body?: string;
+}
+
+type Option = CustomSelectOption;
+
+/** Default token substitution for previews when the caller supplies no resolver. */
+const defaultResolvePreviewToken = (key: string): string => `[${key}]`;
+
+/** Hover tooltip metrics: deliberately large, still bounded to the viewport. */
+const HOVER_PREVIEW_METRICS = {
+  maxWidth: 420,
+  maxHeight: 360,
+  minHeight: 160,
+  gap: 8,
+  viewportMargin: 12
+};
+
+interface HoveredPreview {
+  option: Option;
+  rect: { top: number; bottom: number; left: number; right: number };
 }
 
 interface CustomSelectProps {
@@ -59,6 +84,11 @@ interface CustomSelectProps {
   ariaLabelledBy?: string;
   /** Marks the control when a validator has reported it. */
   hasError?: boolean;
+  /**
+   * Resolves a `{{key}}` inside a preview body. Callers with translated placeholder
+   * labels pass `createPreviewTokenResolver`; without one a neutral `[key]` is shown.
+   */
+  resolvePreviewToken?: (key: string) => string;
 }
 
 const CustomizableSelect: React.FC<CustomSelectProps> = ({
@@ -76,7 +106,8 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
   onChange,
   id,
   ariaLabelledBy,
-  hasError = false
+  hasError = false,
+  resolvePreviewToken
 }) => {
   const { t } = useTranslation();
   const [inputValue, setInputValue] = useState("");
@@ -87,6 +118,10 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   /** Which option keyboard navigation is on; -1 = none. */
   const [activeIndex, setActiveIndex] = useState(-1);
+  const [hoveredPreview, setHoveredPreview] = useState<HoveredPreview | null>(null);
+  const [showSelectedPreview, setShowSelectedPreview] = useState(true);
+  const previewRegionId = useId();
+  const resolveToken = resolvePreviewToken ?? defaultResolvePreviewToken;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
@@ -182,6 +217,60 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
     setActiveIndex(-1);
   }, [inputValue, isOpen]);
 
+  // The tooltip belongs to the open list; closing it must not leave one floating.
+  useEffect(() => {
+    if (!isOpen) {
+      setHoveredPreview(previous => (previous === null ? previous : null));
+    }
+  }, [isOpen]);
+
+  const selectedValues = Array.isArray(value) ? value : [value];
+  let selectedPreviewOption: Option | null = null;
+  for (const selectedValue of selectedValues) {
+    const option = options.find(
+      candidate => candidate.value === selectedValue && (candidate.body ?? "").trim() !== ""
+    );
+    if (option) {
+      selectedPreviewOption = option;
+      break;
+    }
+  }
+  const selectedPreviewValue = selectedPreviewOption?.value ?? "";
+
+  // A new selection starts with its preview visible again.
+  useEffect(() => {
+    if (selectedPreviewValue) {
+      setShowSelectedPreview(true);
+    }
+  }, [selectedPreviewValue]);
+
+  const hoverPlacement = hoveredPreview
+    ? computePanelPlacement(
+        hoveredPreview.rect,
+        { width: window.innerWidth, height: window.innerHeight },
+        "start",
+        HOVER_PREVIEW_METRICS
+      )
+    : null;
+
+  const handleOptionMouseEnter = (option: Option, event: React.MouseEvent<HTMLDivElement>) => {
+    if ((option.body ?? "").trim() === "") {
+      setHoveredPreview(previous => (previous === null ? previous : null));
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    setHoveredPreview({
+      option,
+      rect: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right }
+    });
+  };
+
+  const clearHoverPreview = (value: string) => {
+    setHoveredPreview(previous =>
+      previous && previous.option.value === value ? null : previous
+    );
+  };
+
   const toggleOption = (val: string) => {
     if (!multiple) {
       const updated = val;
@@ -202,6 +291,10 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
 
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+
+    // The tooltip is viewport-anchored to the option it came from; once the list
+    // scrolls that anchor is no longer where the option is.
+    setHoveredPreview(previous => (previous === null ? previous : null));
 
     if (scrollTop + clientHeight >= scrollHeight - 5
       && hasMore && !isLoading
@@ -496,6 +589,8 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
                 Array.isArray(value) ? value.includes(opt.value) : value === opt.value
               }
               onClick={() => toggleOption(opt.value)}
+              onMouseEnter={event => handleOptionMouseEnter(opt, event)}
+              onMouseLeave={() => clearHoverPreview(opt.value)}
               className={`
                 px-3 py-2 cursor-pointer hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-900 dark:text-white
                 ${index === activeIndex ? "bg-gray-200 dark:bg-gray-700" : ""}
@@ -519,6 +614,62 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
               </a>
             </span>
           ))}
+        </div>
+      )}
+
+      {selectedPreviewOption && (
+        <div className="mt-2 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-theme-xs dark:border-gray-700 dark:bg-gray-900">
+          <div className="flex items-center justify-between gap-2 px-3 py-2">
+            <span className="text-xs font-medium text-gray-600 dark:text-gray-300">
+              {t("common.preview")}
+            </span>
+            <button
+              type="button"
+              aria-expanded={showSelectedPreview}
+              aria-controls={previewRegionId}
+              onClick={() => setShowSelectedPreview(previous => !previous)}
+              className="rounded-md px-2 py-1 text-xs font-medium text-gray-600 transition hover:bg-gray-100 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:text-gray-300 dark:hover:bg-white/[0.06]"
+            >
+              {showSelectedPreview
+                ? t("common.hide_preview")
+                : t("common.show_preview")}
+            </button>
+          </div>
+
+          {showSelectedPreview && (
+            <div
+              id={previewRegionId}
+              className="max-h-60 overflow-y-auto border-t border-gray-100 dark:border-gray-800"
+            >
+              <RichTextPreview
+                html={selectedPreviewOption.body ?? ""}
+                resolveToken={resolveToken}
+                ariaLabel={t("common.preview")}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      {isOpen && hoveredPreview && hoverPlacement && (
+        <div
+          role="tooltip"
+          style={{
+            position: "fixed",
+            top: hoverPlacement.top,
+            bottom: hoverPlacement.bottom,
+            left: hoverPlacement.left,
+            width: hoverPlacement.width,
+            maxHeight: hoverPlacement.maxHeight,
+            zIndex: 100001
+          }}
+          className="pointer-events-none overflow-y-auto rounded-xl border border-gray-200 bg-white shadow-theme-lg dark:border-gray-700 dark:bg-gray-900"
+        >
+          <RichTextPreview
+            html={hoveredPreview.option.body ?? ""}
+            resolveToken={resolveToken}
+            ariaLabel={t("common.preview")}
+          />
         </div>
       )}
     </div>

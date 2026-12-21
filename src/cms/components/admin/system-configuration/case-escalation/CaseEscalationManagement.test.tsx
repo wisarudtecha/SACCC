@@ -888,6 +888,18 @@ describe("edit", () => {
     await clickButton("crud.case_escalation.action.preview");
     expect(container.querySelector("#case-escalation-level-0-preview")).toBeNull();
   });
+
+  it("shows the live preview below the template dropdown after selection", async () => {
+    await renderScreen();
+    await openEdit();
+    await toggleLevel(0);
+
+    await chooseFromPicker("case-escalation-level-0-template", "Escalation template");
+
+    expect(screenText()).toContain("common.preview");
+    expect(screenText()).toContain("Hello about CC-2026-0001");
+    expect(screenText()).toContain("common.hide_preview");
+  });
 });
 
 describe("view", () => {

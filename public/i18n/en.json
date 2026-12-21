@@ -922,6 +922,8 @@
     "import": "Import",
     "export": "Export",
     "preview": "Preview",
+    "show_preview": "Show preview",
+    "hide_preview": "Hide preview",
     "submit": "Submit",
     "close": "Close",
     "addField": "Add Field",

@@ -29,6 +29,7 @@ import EscalationTemplateSelect from "@/cms/components/admin/system-configuratio
 import { buildTokenDisplayMap } from "./placeholderDisplay";
 import { useSendEmailPlaceholderValues } from "./useSendEmailPlaceholderValues";
 import { useEscalationPlaceholderLabels } from "@/cms/hooks/useEscalationPlaceholderLabels";
+import { createPreviewTokenResolver } from "@/core/utils/messageTemplatePreview";
 import SendEmailBodyEditor, {
   resolveBodyHtml,
   type SendEmailBodyDraft
@@ -61,6 +62,10 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
   const { t } = useTranslation();
   const submission = useSendEmailSubmission(caseId);
   const labels = useEscalationPlaceholderLabels(source);
+  const templatePreviewResolver = useMemo(
+    () => createPreviewTokenResolver(labels),
+    [labels]
+  );
   // Same rule as the preview mode: a badge shows the value this case makes known.
   const caseValues = useSendEmailPlaceholderValues(caseId);
   const displayLabels = useMemo(
@@ -182,6 +187,7 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
         isError={templatesQuery.isError}
         totalRecords={totalRecords}
         disabled={submission.isSending}
+        resolvePreviewToken={templatePreviewResolver}
       />
 
       {pendingTemplateId && (
