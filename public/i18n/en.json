@@ -4133,6 +4133,10 @@
     },
     "case_escalation": {
       "subtitle": "Configure the escalation rules that apply to a case type and sub-type. Each rule sends its own email, with its own recipients, time limit and template.",
+      "filter": {
+        "toggle": "Filter",
+        "hide": "Hide filters"
+      },
       "level": "Level {{level}}",
       "status": {
         "active": "Active",

@@ -243,6 +243,14 @@ const clickButton = async (text: string, index = 0): Promise<void> => {
   await settle();
 };
 
+const toggleFilters = async (): Promise<void> => {
+  const toggle = query<HTMLButtonElement>("#case-escalation-filter-toggle");
+  await act(async () => {
+    toggle.click();
+  });
+  await settle();
+};
+
 /**
  * Choose an option in one of the SEARCHABLE pickers: a `role="combobox"` trigger carrying
  * the id, opening a `role="listbox"` of `role="option"` elements.
@@ -361,6 +369,7 @@ describe("the list needs no scope", () => {
     await renderScreen();
     expect(buttonsByText("crud.case_escalation.action.edit")).toHaveLength(2);
 
+    await toggleFilters();
     await chooseFromPicker("case-escalation-filter-type", "Service Request");
 
     expect(buttonsByText("crud.case_escalation.action.edit")).toHaveLength(1);
@@ -376,10 +385,45 @@ describe("the list needs no scope", () => {
     ];
 
     await renderScreen();
+    await toggleFilters();
     await chooseFromPicker("case-escalation-filter-sub-type", "New Installation");
 
     // Picking the child set its parent, which is why only that row remains.
     expect(buttonsByText("crud.case_escalation.action.edit")).toHaveLength(1);
+    expect(query<HTMLElement>("#case-escalation-filter-type").textContent).toContain(
+      "Service Request"
+    );
+  });
+
+  it("hides the filter pickers until the Filter button is pressed", async () => {
+    await renderScreen();
+
+    expect(container.querySelector("#case-escalation-filter-type")).toBeNull();
+    expect(container.querySelector("#case-escalation-filter-sub-type")).toBeNull();
+
+    await toggleFilters();
+
+    expect(container.querySelector("#case-escalation-filter-type")).not.toBeNull();
+    expect(container.querySelector("#case-escalation-filter-sub-type")).not.toBeNull();
+    expect(
+      query<HTMLButtonElement>("#case-escalation-filter-toggle").getAttribute("aria-expanded")
+    ).toBe("true");
+  });
+
+  it("keeps the chosen filter when hidden and shown again", async () => {
+    listRows = [
+      STORED_GROUP_ROWS[0],
+      { ...STORED_GROUP_ROWS[0], id: 30, groupId: "group-2", typeId: "type-2", sTypeId: "sub-3" }
+    ];
+
+    await renderScreen();
+    await toggleFilters();
+    await chooseFromPicker("case-escalation-filter-type", "Service Request");
+
+    await clickButton("crud.case_escalation.filter.hide");
+    expect(container.querySelector("#case-escalation-filter-type")).toBeNull();
+
+    await clickButton("crud.case_escalation.filter.toggle");
     expect(query<HTMLElement>("#case-escalation-filter-type").textContent).toContain(
       "Service Request"
     );

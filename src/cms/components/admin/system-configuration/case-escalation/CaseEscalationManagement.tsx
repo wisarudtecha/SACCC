@@ -85,6 +85,7 @@ const CaseEscalationManagement: React.FC = () => {
     typeId: ANY,
     sTypeId: ANY
   });
+  const [showFilters, setShowFilters] = useState(false);
 
   // -------------------------------------------------------------- shared sources
   const placeholderSource = useEmailPlaceholders();
@@ -341,61 +342,83 @@ const CaseEscalationManagement: React.FC = () => {
           {t("crud.case_escalation.subtitle")}
         </p>
 
-        <Button
-          onClick={handleCreate}
-          variant="primary"
-          className="h-11"
-          disabled={isListLoading}
-          startIcon={<PlusIcon className="h-4 w-4 fill-current" />}
-        >
-          {t("crud.case_escalation.action.create")}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            id="case-escalation-filter-toggle"
+            aria-expanded={showFilters}
+            aria-controls="case-escalation-filters"
+            onClick={() => setShowFilters(previous => !previous)}
+            className="inline-flex h-11 items-center justify-center gap-2 rounded-lg bg-white px-4 text-sm font-medium text-gray-700 ring-1 ring-inset ring-gray-300 transition hover:bg-gray-50 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:bg-gray-800 dark:text-gray-400 dark:ring-gray-700 dark:hover:bg-white/[0.03] dark:hover:text-gray-300"
+          >
+            {t(
+              showFilters
+                ? "crud.case_escalation.filter.hide"
+                : "crud.case_escalation.filter.toggle"
+            )}
+          </button>
+
+          <Button
+            onClick={handleCreate}
+            variant="primary"
+            className="h-11"
+            disabled={isListLoading}
+            startIcon={<PlusIcon className="h-4 w-4 fill-current" />}
+          >
+            {t("crud.case_escalation.action.create")}
+          </Button>
+        </div>
       </div>
 
       {/* ------------------------------------------------------------ filters */}
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1">
-          <label
-            htmlFor="case-escalation-filter-type"
-            className="text-sm font-medium text-gray-700 dark:text-gray-200"
-          >
-            {t("crud.case_escalation.scope.type")}
-          </label>
-          <CustomizableSelect
-            id="case-escalation-filter-type"
-            multiple={false}
-            options={typeOptions}
-            value={filters.typeId}
-            disabled={isScopeLoading || isScopeError}
-            onChange={next => {
-              const chosen = typeof next === "string" ? next : next[0] ?? "";
-              handleFilterChange({ typeId: chosen });
-            }}
-            placeholder={t("crud.case_escalation.scope.any_type")}
-          />
-        </div>
+      {showFilters && (
+        <div
+          id="case-escalation-filters"
+          className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2"
+        >
+          <div className="flex w-56 max-w-full flex-col gap-1">
+            <label
+              htmlFor="case-escalation-filter-type"
+              className="text-sm font-medium text-gray-700 dark:text-gray-200"
+            >
+              {t("crud.case_escalation.scope.type")}
+            </label>
+            <CustomizableSelect
+              id="case-escalation-filter-type"
+              multiple={false}
+              options={typeOptions}
+              value={filters.typeId}
+              disabled={isScopeLoading || isScopeError}
+              onChange={next => {
+                const chosen = typeof next === "string" ? next : next[0] ?? "";
+                handleFilterChange({ typeId: chosen });
+              }}
+              placeholder={t("crud.case_escalation.scope.any_type")}
+            />
+          </div>
 
-        <div className="flex flex-col gap-1">
-          <label
-            htmlFor="case-escalation-filter-sub-type"
-            className="text-sm font-medium text-gray-700 dark:text-gray-200"
-          >
-            {t("crud.case_escalation.scope.sub_type")}
-          </label>
-          <CustomizableSelect
-            id="case-escalation-filter-sub-type"
-            multiple={false}
-            options={subTypeOptions}
-            value={filters.sTypeId}
-            disabled={isScopeLoading || isScopeError}
-            onChange={next => {
-              const chosen = typeof next === "string" ? next : next[0] ?? "";
-              handleFilterChange({ sTypeId: chosen });
-            }}
-            placeholder={t("crud.case_escalation.scope.any_sub_type")}
-          />
+          <div className="flex w-56 max-w-full flex-col gap-1">
+            <label
+              htmlFor="case-escalation-filter-sub-type"
+              className="text-sm font-medium text-gray-700 dark:text-gray-200"
+            >
+              {t("crud.case_escalation.scope.sub_type")}
+            </label>
+            <CustomizableSelect
+              id="case-escalation-filter-sub-type"
+              multiple={false}
+              options={subTypeOptions}
+              value={filters.sTypeId}
+              disabled={isScopeLoading || isScopeError}
+              onChange={next => {
+                const chosen = typeof next === "string" ? next : next[0] ?? "";
+                handleFilterChange({ sTypeId: chosen });
+              }}
+              placeholder={t("crud.case_escalation.scope.any_sub_type")}
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {isScopeError && (
         <p role="alert" className="mb-4 text-sm text-error-600 dark:text-error-400">

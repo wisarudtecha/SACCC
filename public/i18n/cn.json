@@ -4022,6 +4022,10 @@
     },
     "case_escalation": {
       "subtitle": "为用例类型和子类型配置升级规则。每条规则可设置自己的邮件、收件人、时限和模板。",
+      "filter": {
+        "toggle": "筛选",
+        "hide": "隐藏筛选"
+      },
       "level": "第 {{level}} 级",
       "status": {
         "active": "启用",
