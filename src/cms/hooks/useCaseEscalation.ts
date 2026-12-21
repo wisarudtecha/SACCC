@@ -304,7 +304,7 @@ export const useCaseEscalation = ({
       return;
     }
     setDraftScopeState(
-      isCaseEscalationScopeComplete(selection)
+      selection.typeId || selection.sTypeId
         ? { typeId: selection.typeId, sTypeId: selection.sTypeId }
         : null
     );
@@ -336,7 +336,7 @@ export const useCaseEscalation = ({
       setOriginal(initial);
       seededGroupIdRef.current = null;
       setDraftScopeState(
-        scope && isCaseEscalationScopeComplete(scope)
+        scope && (scope.typeId || scope.sTypeId)
           ? { typeId: scope.typeId, sTypeId: scope.sTypeId }
           : null
       );
@@ -389,7 +389,8 @@ export const useCaseEscalation = ({
 
   const saveConfiguration = useCallback(async (): Promise<CaseEscalationWriteResult> => {
     // The pair identifies the group, so a draft without a complete pair cannot be saved.
-    if (!draftScope || !validation.isValid) {
+    // A half-picked pair is still a legitimate draft state (see `setDraftScope`).
+    if (!draftScope || !isCaseEscalationScopeComplete(draftScope) || !validation.isValid) {
       return { ok: false, reason: "invalid" };
     }
 

@@ -524,6 +524,47 @@ describe("create", () => {
 
     expect(query<HTMLInputElement>("#case-escalation-level-0-sla").value).toBe("0");
   });
+
+  it("keeps the Case Type after choosing it without a Sub-Type", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+
+    expect(query<HTMLElement>("#case-escalation-draft-type").textContent).toContain("Incident");
+    const save = buttonsByText("crud.case_escalation.action.save")[0];
+    expect(save.disabled).toBe(true);
+    expect(save.title).toBe("crud.case_escalation.form.scope_required");
+  });
+
+  it("keeps the Case Type when the same Type is chosen again", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+
+    expect(query<HTMLElement>("#case-escalation-draft-type").textContent).toContain("Incident");
+  });
+
+  it("clears the Sub-Type without losing the Type", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await chooseFromPicker("case-escalation-draft-type", "Service Request");
+
+    expect(query<HTMLElement>("#case-escalation-draft-type").textContent).toContain(
+      "Service Request"
+    );
+    expect(query<HTMLElement>("#case-escalation-draft-sub-type").textContent).not.toContain(
+      "Network Outage"
+    );
+    expect(buttonsByText("crud.case_escalation.action.save")[0].title).toBe(
+      "crud.case_escalation.form.scope_required"
+    );
+  });
 });
 
 describe("edit", () => {
