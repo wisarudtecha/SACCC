@@ -3979,9 +3979,12 @@
       "chip": {
         "remove": "移除 {{label}}"
       },
+      "group": {
+        "ungrouped": "通用"
+      },
       "search": {
-        "label": "搜索系统数据",
-        "placeholder": "按名称搜索……"
+        "label": "按名称或键搜索数据字段",
+        "placeholder": "按名称或键搜索..."
       },
       "loading": "正在加载系统数据...",
       "error": "加载系统数据失败",

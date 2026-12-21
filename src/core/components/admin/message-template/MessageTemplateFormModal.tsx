@@ -423,9 +423,6 @@ const MessageTemplateFormModal: React.FC<MessageTemplateFormModalProps> = ({
                       onSelect={insertText}
                       disabled={isSaving}
                       fieldLabel={t("crud.message_template.form.body.label")}
-                      // The trigger sits at the right end of the toolbar, so the
-                      // panel must grow leftwards to stay inside the modal.
-                      align="end"
                     />
                   )}
                   renderFooterActions={(insertText) => (

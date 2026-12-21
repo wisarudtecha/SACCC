@@ -52,6 +52,7 @@ const DATA_FIELD_KEYS = [
   "crud.email_placeholder.chip.remove",
   "crud.email_placeholder.search.label",
   "crud.email_placeholder.search.placeholder",
+  "crud.email_placeholder.group.ungrouped",
   "crud.email_placeholder.loading",
   "crud.email_placeholder.error",
   "crud.email_placeholder.empty.title",

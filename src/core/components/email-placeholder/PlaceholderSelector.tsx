@@ -1,24 +1,30 @@
 // src/core/components/email-placeholder/PlaceholderSelector.tsx
 //
-// Reusable Placeholder Selector: a trigger button that opens a searchable list of
-// the placeholder variables the backend defines, grouped by category when the
-// payload provides one.
+// Reusable Placeholder Selector: a trigger button that opens a full-height right-side
+// drawer listing the placeholder variables the backend defines, grouped by category and
+// rendered as token badges.
 //
 // Deliberately PRESENTATIONAL: it is handed a `EmailPlaceholderSource` and reports
 // a chosen token through `onSelect`. It knows nothing about escalation levels,
 // subjects or email bodies, so the same component can be wired to the Email Body
-// editor in a later phase without a second implementation.
+// editor without a second implementation.
 //
 // What it does NOT do:
 //   - it does not insert anything itself (the caller owns the field and its caret
 //     — see `insertPlaceholderToken` in `@/core/utils/emailPlaceholderInsertion`);
 //   - it does not invent categories, labels or descriptions — only what the
 //     payload carries is rendered, and a payload without categories renders one
-//     ungrouped list;
+//     "General" group;
 //   - it does not call the API on search — filtering is client-side over the
 //     fetched collection, because there is no backend search operation.
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { PlusIcon } from "@/core/icons";
+//
+// The drawer follows the SendEmailDrawer overlay contract: a fixed right-side panel
+// rendered in a portal (so a surrounding modal cannot clip it), focus moved into the
+// panel on open and returned to the trigger on close, and Escape closing only this
+// layer (capture phase + stopPropagation, like SendEmailDrawer).
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { CloseIcon, PlusIcon } from "@/core/icons";
 import Input from "@/core/components/form/input/InputField";
 import Button from "@/core/components/ui/button/Button";
 import { useTranslation } from "@/core/hooks/useTranslation";
@@ -27,56 +33,22 @@ import {
   groupEmailPlaceholders,
   resolveEmailPlaceholderLabel
 } from "@/core/utils/emailPlaceholder";
-import type { EmailPlaceholderSource } from "@/core/components/email-placeholder/useEmailPlaceholders";
-import {
-  computePanelPlacement,
-  type PanelAlignment,
-  type PanelMetrics,
-  type PanelPlacement
-} from "@/core/utils/floatingPanel";
+import type { EmailPlaceholderGroup } from "@/core/types/emailPlaceholder";
+import type { EmailPlaceholderSource } from "./useEmailPlaceholders";
 
 /** How many fields the chips row offers. */
 const QUICK_PICK_COUNT = 6;
 
 /**
  * The fields a case-escalation message needs, in the order they usually read.
- *
- * Case number identifies the case; type and priority say how urgent it is; status
- * is where it stands; SLA is the deadline an escalation is about; opened-at is when
- * it arrived. These are the six an admin reaches for, so they are the ones shown
- * without opening anything.
  */
 const QUICK_PICK_KEYS = ["id", "typeName", "priority", "status", "sla", "openedAt"] as const;
 
-/** Panel metrics in px. 24rem is the width this panel has always had. */
-const PANEL_METRICS: PanelMetrics = {
-  maxWidth: 384,
-  maxHeight: 384,
-  minHeight: 200,
-  gap: 8,
-  viewportMargin: 8
-};
+/** Group key for records the payload did not categorise. */
+const UNGROUPED_GROUP_KEY = "__ungrouped";
 
-/**
- * Where to draw the panel for a given trigger, in viewport coordinates.
- *
- * The maths lives in `@/core/utils/floatingPanel` so it can be tested without a
- * browser; this wrapper only reads the DOM values it needs.
- */
-const measurePanelPlacement = (
-  trigger: HTMLButtonElement | null,
-  align: PanelAlignment
-): PanelPlacement | null => {
-  if (!trigger) {
-    return null;
-  }
-  return computePanelPlacement(
-    trigger.getBoundingClientRect(),
-    { width: window.innerWidth, height: window.innerHeight },
-    align,
-    PANEL_METRICS
-  );
-};
+const groupKeyOf = (group: EmailPlaceholderGroup): string =>
+  group.category || UNGROUPED_GROUP_KEY;
 
 export interface PlaceholderSelectorProps {
   /** Shared placeholder collection plus its read state. */
@@ -85,35 +57,19 @@ export interface PlaceholderSelectorProps {
   onSelect: (token: string) => void;
   disabled?: boolean;
   /**
-   * Accessible name of the field being edited (e.g. "Level 1 email subject"), used
-   * to announce which field the dialog belongs to. Optional so the selector can be
-   * used without one.
+   * Accessible name of the field being edited (e.g. "Subject"), used to announce
+   * which field the dialog belongs to.
    */
   fieldLabel?: string;
   /**
-   * Which edge of the trigger the panel lines up with.
-   *
-   * `"start"` (default) opens to the right of the trigger, which suits a trigger at
-   * the LEFT of a field. A trigger that sits at the right edge of a bounded
-   * container — the rich text editor's toolbar, inside a modal — must use
-   * `"end"`, or the 24rem panel runs off the container and past the window edge.
-   */
-  align?: "start" | "end";
-  /**
    * What this instance renders.
    *
-   * `"panel"` (default) is the trigger + popover, for use beside a field.
-   * `"chips"` renders the quick picks inline and nothing else — that is how the
-   * rich text editor shows its most-used fields OUTSIDE the toolbar, so the common
-   * case needs no popover at all.
+   * `"panel"` (default) is the trigger + right-side drawer, for use beside a field.
+   * `"chips"` renders the quick picks inline and nothing else.
    */
   variant?: "panel" | "chips";
   /**
    * Extra classes for the trigger button (`variant="panel"` only).
-   *
-   * This selector sizes itself with padding, so it renders shorter than an `h-11` input
-   * sitting beside it. A caller that wants the two to line up passes `h-11` here rather
-   * than reaching into the component's internals.
    */
   triggerClassName?: string;
 }
@@ -123,7 +79,6 @@ const PlaceholderSelector: React.FC<PlaceholderSelectorProps> = ({
   onSelect,
   disabled = false,
   fieldLabel,
-  align = "start",
   variant = "panel",
   triggerClassName = ""
 }) => {
@@ -131,71 +86,19 @@ const PlaceholderSelector: React.FC<PlaceholderSelectorProps> = ({
 
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState("");
+  /**
+   * `null` means "default": only the first VISIBLE group is expanded. Any explicit
+   * toggle writes an array, so collapsing every group is a state the admin can reach.
+   */
+  const [expandedGroupKeys, setExpandedGroupKeys] = useState<string[] | null>(null);
 
   // Unique per instance: several fields may render a selector, and duplicate ids
   // would break the label association for all but the first.
   const searchId = useId();
+  const groupIdBase = useId();
 
-  const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-
-  // Where the panel is drawn, in VIEWPORT coordinates. It is `position: fixed`
-  // rather than `absolute` on purpose: inside the Message Template modal (which
-  // scrolls) an absolutely positioned panel is clipped by the modal's overflow and
-  // runs off the screen edge, and no amount of `left`/`right` classes can keep a
-  // 24rem panel inside a 390px phone. Measuring the trigger and clamping to the
-  // viewport is the only version that is correct in both places.
-  const [placement, setPlacement] = useState<PanelPlacement | null>(null);
-
-  // The panel opens straight into the searchable list (there is no "show all"
-  // step): one click on the trigger, then type or pick. Focus lands in the search
-  // field so a keyboard user can filter immediately.
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-    setSearch("");
-    const frame = requestAnimationFrame(() => searchRef.current?.focus());
-    return () => cancelAnimationFrame(frame);
-  }, [isOpen]);
-
-  // Position the panel when it opens, and keep it attached to the trigger when the
-  // page or the surrounding modal scrolls or the window resizes. Measured in a
-  // layout effect so the first paint is already in the right place.
-  useLayoutEffect(() => {
-    if (!isOpen) {
-      setPlacement(null);
-      return;
-    }
-
-    const update = () => setPlacement(measurePanelPlacement(triggerRef.current, align));
-    update();
-
-    window.addEventListener("resize", update);
-    // Capture, because the scrolling element is usually the modal body, not the
-    // window - a bubbling listener would never fire.
-    window.addEventListener("scroll", update, true);
-    return () => {
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
-    };
-  }, [isOpen, align]);
-
-  // Click outside closes. The trigger lives inside the container, so its own
-  // click still toggles instead of closing and immediately reopening.
-  useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-    const handlePointerDown = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handlePointerDown);
-    return () => document.removeEventListener("mousedown", handlePointerDown);
-  }, [isOpen]);
 
   const groups = useMemo(() => groupEmailPlaceholders(source.placeholders), [source.placeholders]);
   const visibleGroups = useMemo(() => {
@@ -210,13 +113,59 @@ const PlaceholderSelector: React.FC<PlaceholderSelectorProps> = ({
   }, [groups, search, source.placeholders]);
 
   const hasPlaceholders = source.placeholders.length > 0;
+  const canSearch = hasPlaceholders && !source.isLoading && !source.isError;
+
+  // Opening starts fresh: empty search, and the default first-group expansion.
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    setSearch("");
+    setExpandedGroupKeys(previous => (previous === null ? previous : null));
+  }, [isOpen]);
+
+  // The first visible group is the default expanded one; searching resets the choice
+  // so the first matching group is open and the rest stay collapsed.
+  useEffect(() => {
+    setExpandedGroupKeys(previous => (previous === null ? previous : null));
+  }, [search]);
+
+  // Focus the search box without scrolling the panel; retried when the input appears
+  // after the placeholder read settles.
+  useEffect(() => {
+    if (!isOpen || !canSearch) {
+      return;
+    }
+    const frame = requestAnimationFrame(() =>
+      searchRef.current?.focus({ preventScroll: true })
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen, canSearch]);
+
+  // Escape closes THIS layer only. Capture phase + stopPropagation keeps a dialog
+  // underneath (e.g. Message Template form) from treating the same keypress as its own
+  // close.
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") {
+        return;
+      }
+      event.stopPropagation();
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => document.removeEventListener("keydown", handleKeyDown, true);
+  }, [isOpen]);
+
   /**
    * The handful offered as one-click chips outside the toolbar.
    *
-   * Chosen for CASE ESCALATION, not by backend order: an escalation email has to
-   * say which case it is, what kind and how urgent, where it stands, how much time
-   * is left and when it came in. Anything missing from the payload is filled from
-   * the rest of the list, so a renamed key degrades instead of leaving a gap.
+   * Chosen for CASE ESCALATION, not by backend order; anything missing from the
+   * payload is filled from the rest of the list.
    */
   const quickPlaceholders = useMemo(() => {
     const byKey = new Map(source.placeholders.map((placeholder) => [placeholder.key, placeholder]));
@@ -248,9 +197,19 @@ const PlaceholderSelector: React.FC<PlaceholderSelectorProps> = ({
     setIsOpen(false);
   };
 
-  // The inline mode is the quick-pick strip and nothing else: no trigger, no
-  // popover. It renders the same buttons the panel used to show, so the most-used
-  // fields are one click away without opening anything.
+  const resolvedExpandedKeys =
+    expandedGroupKeys ?? (visibleGroups.length > 0 ? [groupKeyOf(visibleGroups[0])] : []);
+
+  const toggleGroup = (key: string) => {
+    setExpandedGroupKeys(previous => {
+      const current = previous ?? resolvedExpandedKeys;
+      return current.includes(key)
+        ? current.filter(item => item !== key)
+        : [...current, key];
+    });
+  };
+
+  // The inline mode is the quick-pick strip and nothing else.
   if (variant === "chips") {
     if (disabled) {
       return null;
@@ -283,7 +242,7 @@ const PlaceholderSelector: React.FC<PlaceholderSelectorProps> = ({
                 // The label only — the tooltip must not teach the `{{key}}` syntax,
                 // because the field is meant to be inserted, never typed.
                 title={label}
-                className="rounded-md bg-gray-50 px-2 py-1 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-200 transition hover:bg-brand-50 hover:text-brand-700 hover:ring-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:bg-white/[0.04] dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
+                className="inline-flex min-h-8 items-center rounded-full bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-200 transition hover:bg-brand-50 hover:text-brand-700 hover:ring-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:bg-white/[0.04] dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
               >
                 {label}
               </button>
@@ -295,16 +254,7 @@ const PlaceholderSelector: React.FC<PlaceholderSelectorProps> = ({
   }
 
   return (
-    <div
-      ref={containerRef}
-      className="relative inline-flex"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && isOpen) {
-          event.stopPropagation();
-          closeWithFocus();
-        }
-      }}
-    >
+    <div className="relative inline-flex">
       <button
         ref={triggerRef}
         type="button"
@@ -318,58 +268,42 @@ const PlaceholderSelector: React.FC<PlaceholderSelectorProps> = ({
         {t("crud.email_placeholder.trigger")}
       </button>
 
-      {isOpen && placement && (
-        <div
-          role="dialog"
-          aria-label={dialogLabel}
-          // Fixed with measured coordinates: `absolute` here was clipped by the
-          // Email Template modal's scroll box and ran off a narrow screen (see
-          // `measurePanelPlacement`). Only one of `top`/`bottom` is ever set.
-          style={{
-            top: placement.top,
-            bottom: placement.bottom,
-            left: placement.left,
-            width: placement.width,
-            maxHeight: placement.maxHeight
-          }}
-          className="fixed z-50 flex flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-theme-lg dark:border-gray-800 dark:bg-gray-dark"
-        >
-          <div className="border-b border-gray-100 p-3 dark:border-gray-800">
-            <p className="text-sm font-medium text-gray-900 dark:text-white">
-              {t("crud.email_placeholder.title")}
-            </p>
-            {/* Says what the thing IS, for an admin who has never met the word for it. */}
-            <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-              {t("crud.email_placeholder.hint")}
-            </p>
-          </div>
+      {isOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[100000] flex justify-end" role="presentation">
+            <div
+              data-testid="placeholder-panel-backdrop"
+              className="absolute inset-0 bg-gray-900/40 backdrop-blur-[2px]"
+              onClick={closeWithFocus}
+            />
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={dialogLabel}
+              className="relative flex h-full w-full flex-col bg-white shadow-theme-xl outline-none dark:bg-gray-900 sm:max-w-2xl"
+            >
+              <header className="flex items-start justify-between gap-3 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+                <div className="min-w-0">
+                  <p className="text-base font-semibold text-gray-900 dark:text-white">
+                    {t("crud.email_placeholder.title")}
+                  </p>
+                  {/* Says what the thing IS, for an admin who has never met the word for it. */}
+                  <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                    {t("crud.email_placeholder.hint")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={closeWithFocus}
+                  aria-label={t("crud.email_placeholder.action.close")}
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gray-100 text-gray-500 transition hover:bg-gray-200 hover:text-gray-800 focus:outline-hidden focus:ring-3 focus:ring-brand-500/30 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
+                >
+                  <CloseIcon className="h-4 w-4" />
+                </button>
+              </header>
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-2">
-            {source.isLoading ? (
-              <p role="status" className="px-2 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
-                {t("crud.email_placeholder.loading")}
-              </p>
-            ) : source.isError ? (
-              <div className="px-2 py-6 text-center">
-                <p role="alert" className="mb-3 text-sm text-red-500 dark:text-red-400">
-                  {t("crud.email_placeholder.error")}
-                </p>
-                <Button onClick={source.refetch} variant="primary" size="xs">
-                  {t("common.retry")}
-                </Button>
-              </div>
-            ) : !hasPlaceholders ? (
-              <div className="px-2 py-6 text-center">
-                <p className="text-sm font-medium text-gray-600 dark:text-gray-300">
-                  {t("crud.email_placeholder.empty.title")}
-                </p>
-                <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                  {t("crud.email_placeholder.empty.hint")}
-                </p>
-              </div>
-            ) : (
-              <>
-                <div className="px-1 pb-2">
+              {canSearch && (
+                <div className="border-b border-gray-100 px-4 py-3 dark:border-gray-800">
                   <label
                     htmlFor={searchId}
                     className="mb-1 block text-xs font-medium text-gray-700 dark:text-gray-300"
@@ -385,74 +319,101 @@ const PlaceholderSelector: React.FC<PlaceholderSelectorProps> = ({
                     placeholder={t("crud.email_placeholder.search.placeholder")}
                   />
                 </div>
+              )}
 
-                {visibleGroups.length === 0 ? (
-                  <p className="px-2 py-6 text-center text-sm text-gray-500 dark:text-gray-400">
+              <div className="min-h-0 flex-1 overflow-y-auto p-4">
+                {source.isLoading ? (
+                  <p
+                    role="status"
+                    className="py-6 text-center text-sm text-gray-500 dark:text-gray-400"
+                  >
+                    {t("crud.email_placeholder.loading")}
+                  </p>
+                ) : source.isError ? (
+                  <div className="py-6 text-center">
+                    <p role="alert" className="mb-3 text-sm text-red-500 dark:text-red-400">
+                      {t("crud.email_placeholder.error")}
+                    </p>
+                    <Button onClick={source.refetch} variant="primary" size="xs">
+                      {t("common.retry")}
+                    </Button>
+                  </div>
+                ) : !hasPlaceholders ? (
+                  <div className="py-6 text-center">
+                    <p className="text-sm font-medium text-gray-600 dark:text-gray-300">
+                      {t("crud.email_placeholder.empty.title")}
+                    </p>
+                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+                      {t("crud.email_placeholder.empty.hint")}
+                    </p>
+                  </div>
+                ) : visibleGroups.length === 0 ? (
+                  <p className="py-6 text-center text-sm text-gray-500 dark:text-gray-400">
                     {t("crud.email_placeholder.empty_search", { term: search.trim() })}
                   </p>
                 ) : (
-                  visibleGroups.map((group) => (
-                    // One SECTION per backend group (CMS, CRM, ...). The fields come
-                    // from different modules and reading them as one long list made
-                    // them look mixed together; a header per group — with its own
-                    // count and divider, pinned while the list scrolls — keeps each
-                    // module's fields in their own block.
-                    <section
-                      key={group.category || "__ungrouped"}
-                      className="mb-3 last:mb-0"
-                      aria-label={group.category || undefined}
-                    >
-                      {group.category && (
-                        <h4 className="sticky top-0 z-10 mb-1 flex items-center justify-between gap-2 bg-white px-2 pb-1.5 pt-1 text-xs font-semibold uppercase tracking-wider text-gray-600 dark:bg-gray-dark dark:text-gray-300">
-                          <span>{group.category}</span>
+                  visibleGroups.map((group) => {
+                    const groupKey = groupKeyOf(group);
+                    const isExpanded = resolvedExpandedKeys.includes(groupKey);
+                    const listId = `${groupIdBase}-${groupKey}`;
+                    const groupLabel =
+                      group.category || t("crud.email_placeholder.group.ungrouped");
+
+                    return (
+                      <section key={groupKey} className="mb-3 last:mb-0">
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          aria-controls={listId}
+                          onClick={() => toggleGroup(groupKey)}
+                          className="flex min-h-9 w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs font-semibold uppercase tracking-wider text-gray-600 transition hover:bg-gray-50 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:text-gray-300 dark:hover:bg-white/[0.04]"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <span aria-hidden="true" className="text-gray-400">
+                              {isExpanded ? "▾" : "▸"}
+                            </span>
+                            {groupLabel}
+                          </span>
                           <span className="text-[0.65rem] font-medium normal-case tracking-normal text-gray-400 dark:text-gray-500">
                             {group.placeholders.length}
                           </span>
-                        </h4>
-                      )}
-                      <ul className="border-t border-gray-200 dark:border-gray-700">
-                        {group.placeholders.map((placeholder) => (
-                          <li key={placeholder.key}>
-                            <button
-                              type="button"
-                              onClick={() => handleSelect(placeholder.token)}
-                              // The label is the only thing shown — not in the text and
-                              // not in the tooltip. The `{{key}}` form is an internal
-                              // wire detail: admins insert fields, they never type them.
-                              title={resolveEmailPlaceholderLabel(placeholder, language)}
-                              className="flex w-full flex-col items-start gap-0.5 rounded-md px-2 py-2 text-left transition hover:bg-gray-100 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:hover:bg-white/[0.05]"
-                            >
-                              <span className="text-sm font-medium text-gray-900 dark:text-white">
-                                {resolveEmailPlaceholderLabel(placeholder, language)}
-                              </span>
-                              {placeholder.description && (
-                                <span className="text-xs text-gray-500 dark:text-gray-400">
-                                  {placeholder.description}
-                                </span>
-                              )}
-                              {placeholder.example && (
-                                <span className="text-[0.7rem] italic text-gray-400 dark:text-gray-500">
-                                  {t("crud.email_placeholder.example", { value: placeholder.example })}
-                                </span>
-                              )}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-                  ))
-                )}
-              </>
-            )}
-          </div>
+                        </button>
 
-          <div className="flex items-center justify-end gap-2 border-t border-gray-100 p-2 dark:border-gray-800">
-            <Button onClick={closeWithFocus} variant="outline" size="xs">
-              {t("crud.email_placeholder.action.close")}
-            </Button>
-          </div>
-        </div>
-      )}
+                        {isExpanded && (
+                          <ul id={listId} className="mt-2 flex flex-wrap gap-2">
+                            {group.placeholders.map((placeholder) => {
+                              const label = resolveEmailPlaceholderLabel(placeholder, language);
+                              const description = (placeholder.description ?? "").trim();
+                              const tooltip =
+                                description && !description.includes("{{")
+                                  ? description
+                                  : label;
+                              return (
+                                <li key={placeholder.key}>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSelect(placeholder.token)}
+                                    // The label only — the tooltip must not teach the
+                                    // `{{key}}` syntax.
+                                    title={tooltip}
+                                    className="inline-flex min-h-8 items-center justify-center rounded-full bg-gray-50 px-3 py-1.5 text-left text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-200 transition hover:bg-brand-50 hover:text-brand-700 hover:ring-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:bg-white/[0.04] dark:text-gray-300 dark:ring-gray-700 dark:hover:bg-brand-500/15 dark:hover:text-brand-300"
+                                  >
+                                    {label}
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </section>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

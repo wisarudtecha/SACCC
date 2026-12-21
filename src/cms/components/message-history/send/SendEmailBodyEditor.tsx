@@ -172,9 +172,6 @@ const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
               onSelect={insertText}
               disabled={disabled}
               fieldLabel={fieldLabel}
-              // The editor toolbar sits at the right edge of a bounded panel: a 24rem panel opening
-              // to the right of it would run past the drawer.
-              align="end"
             />
           )}
         />

@@ -4090,9 +4090,12 @@
       "chip": {
         "remove": "Remove {{label}}"
       },
+      "group": {
+        "ungrouped": "General"
+      },
       "search": {
-        "label": "Search data fields",
-        "placeholder": "Search by name..."
+        "label": "Search data fields by name or key",
+        "placeholder": "Search by name or key..."
       },
       "loading": "Loading data fields...",
       "error": "Failed to load data fields",
