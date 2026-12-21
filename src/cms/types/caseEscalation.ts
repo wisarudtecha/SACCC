@@ -116,10 +116,12 @@ export interface CaseEscalationRuleRecord {
   msgId: string | null;
   active: boolean;
   /**
-   * Audit fields the list row carries. Read for the "last updated" column: an ISO
-   * timestamp and the username that wrote it, both `null` for a row the server has not
-   * stamped (a just-created record has `updatedAt: null` - measured 2026-12-14).
+   * Audit fields the list row carries. `updatedAt`/`updatedBy` are `null` for a row
+   * the server has not stamped (a just-created record has `updatedAt: null` - measured
+   * 2026-12-14); the list falls back to `createdAt` for the last-updated column and
+   * does not display the updater username.
    */
+  createdAt: string | null;
   updatedAt: string | null;
   updatedBy: string | null;
 }

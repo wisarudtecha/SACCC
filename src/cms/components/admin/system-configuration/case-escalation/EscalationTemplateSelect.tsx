@@ -51,6 +51,8 @@ export interface EscalationTemplateSelectProps {
   hasError?: boolean;
   /** `{{key}}` substitution for the Option body live preview. */
   resolvePreviewToken?: (key: string) => string;
+  /** Hide the selected-option preview when the caller renders its own. */
+  hideSelectedPreview?: boolean;
 }
 
 const EscalationTemplateSelect: React.FC<EscalationTemplateSelectProps> = ({
@@ -64,7 +66,8 @@ const EscalationTemplateSelect: React.FC<EscalationTemplateSelectProps> = ({
   totalRecords,
   disabled = false,
   hasError = false,
-  resolvePreviewToken
+  resolvePreviewToken,
+  hideSelectedPreview = false
 }) => {
   const { t } = useTranslation();
 
@@ -126,6 +129,7 @@ const EscalationTemplateSelect: React.FC<EscalationTemplateSelectProps> = ({
         value={value ?? ""}
         hasError={hasError}
         resolvePreviewToken={resolvePreviewToken}
+        hideSelectedPreview={hideSelectedPreview}
         onChange={next => {
           const chosen = typeof next === "string" ? next : next[0] ?? "";
           onChange(chosen === "" ? null : chosen);

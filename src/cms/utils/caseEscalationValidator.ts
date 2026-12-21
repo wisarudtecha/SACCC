@@ -38,8 +38,7 @@ import {
   type CaseEscalationLevel
 } from "@/cms/types/caseEscalation";
 import {
-  hasActiveCaseEscalationAssignRule,
-  hasCaseEscalationAssignRule
+  hasActiveCaseEscalationAssignRule
 } from "./caseEscalationMapper";
 import { isValidEmail } from "@/cms/utils/storeEmailList";
 
@@ -47,6 +46,7 @@ import { isValidEmail } from "@/cms/utils/storeEmailList";
 export type CaseEscalationIssueCode =
   | "no_levels"
   | "missing_assign"
+  | "multiple_assign"
   | "too_many_levels"
   | "duplicate_level"
   | "level_start"
@@ -57,6 +57,7 @@ export type CaseEscalationIssueCode =
   | "empty_to"
   | "empty_msgId"
   | "invalid_recipient"
+  | "duplicate_recipient"
   | "no_active_assign";
 
 /** Which recipient field an `invalid_recipient` issue refers to. */
@@ -76,6 +77,8 @@ export interface CaseEscalationIssue {
     | "msgId"
     | "active"
     | CaseEscalationRecipientField;
+  /** Recipient fields involved in a duplicate address, for localized messaging. */
+  fields?: CaseEscalationRecipientField[];
   /**
    * The values that failed, joined for display (invalid addresses, invalid type,
    * invalid SLA). Absent for group-level issues.
@@ -159,11 +162,20 @@ export const validateCaseEscalationConfiguration = (
     });
   }
 
-  if (!hasCaseEscalationAssignRule(levels)) {
+  const assignLevels = levels.filter(level => level.type === "assign");
+  if (assignLevels.length === 0) {
     errors.push({ code: "missing_assign" });
-  } else if (!hasActiveCaseEscalationAssignRule(levels)) {
-    // Non-blocking on purpose: an inactive Assign rule satisfies the requirement.
-    warnings.push({ code: "no_active_assign" });
+  } else {
+    if (assignLevels.length > 1) {
+      errors.push({
+        code: "multiple_assign",
+        values: assignLevels.map(level => String(level.level)).join(", ")
+      });
+    }
+    if (!hasActiveCaseEscalationAssignRule(levels)) {
+      // Non-blocking on purpose: an inactive Assign rule satisfies the requirement.
+      warnings.push({ code: "no_active_assign" });
+    }
   }
 
   levels.forEach((level, index) => {
@@ -234,6 +246,35 @@ export const validateCaseEscalationConfiguration = (
           level: level.level,
           field,
           values: invalid.join(", ")
+        });
+      }
+    });
+
+    // The same address may not appear in more than one recipient field of a level:
+    // an escalation copied to To and Cc would notify the same person twice, and the
+    // message names both the address and the fields it occupies.
+    const fieldsByAddress = new Map<string, CaseEscalationRecipientField[]>();
+    (["to", "cc", "bcc"] as const).forEach(field => {
+      level[field].forEach(entry => {
+        const normalized = entry.trim().toLowerCase();
+        if (!normalized) {
+          return;
+        }
+        const fields = fieldsByAddress.get(normalized) ?? [];
+        if (!fields.includes(field)) {
+          fields.push(field);
+        }
+        fieldsByAddress.set(normalized, fields);
+      });
+    });
+    fieldsByAddress.forEach((fields, address) => {
+      if (fields.length > 1) {
+        errors.push({
+          code: "duplicate_recipient",
+          levelIndex: index,
+          level: level.level,
+          fields,
+          values: address
         });
       }
     });

@@ -181,6 +181,10 @@ const CaseEscalationManagement: React.FC = () => {
   const [isSaveConfirmOpen, setIsSaveConfirmOpen] = useState(false);
   const [viewingGroup, setViewingGroup] = useState<CaseEscalationGroup | null>(null);
   const [groupToDelete, setGroupToDelete] = useState<CaseEscalationGroup | null>(null);
+  /** The modal a cancelled delete confirmation should return to. */
+  const [deleteReturnTarget, setDeleteReturnTarget] = useState<
+    { kind: "view"; group: CaseEscalationGroup } | { kind: "form" } | null
+  >(null);
   /** The action a dirty draft is blocking. `null` means no warning is open. */
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
 
@@ -288,12 +292,40 @@ const CaseEscalationManagement: React.FC = () => {
     );
   };
 
-  const requestDelete = (group: CaseEscalationGroup) => {
+  const requestDelete = (
+    group: CaseEscalationGroup,
+    origin: "list" | "view" | "form" = "list"
+  ) => {
     // One dialog at a time: the editor and the viewer close before the confirmation opens,
-    // so the user never confirms against a dialog they cannot see.
-    closeForm();
-    setViewingGroup(null);
+    // so the user never confirms against a dialog they cannot see. Keep enough state to
+    // return to the modal the delete came from when the confirmation is cancelled; a
+    // delete started directly from the list has no previous modal.
+    if (origin === "view") {
+      setViewingGroup(null);
+      setDeleteReturnTarget({ kind: "view", group });
+    } else if (origin === "form") {
+      closeForm();
+      setDeleteReturnTarget({ kind: "form" });
+    } else {
+      closeForm();
+      setViewingGroup(null);
+      setDeleteReturnTarget(null);
+    }
     setGroupToDelete(group);
+  };
+
+  const cancelDelete = () => {
+    const target = deleteReturnTarget;
+    setGroupToDelete(null);
+    setDeleteReturnTarget(null);
+    if (!target) {
+      return;
+    }
+    if (target.kind === "view") {
+      setViewingGroup(target.group);
+    } else {
+      setIsFormOpen(true);
+    }
   };
 
   const confirmDelete = async () => {
@@ -302,6 +334,7 @@ const CaseEscalationManagement: React.FC = () => {
     }
     const group = groupToDelete;
     setGroupToDelete(null);
+    setDeleteReturnTarget(null);
 
     const result = await deleteConfiguration(group.groupId);
     if (result.ok) {
@@ -374,7 +407,7 @@ const CaseEscalationManagement: React.FC = () => {
       {showFilters && (
         <div
           id="case-escalation-filters"
-          className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2"
+          className="mb-6 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end"
         >
           <div className="flex w-56 max-w-full flex-col gap-1">
             <label
@@ -440,7 +473,7 @@ const CaseEscalationManagement: React.FC = () => {
         onRefresh={() => void refetchList()}
         onView={group => setViewingGroup(group)}
         onEdit={handleEdit}
-        onDelete={group => requestDelete(group)}
+        onDelete={group => requestDelete(group, "list")}
       />
 
       {!isListLoading && !isListError && filteredTotal > 0 && (
@@ -487,7 +520,8 @@ const CaseEscalationManagement: React.FC = () => {
               typeId: draftScope?.typeId ?? "",
               sTypeId: draftScope?.sTypeId ?? "",
               levels: []
-            }
+            },
+            "form"
           )
         }
         onRequestClose={handleRequestCloseForm}
@@ -508,7 +542,7 @@ const CaseEscalationManagement: React.FC = () => {
         group={viewingGroup}
         onClose={() => setViewingGroup(null)}
         onEdit={handleEdit}
-        onDelete={group => requestDelete(group)}
+        onDelete={group => requestDelete(group, "view")}
         scopeIndex={scopeIndex}
         isThai={isThai}
         templates={templates}
@@ -551,7 +585,7 @@ const CaseEscalationManagement: React.FC = () => {
         confirmVariant="error"
         isBusy={isDeleting}
         onConfirm={() => void confirmDelete()}
-        onCancel={() => setGroupToDelete(null)}
+        onCancel={cancelDelete}
       />
 
       {/* ------------------------------------------------------ discard warning */}

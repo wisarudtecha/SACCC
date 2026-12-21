@@ -27,9 +27,17 @@ interface HarnessProps {
   initial?: string[];
   hasError?: boolean;
   onChange?: (next: string[]) => void;
+  otherRecipients?: { label: string; values: string[] }[];
+  hideLabel?: boolean;
 }
 
-const Harness: React.FC<HarnessProps> = ({ initial = [], hasError = false, onChange }) => {
+const Harness: React.FC<HarnessProps> = ({
+  initial = [],
+  hasError = false,
+  onChange,
+  otherRecipients,
+  hideLabel = false
+}) => {
   const [value, setValue] = useState(initial);
   return (
     <EscalationRecipientInput
@@ -37,6 +45,8 @@ const Harness: React.FC<HarnessProps> = ({ initial = [], hasError = false, onCha
       label="To"
       value={value}
       hasError={hasError}
+      hideLabel={hideLabel}
+      otherRecipients={otherRecipients}
       onChange={(next) => {
         setValue(next);
         onChange?.(next);
@@ -199,6 +209,29 @@ describe("EscalationRecipientInput", () => {
 
     expect(onChange).toHaveBeenCalledWith(["b@example.com"]);
     expect(fieldBox().textContent).not.toContain("a@example.com");
+  });
+
+  it("refuses an address already present in another recipient field", async () => {
+    const onChange = vi.fn();
+    render({
+      onChange,
+      otherRecipients: [{ label: "To", values: ["a@example.com"] }]
+    });
+
+    const textarea = await typeIntoField("A@example.com");
+    await pressEnter(textarea);
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(query<HTMLElement>('[role="alert"]').textContent).toContain(
+      "crud.case_escalation.recipient.duplicate_in"
+    );
+  });
+
+  it("hides the field label when a section header already names it", () => {
+    render({ hideLabel: true });
+
+    expect(container.querySelector('label[for="recipient-input"]')).toBeNull();
+    expect(query<HTMLTextAreaElement>("#recipient-input").getAttribute("aria-label")).toBe("To");
   });
 
   it("shows the field error border only when hasError is true", () => {

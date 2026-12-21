@@ -119,7 +119,9 @@ export const mapCaseEscalationRule = (raw: unknown): CaseEscalationRuleRecord | 
     // Strict: the BFF returns a real Boolean (see the MessageTemplate precedent).
     active: record.active === true,
     // Audit fields, kept as strings and left `null` when absent so the list can show
-    // "never edited" instead of inventing a date.
+    // "never edited" instead of inventing a date. `createdAt` is the fallback the list
+    // uses when the server never stamped `updatedAt`.
+    createdAt: readText(record.createdAt) || null,
     updatedAt: readText(record.updatedAt) || null,
     updatedBy: readText(record.updatedBy) || null
   };

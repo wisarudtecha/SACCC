@@ -76,10 +76,11 @@ export const canAddCaseEscalationLevel = (levels: readonly CaseEscalationLevel[]
 /**
  * Append one Level, renumbered.
  *
- * The default type depends on whether the list is empty: the first added level is
- * `assign` (the validator requires at least one Assign rule), later ones default
- * to `escalate`. Returns the SAME array when the limit is reached, so a disabled
- * button and this guard cannot disagree about whether the add happened.
+ * The default type follows the single-Assign rule: while the draft has no Assign
+ * rule the new level starts as `assign` (so a configuration always has one), and
+ * once an Assign exists new levels default to `escalate`. The caller may still
+ * override `type` explicitly. Returns the SAME array when the limit is reached, so
+ * a disabled button and this guard cannot disagree about whether the add happened.
  */
 export const addCaseEscalationLevel = (
   levels: readonly CaseEscalationLevel[],
@@ -88,9 +89,9 @@ export const addCaseEscalationLevel = (
   if (!canAddCaseEscalationLevel(levels)) {
     return levels as CaseEscalationLevel[];
   }
+  const hasAssign = levels.some(level => level.type === "assign");
   const nextType =
-    type ??
-    (levels.length === 0 ? CASE_ESCALATION_INITIAL_TYPE : CASE_ESCALATION_DEFAULT_TYPE);
+    type ?? (hasAssign ? CASE_ESCALATION_DEFAULT_TYPE : CASE_ESCALATION_INITIAL_TYPE);
   return renumberCaseEscalationLevels([...levels, createCaseEscalationLevel(nextType)]);
 };
 

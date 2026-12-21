@@ -41,6 +41,13 @@ export interface EscalationRecipientInputProps {
   hasError?: boolean;
   /** Explanatory line under the field (format hint, or the validator's message). */
   hint?: string;
+  /**
+   * Hides the visible label because a section header already names the field; the
+   * textarea keeps the same accessible name through `aria-label`.
+   */
+  hideLabel?: boolean;
+  /** Other recipient lists on the same level, for the cross-field duplicate check. */
+  otherRecipients?: { label: string; values: string[] }[];
 }
 
 const EscalationRecipientInput: React.FC<EscalationRecipientInputProps> = ({
@@ -50,7 +57,9 @@ const EscalationRecipientInput: React.FC<EscalationRecipientInputProps> = ({
   onChange,
   disabled = false,
   hasError = false,
-  hint
+  hint,
+  hideLabel = false,
+  otherRecipients
 }) => {
   const { t } = useTranslation();
   const [draft, setDraft] = useState("");
@@ -71,10 +80,24 @@ const EscalationRecipientInput: React.FC<EscalationRecipientInputProps> = ({
       return;
     }
 
-    // Duplicate check within this field only: the same address may legitimately
-    // appear in TO and in CC, but not twice in one list.
-    if (value.some(entry => entry.toLowerCase() === candidate.toLowerCase())) {
+    // Duplicate check within this field first: an address may not repeat in this
+    // list. Then check the other recipient fields on the same level, naming which
+    // list already holds the address.
+    if (value.some(entry => entry.trim().toLowerCase() === candidate.toLowerCase())) {
       setError(t("crud.case_escalation.recipient.duplicate", { email: candidate }));
+      return;
+    }
+
+    const duplicateIn = otherRecipients?.find(other =>
+      other.values.some(entry => entry.trim().toLowerCase() === candidate.toLowerCase())
+    );
+    if (duplicateIn) {
+      setError(
+        t("crud.case_escalation.recipient.duplicate_in", {
+          email: candidate,
+          field: duplicateIn.label
+        })
+      );
       return;
     }
 
@@ -97,12 +120,14 @@ const EscalationRecipientInput: React.FC<EscalationRecipientInputProps> = ({
 
   return (
     <div className="flex flex-col gap-1">
-      <label
-        htmlFor={`${id}-input`}
-        className="text-sm font-medium text-gray-700 dark:text-gray-200"
-      >
-        {label}
-      </label>
+      {!hideLabel && (
+        <label
+          htmlFor={`${id}-input`}
+          className="text-sm font-medium text-gray-700 dark:text-gray-200"
+        >
+          {label}
+        </label>
+      )}
 
       <div className="flex items-start gap-2">
         <div
@@ -154,6 +179,7 @@ const EscalationRecipientInput: React.FC<EscalationRecipientInputProps> = ({
             placeholder={
               value.length === 0 ? t("crud.case_escalation.recipient.placeholder") : ""
             }
+            aria-label={hideLabel ? label : undefined}
             aria-describedby={describedBy}
             onChange={event => {
               setDraft(event.target.value);

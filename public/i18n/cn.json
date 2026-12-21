@@ -4113,7 +4113,8 @@
         },
         "type": {
           "label": "规则类型",
-          "hint": "指派是首次通知，升级是后续跟进。至少需要一条指派规则。"
+          "hint": "指派是首次通知，升级是后续跟进。只能有一个级别是指派规则。",
+          "assign_taken_hint": "已有其他级别是指派规则。请先将该级别改为升级，才能在此选择指派。"
         },
         "subject": {
           "label": "主题",
@@ -4164,6 +4165,7 @@
         "add": "添加",
         "invalid": "“{{email}}”不是有效的邮箱地址。",
         "duplicate": "“{{email}}”已在此列表中。",
+        "duplicate_in": "\"{{email}}\" 已在 {{field}} 列表中。",
         "remove": "移除 {{email}}"
       },
       "action": {
@@ -4219,7 +4221,9 @@
       },
       "validation": {
         "no_levels": "请至少添加一个级别。",
-        "missing_assign": "至少需要一个级别是指派规则。",
+        "missing_assign": "必须有一个级别是指派规则。",
+        "multiple_assign": "只能有一个级别是指派规则（当前为第 {{value}} 级）。请先将其他指派级别改为升级。",
+        "duplicate_recipient": "第 {{level}} 级在多个收件人字段中使用了同一个邮箱地址（{{field}}）：{{value}}",
         "too_many_levels": "此配置的级别数超过本页可管理的 {{max}} 级，请在保存前减少级别数。",
         "duplicate_level": "有两个级别使用了相同的级别编号（{{value}}）。",
         "level_start": "级别编号必须从 0 开始，但当前第一个是 {{value}}。",
@@ -4243,7 +4247,7 @@
         "subtitle": "此级别的邮件效果示例（使用示例数据）。",
         "subject": "主题",
         "subject_empty": "尚无主题。",
-        "body": "邮件正文",
+        "body": "消息",
         "no_template": "此级别尚未选择邮件模板。",
         "hint": "显示的值为示例数据，并非真实用例。"
       }

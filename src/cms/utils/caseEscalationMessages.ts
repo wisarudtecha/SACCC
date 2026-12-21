@@ -44,8 +44,16 @@ export const describeCaseEscalationIssue = (
     max: String(MAX_CASE_ESCALATION_LEVELS)
   };
 
-  if (issue.code === "invalid_recipient" && issue.field) {
+  if (
+    issue.code === "invalid_recipient" &&
+    issue.field &&
+    typeof issue.field === "string"
+  ) {
     params.field = t(recipientFieldLabelKey(issue.field as CaseEscalationRecipientField));
+  }
+
+  if (issue.code === "duplicate_recipient" && issue.fields && issue.fields.length > 0) {
+    params.field = issue.fields.map(field => t(recipientFieldLabelKey(field))).join(", ");
   }
 
   return t(`crud.case_escalation.validation.${issue.code}`, params);

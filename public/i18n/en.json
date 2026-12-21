@@ -4224,7 +4224,8 @@
         },
         "type": {
           "label": "Rule type",
-          "hint": "Assign is the first notification, Escalate is a follow-up. At least one Assign rule is required."
+          "hint": "Assign is the first notification, Escalate is a follow-up. Exactly one level must be an Assign rule.",
+          "assign_taken_hint": "Another level is already Assign. Change that level to Escalation before choosing Assign here."
         },
         "subject": {
           "label": "Subject",
@@ -4275,6 +4276,7 @@
         "add": "Add",
         "invalid": "\"{{email}}\" is not a valid email address.",
         "duplicate": "\"{{email}}\" is already in this list.",
+        "duplicate_in": "\"{{email}}\" is already in the {{field}} list.",
         "remove": "Remove {{email}}"
       },
       "action": {
@@ -4330,7 +4332,9 @@
       },
       "validation": {
         "no_levels": "Add at least one level.",
-        "missing_assign": "At least one level must be an Assign rule.",
+        "missing_assign": "One level must be an Assign rule.",
+        "multiple_assign": "Only one level can be an Assign rule (currently level {{value}}). Change the other Assign levels to Escalation first.",
+        "duplicate_recipient": "Level {{level}} uses the same email address in more than one recipient field ({{field}}): {{value}}",
         "too_many_levels": "This configuration has more levels than the {{max}} this screen can manage. Reduce the number of levels before saving.",
         "duplicate_level": "Two levels share the same level number ({{value}}).",
         "level_start": "Level numbers must start at 0, but the first one is {{value}}.",
@@ -4354,7 +4358,7 @@
         "subtitle": "What this level's email will read like, using sample data.",
         "subject": "Subject",
         "subject_empty": "No subject yet.",
-        "body": "Email body",
+        "body": "Message",
         "no_template": "No email template has been chosen for this level yet.",
         "hint": "The values shown are samples, not a real case."
       }

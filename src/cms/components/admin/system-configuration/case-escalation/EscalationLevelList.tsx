@@ -171,6 +171,10 @@ const EscalationLevelList: React.FC<EscalationLevelListProps> = ({
               onChange={patch => onChangeLevel(index, patch)}
               issues={issuesForLevel(validation.errors, index)}
               showValidation={showValidation}
+              assignTakenElsewhere={levels.some(
+                (candidate, candidateIndex) =>
+                  candidateIndex !== index && candidate.type === "assign"
+              )}
               templateName={
                 level.msgId ? templateNamesById.get(level.msgId) ?? null : null
               }

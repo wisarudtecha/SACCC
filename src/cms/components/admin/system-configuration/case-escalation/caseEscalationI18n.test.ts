@@ -14,6 +14,11 @@ const KEYS = [
   "crud.case_escalation.header.escalation",
   "crud.case_escalation.field.subject.label",
   "crud.case_escalation.field.template.label",
+  "crud.case_escalation.field.type.assign_taken_hint",
+  "crud.case_escalation.preview.body",
+  "crud.case_escalation.recipient.duplicate_in",
+  "crud.case_escalation.validation.multiple_assign",
+  "crud.case_escalation.validation.duplicate_recipient",
   "crud.case_escalation.type.escalate",
   "crud.case_escalation.field.sla.optional",
   "crud.case_escalation.preview.inline_title",
@@ -58,6 +63,7 @@ describe("case escalation catalogue keys", () => {
     expect(resolveKey(catalog, "crud.case_escalation.field.template.label")).toBe(
       "Message Template"
     );
+    expect(resolveKey(catalog, "crud.case_escalation.preview.body")).toBe("Message");
     expect(resolveKey(catalog, "crud.case_escalation.header.assign")).toBe("Assign");
     expect(resolveKey(catalog, "crud.case_escalation.header.escalation")).toContain("{{level}}");
     expect(resolveKey(catalog, "crud.case_escalation.field.recipients.count")).toContain(

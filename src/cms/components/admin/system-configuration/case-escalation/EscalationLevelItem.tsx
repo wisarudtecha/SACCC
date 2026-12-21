@@ -23,6 +23,10 @@ import type { CaseEscalationIssue } from "@/cms/utils/caseEscalationValidator";
 import type { EmailPlaceholderSource } from "@/core/components/email-placeholder/useEmailPlaceholders";
 import type { MessageTemplate } from "@/core/types/messageTemplate";
 import EscalationLevelForm from "./EscalationLevelForm";
+import {
+  EscalationLevelMeta,
+  EscalationLevelTypeBadge
+} from "./EscalationLevelMeta";
 
 export interface EscalationLevelItemProps {
   idBase: string;
@@ -34,6 +38,8 @@ export interface EscalationLevelItemProps {
   issues: CaseEscalationIssue[];
   /** Presentation of validation waits for the first Save attempt. */
   showValidation?: boolean;
+  /** Another level already holds the single Assign rule, so Assign is unavailable. */
+  assignTakenElsewhere?: boolean;
   /** Resolved template name, or `null` when none is selected / not in the page. */
   templateName: string | null;
   placeholderSource: EmailPlaceholderSource;
@@ -44,48 +50,6 @@ export interface EscalationLevelItemProps {
   disabled?: boolean;
 }
 
-const LevelMeta: React.FC<{
-  level: CaseEscalationLevel;
-  templateName: string | null;
-  showInvalid: boolean;
-}> = ({ level, templateName, showInvalid }) => {
-  const { t } = useTranslation();
-
-  return (
-    <>
-      {/* Status is text plus a small dot, never colour alone; kept understated so
-          the rule type stays the dominant label in the card. */}
-      <span className="inline-flex items-center gap-1.5 text-[11px] font-normal text-gray-500 dark:text-gray-400">
-        <span
-          aria-hidden="true"
-          className={`h-1.5 w-1.5 rounded-full ${
-            level.active ? "bg-success-500" : "bg-gray-400 dark:bg-gray-500"
-          }`}
-        />
-        {level.active
-          ? t("crud.case_escalation.status.active")
-          : t("crud.case_escalation.status.inactive")}
-      </span>
-
-      <span className="truncate text-xs font-normal text-gray-500 dark:text-gray-400">
-        {level.sla === null
-          ? t("crud.case_escalation.summary.sla_unset")
-          : t("crud.case_escalation.summary.sla", { value: String(level.sla) })}
-      </span>
-
-      <span className="truncate text-xs font-normal text-gray-500 dark:text-gray-400">
-        {templateName ?? t("crud.case_escalation.summary.template_none")}
-      </span>
-
-      {showInvalid && (
-        <span className="inline-flex items-center rounded-md bg-error-50 px-1.5 py-0.5 text-[11px] font-medium text-error-700 ring-1 ring-inset ring-error-200 dark:bg-error-500/15 dark:text-error-300 dark:ring-error-800">
-          {t("crud.case_escalation.summary.invalid")}
-        </span>
-      )}
-    </>
-  );
-};
-
 const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
   idBase,
   level,
@@ -95,6 +59,7 @@ const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
   onChange,
   issues,
   showValidation = false,
+  assignTakenElsewhere = false,
   templateName,
   placeholderSource,
   templates,
@@ -108,15 +73,6 @@ const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
   const panelId = `${idBase}-panel`;
   const headerId = `${idBase}-header`;
   const hasErrors = showValidation && issues.length > 0;
-
-  const typeLabel =
-    level.type === "assign"
-      ? t("crud.case_escalation.header.assign")
-      : level.type === "escalate"
-        ? t("crud.case_escalation.header.escalation", { level: String(level.level) })
-        : level.type
-          ? t("crud.case_escalation.type.unsupported", { type: level.type })
-          : t("crud.case_escalation.type.none");
 
   return (
     <li
@@ -143,12 +99,14 @@ const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
           </span>
 
           <span className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="inline-flex items-center rounded-md bg-brand-50 px-2.5 py-1 text-sm font-semibold text-brand-700 ring-1 ring-inset ring-brand-200 dark:bg-brand-500/15 dark:text-brand-300 dark:ring-brand-800">
-              {typeLabel}
-            </span>
+            <EscalationLevelTypeBadge level={level} />
 
             {!isExpanded && (
-              <LevelMeta level={level} templateName={templateName} showInvalid={hasErrors} />
+              <EscalationLevelMeta
+                level={level}
+                templateName={templateName}
+                showInvalid={hasErrors}
+              />
             )}
           </span>
         </button>
@@ -181,6 +139,7 @@ const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
             onChange={onChange}
             issues={issues}
             showValidation={showValidation}
+            assignTakenElsewhere={assignTakenElsewhere}
             placeholderSource={placeholderSource}
             templates={templates}
             isTemplatesLoading={isTemplatesLoading}
@@ -188,10 +147,6 @@ const EscalationLevelItem: React.FC<EscalationLevelItemProps> = ({
             templateTotalRecords={templateTotalRecords}
             disabled={disabled}
           />
-
-          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-gray-100 pt-3 dark:border-gray-800">
-            <LevelMeta level={level} templateName={templateName} showInvalid={hasErrors} />
-          </div>
         </div>
       )}
     </li>

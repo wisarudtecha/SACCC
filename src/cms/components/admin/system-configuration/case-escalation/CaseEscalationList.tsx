@@ -180,8 +180,11 @@ const CaseEscalationList: React.FC<CaseEscalationListProps> = ({
                 const templateName = representative?.msgId
                   ? templateNamesById.get(representative.msgId)
                   : undefined;
-                const updatedAt = representative?.updatedAt ?? null;
-                const updatedBy = representative?.updatedBy ?? null;
+                // `updatedAt` is absent on a never-edited record; fall back to its
+                // creation time. The updater username is not shown (seeded rows carry
+                // a technical value like `fix-script`, which is not useful to admins).
+                const timestamp =
+                  representative?.updatedAt ?? representative?.createdAt ?? null;
 
                 return (
                   <TableRow key={group.groupId} className="hover:bg-gray-50 dark:hover:bg-gray-800">
@@ -202,11 +205,8 @@ const CaseEscalationList: React.FC<CaseEscalationListProps> = ({
                     </TableCell>
 
                     <TableCell className="px-4 py-4 text-xs text-gray-600 dark:text-gray-400">
-                      {updatedAt ? (
-                        <span className="flex flex-col">
-                          <span>{formatDate(updatedAt)}</span>
-                          {updatedBy && <span className="text-gray-400">{updatedBy}</span>}
-                        </span>
+                      {timestamp ? (
+                        <span>{formatDate(timestamp)}</span>
                       ) : (
                         <span className="text-gray-400 dark:text-gray-500">
                           {t("crud.case_escalation.list.never_updated")}

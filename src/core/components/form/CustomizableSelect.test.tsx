@@ -46,7 +46,8 @@ const OPTIONS_WITH_BODY: PreviewOption[] = [
 const ControlledPreviewSelect: FC<{
   options: PreviewOption[];
   resolvePreviewToken?: (key: string) => string;
-}> = ({ options, resolvePreviewToken }) => {
+  hideSelectedPreview?: boolean;
+}> = ({ options, resolvePreviewToken, hideSelectedPreview }) => {
   const [value, setValue] = useState("");
   return (
     <CustomizableSelect
@@ -56,18 +57,24 @@ const ControlledPreviewSelect: FC<{
       value={value}
       onChange={next => setValue(typeof next === "string" ? next : next[0] ?? "")}
       resolvePreviewToken={resolvePreviewToken}
+      hideSelectedPreview={hideSelectedPreview}
     />
   );
 };
 
 const renderControlled = (
   options: PreviewOption[],
-  resolvePreviewToken?: (key: string) => string
+  resolvePreviewToken?: (key: string) => string,
+  hideSelectedPreview?: boolean
 ): void => {
   act(() => {
     root.render(
       <LanguageContext.Provider value={languageValue}>
-        <ControlledPreviewSelect options={options} resolvePreviewToken={resolvePreviewToken} />
+        <ControlledPreviewSelect
+          options={options}
+          resolvePreviewToken={resolvePreviewToken}
+          hideSelectedPreview={hideSelectedPreview}
+        />
       </LanguageContext.Provider>
     );
   });
@@ -241,6 +248,23 @@ describe("preview", () => {
     expect(container.querySelector('[role="region"]')?.textContent).toContain(
       "Hello, [case.unitName]."
     );
+  });
+
+  it("can hide the selected preview while keeping the hover tooltip", () => {
+    renderControlled(OPTIONS_WITH_BODY, undefined, true);
+    openList();
+
+    const options = [...(listbox()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+    hoverOption(options[0]);
+    expect(container.querySelector('[role="tooltip"]')).not.toBeNull();
+
+    chooseOption("Alpha");
+    expect(container.querySelector('[role="region"]')).toBeNull();
+    expect(
+      [...container.querySelectorAll("button")].some(button =>
+        (button.textContent ?? "").includes("common.hide_preview")
+      )
+    ).toBe(false);
   });
 
   it("renders no preview for an option without a body", () => {

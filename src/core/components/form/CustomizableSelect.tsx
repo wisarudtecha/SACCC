@@ -89,6 +89,12 @@ interface CustomSelectProps {
    * labels pass `createPreviewTokenResolver`; without one a neutral `[key]` is shown.
    */
   resolvePreviewToken?: (key: string) => string;
+  /**
+   * Suppresses the selected-option preview below the trigger while leaving the hover
+   * tooltip working. A caller that renders its own richer preview (the escalation
+   * template preview) uses this so only one preview appears.
+   */
+  hideSelectedPreview?: boolean;
 }
 
 const CustomizableSelect: React.FC<CustomSelectProps> = ({
@@ -107,7 +113,8 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
   id,
   ariaLabelledBy,
   hasError = false,
-  resolvePreviewToken
+  resolvePreviewToken,
+  hideSelectedPreview = false
 }) => {
   const { t } = useTranslation();
   const [inputValue, setInputValue] = useState("");
@@ -617,7 +624,7 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
         </div>
       )}
 
-      {selectedPreviewOption && (
+      {!hideSelectedPreview && selectedPreviewOption && (
         <div className="mt-2 overflow-hidden rounded-lg border border-gray-200 bg-white shadow-theme-xs dark:border-gray-700 dark:bg-gray-900">
           <div className="flex items-center justify-between gap-2 px-3 py-2">
             <span className="text-xs font-medium text-gray-600 dark:text-gray-300">

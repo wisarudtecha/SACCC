@@ -107,11 +107,23 @@ describe("mapCaseEscalationRule", () => {
       type: "assign",
       sla: 30,
       msgId: TEMPLATE_ID,
-      active: true
+      active: true,
+      updatedAt: "2026-12-09T04:02:51.076956Z",
+      createdAt: "2026-12-09T03:31:13.052504Z"
     });
     expect(rule?.to).toEqual(["nathamon.sawangpop@lotuss.com"]);
     expect(rule?.cc).toEqual(["sutthasinee.pongnumkul@lotuss.com"]);
     expect(rule?.bcc).toEqual([]);
+  });
+
+  it("leaves updatedAt null when the server did not stamp it, so createdAt can be used", () => {
+    const rule = mapCaseEscalationRule({
+      ...capturedRows[0],
+      updatedAt: null,
+      updatedBy: "fix-script"
+    });
+    expect(rule?.updatedAt).toBeNull();
+    expect(rule?.createdAt).toBe("2026-12-09T03:31:13.052504Z");
   });
 
   it("refuses a row with no groupId, since nothing group-level could identify it", () => {

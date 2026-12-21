@@ -28,6 +28,10 @@ import {
   type CaseEscalationScopeIndex
 } from "@/cms/utils/caseEscalationScope";
 import EscalationLevelPreview from "./EscalationLevelPreview";
+import {
+  EscalationLevelMeta,
+  EscalationLevelTypeBadge
+} from "./EscalationLevelMeta";
 import { useEscalationPlaceholderLabels } from "@/cms/hooks/useEscalationPlaceholderLabels";
 import type { EmailPlaceholderSource } from "@/core/components/email-placeholder/useEmailPlaceholders";
 import type { MessageTemplate } from "@/core/types/messageTemplate";
@@ -129,7 +133,6 @@ const CaseEscalationViewModal: React.FC<CaseEscalationViewModalProps> = ({
       ) : (
         <ul className="flex flex-col">
           {levels.map(level => {
-            const levelLabel = t("crud.case_escalation.level", { level: String(level.level) });
             const template = templates.find(candidate => candidate.id === level.msgId) ?? null;
             const templateName = level.msgId
               ? templateNamesById.get(level.msgId) ?? level.msgId
@@ -159,29 +162,11 @@ const CaseEscalationViewModal: React.FC<CaseEscalationViewModalProps> = ({
                   >
                     ▸
                   </span>
-                  <span className="text-sm font-semibold text-gray-900 dark:text-white">
-                    {levelLabel}
-                  </span>
-                  <span className="inline-flex items-center rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700 dark:bg-white/10 dark:text-gray-300">
-                    {level.type
-                      ? t(`crud.case_escalation.type.${level.type}`, { type: level.type })
-                      : t("crud.case_escalation.type.none")}
-                  </span>
-                  <span
-                    className={`inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${
-                      level.active
-                        ? "bg-success-50 text-success-700 ring-success-200 dark:bg-success-500/15 dark:text-success-300 dark:ring-success-800"
-                        : "bg-gray-100 text-gray-600 ring-gray-300 dark:bg-white/10 dark:text-gray-300 dark:ring-gray-700"
-                    }`}
-                  >
-                    {level.active
-                      ? t("crud.case_escalation.status.active")
-                      : t("crud.case_escalation.status.inactive")}
-                  </span>
-                  <span className="text-xs text-gray-500 dark:text-gray-400">
-                    {t("crud.case_escalation.view.sla", {
-                      value: String(level.sla ?? 0)
-                    })}
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                    <EscalationLevelTypeBadge level={level} />
+                    {isCollapsed && (
+                      <EscalationLevelMeta level={level} templateName={templateName} />
+                    )}
                   </span>
                 </button>
 

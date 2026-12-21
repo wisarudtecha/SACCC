@@ -305,6 +305,22 @@ const toggleLevel = async (index: number): Promise<void> => {
   await settle();
 };
 
+const enterRecipient = async (inputId: string, email: string): Promise<void> => {
+  const input = query<HTMLTextAreaElement>(`#${inputId}`);
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+    setter?.call(input, email);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+  await act(async () => {
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    );
+  });
+  await settle();
+};
+
 const openEdit = async (): Promise<void> => {
   await clickButton("crud.case_escalation.action.edit");
   await settle();
@@ -358,6 +374,25 @@ describe("the list needs no scope", () => {
     expect(text).toContain("Escalation template");
     // The group id is never displayed: the pair names the configuration.
     expect(text).not.toContain("group-1");
+    // The updater username is not shown in Last Updated.
+    expect(text).not.toContain("wisarud.tec");
+  });
+
+  it("uses createdAt when updatedAt is absent and never shows fix-script", async () => {
+    listRows = [
+      {
+        ...STORED_GROUP_ROWS[0],
+        updatedAt: null,
+        updatedBy: "fix-script",
+        createdAt: "2026-12-10T08:00:00Z"
+      }
+    ];
+
+    await renderScreen();
+
+    const text = screenText();
+    expect(text).not.toContain("fix-script");
+    expect(text).not.toContain("crud.case_escalation.list.never_updated");
   });
 
   it("filters by Type in the view, without another request", async () => {
@@ -408,6 +443,10 @@ describe("the list needs no scope", () => {
     expect(
       query<HTMLButtonElement>("#case-escalation-filter-toggle").getAttribute("aria-expanded")
     ).toBe("true");
+    // The filter fields sit next to each other in one flex row, not a grid.
+    const filters = query<HTMLElement>("#case-escalation-filters");
+    expect(filters.className).toContain("flex");
+    expect(filters.className).not.toContain("grid");
   });
 
   it("keeps the chosen filter when hidden and shown again", async () => {
@@ -491,6 +530,27 @@ describe("create", () => {
     expect(save.title).toBe("crud.case_escalation.form.scope_required");
   });
 
+  it("can collapse and expand the setup guide", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+
+    expect(screenText()).toContain("crud.case_escalation.form.guide.step_scope");
+    await act(async () => {
+      query<HTMLButtonElement>("#case-escalation-guide-toggle").click();
+    });
+    await settle();
+    expect(screenText()).not.toContain("crud.case_escalation.form.guide.step_scope");
+    expect(
+      query<HTMLButtonElement>("#case-escalation-guide-toggle").getAttribute("aria-expanded")
+    ).toBe("false");
+
+    await act(async () => {
+      query<HTMLButtonElement>("#case-escalation-guide-toggle").click();
+    });
+    await settle();
+    expect(screenText()).toContain("crud.case_escalation.form.guide.step_scope");
+  });
+
   it("reveals validation only after Save is pressed", async () => {
     await renderScreen();
     await clickButton("crud.case_escalation.action.create");
@@ -568,6 +628,43 @@ describe("create", () => {
     expect(query<HTMLInputElement>("#case-escalation-level-0-sla").value).toBe("");
   });
 
+  it("defaults the next added level to Escalation and blocks a second Assign", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await clickButton("crud.case_escalation.action.add_level");
+    await clickButton("crud.case_escalation.action.add_level");
+
+    expect(checkedTypeRadio(1)).toBe("escalate");
+    expect(
+      query<HTMLInputElement>("#case-escalation-level-1-type-assign").disabled
+    ).toBe(true);
+    expect(screenText()).toContain("crud.case_escalation.field.type.assign_taken_hint");
+
+    await toggleLevel(0);
+    await chooseTypeRadio(0, "escalate");
+    await toggleLevel(1);
+
+    expect(
+      query<HTMLInputElement>("#case-escalation-level-1-type-assign").disabled
+    ).toBe(false);
+    await chooseTypeRadio(1, "assign");
+    expect(checkedTypeRadio(1)).toBe("assign");
+  });
+
+  it("defaults a newly added level to Assign when no Assign exists yet", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await clickButton("crud.case_escalation.action.add_level");
+    await chooseTypeRadio(0, "escalate");
+    await clickButton("crud.case_escalation.action.add_level");
+
+    expect(checkedTypeRadio(1)).toBe("assign");
+  });
+
   it("removes the level number heading and level-prefixed field labels", async () => {
     await renderScreen();
     await clickButton("crud.case_escalation.action.create");
@@ -582,7 +679,7 @@ describe("create", () => {
     expect(text).not.toContain("crud.case_escalation.level — ");
   });
 
-  it("shows only the type in the expanded header and moves meta badges to the footer", async () => {
+  it("hides meta badges in the expanded level and shows them only when collapsed", async () => {
     await renderScreen();
     await clickButton("crud.case_escalation.action.create");
     await chooseFromPicker("case-escalation-draft-type", "Incident");
@@ -593,7 +690,7 @@ describe("create", () => {
     const panel = query<HTMLElement>("#case-escalation-level-0-panel");
     expect(header.textContent).toContain("crud.case_escalation.header.assign");
     expect(header.textContent).not.toContain("crud.case_escalation.status.active");
-    expect(panel.textContent).toContain("crud.case_escalation.status.active");
+    expect(panel.textContent).not.toContain("crud.case_escalation.status.active");
 
     await toggleLevel(0);
 
@@ -760,8 +857,8 @@ describe("edit", () => {
     await renderScreen();
     await openEdit();
 
-    await toggleLevel(1);
-    await chooseTypeRadio(1, "assign");
+    await toggleLevel(0);
+    await chooseTypeRadio(0, "escalate");
     expect(screenText()).toContain("crud.case_escalation.form.unsaved");
 
     await clickButton("crud.case_escalation.action.cancel");
@@ -801,6 +898,13 @@ describe("edit", () => {
     expect(
       query<HTMLButtonElement>("#case-escalation-level-0-cc-toggle").getAttribute("aria-expanded")
     ).toBe("true");
+    // The section header names the field, so the inner input label is omitted.
+    expect(
+      container.querySelector('label[for="case-escalation-level-0-cc-input"]')
+    ).toBeNull();
+    expect(
+      query<HTMLTextAreaElement>("#case-escalation-level-0-cc-input").getAttribute("aria-label")
+    ).toBe("crud.case_escalation.field.recipients.cc.label");
 
     const ccToggleAgain = query<HTMLButtonElement>("#case-escalation-level-0-cc-toggle");
     await act(async () => {
@@ -808,6 +912,26 @@ describe("edit", () => {
     });
     await settle();
     expect(container.querySelector("#case-escalation-level-0-cc-input")).toBeNull();
+  });
+
+  it("refuses an email already entered in another recipient field", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await clickButton("crud.case_escalation.action.add_level");
+
+    await enterRecipient("case-escalation-level-0-to-input", "shared@example.com");
+    await act(async () => {
+      query<HTMLButtonElement>("#case-escalation-level-0-cc-toggle").click();
+    });
+    await settle();
+    await enterRecipient("case-escalation-level-0-cc-input", "shared@example.com");
+
+    expect(screenText()).toContain("crud.case_escalation.recipient.duplicate_in");
+    expect(
+      query<HTMLTextAreaElement>("#case-escalation-level-0-cc-input").value
+    ).toBe("shared@example.com");
   });
 
   it("opens an optional recipient section when Submit finds an error there", async () => {
@@ -841,6 +965,10 @@ describe("edit", () => {
     expect(text.indexOf("crud.case_escalation.field.sla.label")).toBeGreaterThan(
       text.indexOf("crud.case_escalation.field.active.label")
     );
+    expect(
+      query<HTMLInputElement>("#case-escalation-level-0-sla").closest("div.flex.flex-col.gap-1")
+        ?.className
+    ).not.toContain("lg:col-span-2");
   });
 
   it("sends 0 for a blank SLA", async () => {
@@ -871,34 +999,37 @@ describe("edit", () => {
     expect(payload.levels[0].sla).toBe(0);
   });
 
-  it("shows the template preview inline instead of a sub-dialog", async () => {
+  it("shows the template preview inline with Hide Preview and no Preview button", async () => {
     await renderScreen();
     await openEdit();
     await toggleLevel(0);
 
     const dialogCount = container.querySelectorAll('[role="dialog"]').length;
-    expect(container.querySelector("#case-escalation-level-0-preview")).toBeNull();
-
-    await clickButton("crud.case_escalation.action.preview");
-
     expect(container.querySelector("#case-escalation-level-0-preview")).not.toBeNull();
+    expect(container.querySelector("#case-escalation-level-0-preview-content")).not.toBeNull();
     expect(screenText()).toContain("crud.case_escalation.preview.body");
+    expect(buttonsByText("crud.case_escalation.action.preview")).toHaveLength(0);
     expect(container.querySelectorAll('[role="dialog"]').length).toBe(dialogCount);
 
-    await clickButton("crud.case_escalation.action.preview");
-    expect(container.querySelector("#case-escalation-level-0-preview")).toBeNull();
+    await clickButton("common.hide_preview");
+    expect(container.querySelector("#case-escalation-level-0-preview-content")).toBeNull();
+    expect(container.querySelector("#case-escalation-level-0-preview")).not.toBeNull();
+
+    await clickButton("common.show_preview");
+    expect(container.querySelector("#case-escalation-level-0-preview-content")).not.toBeNull();
   });
 
-  it("shows the live preview below the template dropdown after selection", async () => {
+  it("shows the selected template in the single inline preview", async () => {
     await renderScreen();
     await openEdit();
     await toggleLevel(0);
 
     await chooseFromPicker("case-escalation-level-0-template", "Escalation template");
 
-    expect(screenText()).toContain("common.preview");
-    expect(screenText()).toContain("Hello about CC-2026-0001");
-    expect(screenText()).toContain("common.hide_preview");
+    const text = screenText();
+    expect(text).not.toContain("common.preview");
+    expect((text.match(/Hello about CC-2026-0001/g) ?? []).length).toBe(1);
+    expect(text).toContain("common.hide_preview");
   });
 });
 
@@ -931,7 +1062,15 @@ describe("view", () => {
     expect(container.querySelector("#case-escalation-view-level-0-panel")).not.toBeNull();
     expect(container.querySelector("#case-escalation-view-level-1-panel")).not.toBeNull();
 
-    const header = query<HTMLButtonElement>("#case-escalation-view-level-1-header");
+    // Expanded view headers use the Create/Edit header: type heading only, no meta.
+    const expandedLevel0 = query<HTMLButtonElement>("#case-escalation-view-level-0-header");
+    const expandedLevel1 = query<HTMLButtonElement>("#case-escalation-view-level-1-header");
+    expect(expandedLevel0.textContent).toContain("crud.case_escalation.header.assign");
+    expect(expandedLevel0.textContent).not.toContain("crud.case_escalation.status.inactive");
+    expect(expandedLevel1.textContent).toContain("crud.case_escalation.header.escalation");
+    expect(expandedLevel1.textContent).not.toContain("crud.case_escalation.status.active");
+
+    const header = expandedLevel1;
     await act(async () => {
       header.click();
     });
@@ -944,12 +1083,42 @@ describe("view", () => {
         "aria-expanded"
       )
     ).toBe("false");
+    expect(
+      query<HTMLButtonElement>("#case-escalation-view-level-1-header").textContent
+    ).toContain("crud.case_escalation.status.active");
 
     await act(async () => {
       query<HTMLButtonElement>("#case-escalation-view-level-1-header").click();
     });
     await settle();
     expect(container.querySelector("#case-escalation-view-level-1-panel")).not.toBeNull();
+    expect(
+      query<HTMLButtonElement>("#case-escalation-view-level-1-header").textContent
+    ).not.toContain("crud.case_escalation.status.active");
+  });
+
+  it("returns to the view dialog when delete is cancelled", async () => {
+    listRows = STORED_GROUP_ROWS;
+    storedRows = STORED_GROUP_ROWS;
+
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.view");
+    await settle();
+    await act(async () => {
+      query<HTMLButtonElement>(
+        'button[aria-label="crud.case_escalation.action.delete_view_label"]'
+      ).click();
+    });
+    await settle();
+    expect(screenText()).toContain("crud.case_escalation.dialog.delete.title");
+
+    await clickButton("crud.case_escalation.dialog.cancel");
+    await settle();
+
+    expect(deleteMutation).not.toHaveBeenCalled();
+    expect(screenText()).not.toContain("crud.case_escalation.dialog.delete.title");
+    expect(screenText()).toContain("crud.case_escalation.view.title");
+    expect(container.querySelector("#case-escalation-view-level-0-panel")).not.toBeNull();
   });
 
   it("sends delete from the view dialog through the confirmation", async () => {
@@ -997,6 +1166,48 @@ describe("view", () => {
 });
 
 describe("delete", () => {
+  it("cancels a delete started from the list without opening another modal", async () => {
+    listRows = STORED_GROUP_ROWS;
+    storedRows = STORED_GROUP_ROWS;
+
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.delete");
+    expect(screenText()).toContain("crud.case_escalation.dialog.delete.title");
+
+    await clickButton("crud.case_escalation.dialog.cancel");
+    await settle();
+
+    expect(deleteMutation).not.toHaveBeenCalled();
+    expect(screenText()).not.toContain("crud.case_escalation.dialog.delete.title");
+    expect(screenText()).not.toContain("crud.case_escalation.view.title");
+  });
+
+  it("returns to the edit dialog with its draft when delete is cancelled", async () => {
+    listRows = STORED_GROUP_ROWS;
+    storedRows = STORED_GROUP_ROWS;
+
+    await renderScreen();
+    await openEdit();
+    await toggleLevel(0);
+    await chooseTypeRadio(0, "escalate");
+    expect(screenText()).toContain("crud.case_escalation.form.unsaved");
+
+    await clickButton("crud.case_escalation.action.delete_configuration");
+    expect(screenText()).toContain("crud.case_escalation.dialog.delete.title");
+
+    await clickButton("crud.case_escalation.dialog.cancel");
+    await settle();
+
+    expect(deleteMutation).not.toHaveBeenCalled();
+    expect(screenText()).not.toContain("crud.case_escalation.dialog.delete.title");
+    expect(screenText()).toContain("crud.case_escalation.form.edit_title");
+    expect(screenText()).toContain("crud.case_escalation.form.unsaved");
+    // The returned editor starts with cards collapsed; open level 0 to see the draft.
+    expect(container.querySelector("#case-escalation-level-0-panel")).toBeNull();
+    await toggleLevel(0);
+    expect(checkedTypeRadio(0)).toBe("escalate");
+  });
+
   it("deletes the group by groupId only through a confirmation", async () => {
     listRows = STORED_GROUP_ROWS;
     storedRows = STORED_GROUP_ROWS;

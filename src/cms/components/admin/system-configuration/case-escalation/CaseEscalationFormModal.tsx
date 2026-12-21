@@ -136,6 +136,7 @@ const CaseEscalationFormModal: React.FC<CaseEscalationFormModalProps> = ({
    * anything was asked of it.
    */
   const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [isGuideOpen, setIsGuideOpen] = useState(true);
 
   useEffect(() => {
     setHasSubmitted(false);
@@ -206,22 +207,33 @@ const CaseEscalationFormModal: React.FC<CaseEscalationFormModalProps> = ({
           </p>
 
           {/* --------------------------------------------------- setup guide */}
-          <section
-            aria-labelledby="case-escalation-guide-title"
-            className="mb-5 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-white/[0.03]"
-          >
-            <h4
-              id="case-escalation-guide-title"
-              className="mb-1 text-xs font-semibold text-gray-700 dark:text-gray-200"
+          <section className="mb-5 rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-white/[0.03]">
+            <button
+              type="button"
+              id="case-escalation-guide-toggle"
+              aria-expanded={isGuideOpen}
+              aria-controls="case-escalation-guide-steps"
+              onClick={() => setIsGuideOpen(open => !open)}
+              className="flex min-h-8 w-full items-center justify-between gap-2 rounded-md text-left focus:outline-hidden focus:ring-3 focus:ring-brand-500/20"
             >
-              {t("crud.case_escalation.form.guide.title")}
-            </h4>
-            <ol className="list-decimal space-y-1 ps-5 text-xs text-gray-600 dark:text-gray-300">
-              <li>{t("crud.case_escalation.form.guide.step_scope")}</li>
-              <li>{t("crud.case_escalation.form.guide.step_add")}</li>
-              <li>{t("crud.case_escalation.form.guide.step_fill")}</li>
-              <li>{t("crud.case_escalation.form.guide.step_save")}</li>
-            </ol>
+              <span className="text-xs font-semibold text-gray-700 dark:text-gray-200">
+                {t("crud.case_escalation.form.guide.title")}
+              </span>
+              <span aria-hidden="true" className="text-xs text-gray-400">
+                {isGuideOpen ? "▾" : "▸"}
+              </span>
+            </button>
+            {isGuideOpen && (
+              <ol
+                id="case-escalation-guide-steps"
+                className="mt-1 list-decimal space-y-1 ps-5 text-xs text-gray-600 dark:text-gray-300"
+              >
+                <li>{t("crud.case_escalation.form.guide.step_scope")}</li>
+                <li>{t("crud.case_escalation.form.guide.step_add")}</li>
+                <li>{t("crud.case_escalation.form.guide.step_fill")}</li>
+                <li>{t("crud.case_escalation.form.guide.step_save")}</li>
+              </ol>
+            )}
           </section>
 
           {/* ------------------------------------------------------ the pair */}

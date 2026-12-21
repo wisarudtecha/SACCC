@@ -20,7 +20,6 @@ import React, { useEffect, useMemo, useState } from "react";
 import Input from "@/core/components/form/input/InputField";
 import Radio from "@/core/components/form/input/Radio";
 import Switch from "@/core/components/form/switch/Switch";
-import { EyeIcon } from "@/core/icons";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import {
   CASE_ESCALATION_TYPES,
@@ -47,6 +46,8 @@ export interface EscalationLevelFormProps {
   issues: CaseEscalationIssue[];
   /** Presentation of validation waits for the first Save attempt. */
   showValidation?: boolean;
+  /** Another level already holds the single Assign rule. */
+  assignTakenElsewhere?: boolean;
   placeholderSource: EmailPlaceholderSource;
   templates: MessageTemplate[];
   isTemplatesLoading: boolean;
@@ -61,6 +62,7 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
   onChange,
   issues,
   showValidation = false,
+  assignTakenElsewhere = false,
   placeholderSource,
   templates,
   isTemplatesLoading,
@@ -70,7 +72,7 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
 }) => {
   const { t } = useTranslation();
 
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [isPreviewOpen, setIsPreviewOpen] = useState(true);
   const [openOptional, setOpenOptional] = useState({ cc: false, bcc: false });
   const placeholderLabels = useEscalationPlaceholderLabels(placeholderSource);
   const resolvePreviewToken = useMemo(
@@ -101,6 +103,14 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
   const toggleOptional = (field: "cc" | "bcc") => {
     setOpenOptional(previous => ({ ...previous, [field]: !previous[field] }));
   };
+
+  const otherRecipientsFor = (current: "to" | "cc" | "bcc") =>
+    (["to", "cc", "bcc"] as const)
+      .filter(field => field !== current)
+      .map(field => ({
+        label: t(`crud.case_escalation.field.recipients.${field}.label`),
+        values: level[field]
+      }));
 
   const slaText = level.sla === null ? "" : String(level.sla);
 
@@ -147,7 +157,9 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
                 checked={level.type === type}
                 label={t(`crud.case_escalation.type.${type}`)}
                 onChange={next => onChange({ type: next })}
-                disabled={disabled}
+                // Only one Assign rule is allowed per configuration; a level can
+                // become Assign only after the existing Assign is changed to Escalation.
+                disabled={disabled || (type === "assign" && assignTakenElsewhere)}
               />
             ))}
 
@@ -171,6 +183,11 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
         <p className="text-xs text-gray-500 dark:text-gray-400">
           {t("crud.case_escalation.field.type.hint")}
         </p>
+        {assignTakenElsewhere && (
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            {t("crud.case_escalation.field.type.assign_taken_hint")}
+          </p>
+        )}
       </div>
 
       {/* -------------------------------------------------------------- subject */}
@@ -196,6 +213,7 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
           disabled={disabled}
           hasError={hasIssue("to")}
           hint={t("crud.case_escalation.field.recipients.to.hint")}
+          otherRecipients={otherRecipientsFor("to")}
         />
       </div>
 
@@ -249,6 +267,8 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
                   disabled={disabled}
                   hasError={hasIssue(field)}
                   hint={t(`crud.case_escalation.field.recipients.${field}.hint`)}
+                  hideLabel
+                  otherRecipients={otherRecipientsFor(field)}
                 />
               </div>
             )}
@@ -258,23 +278,9 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
 
       {/* ------------------------------------------------------------- template */}
       <div className="flex flex-col gap-1 lg:col-span-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
-            {t("crud.case_escalation.field.template.label")}
-          </span>
-          {/* Preview opens INLINE under the picker, with the subject and the chosen
-              template's body substituted with sample values. */}
-          <button
-            type="button"
-            aria-expanded={isPreviewOpen}
-            aria-controls={`${idBase}-preview`}
-            onClick={() => setIsPreviewOpen(open => !open)}
-            className="inline-flex items-center justify-center gap-1 rounded-lg bg-white px-3 py-1.5 text-xs font-medium text-blue-light-700 ring-1 ring-inset ring-blue-light-300 transition hover:bg-blue-light-50 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:bg-gray-800 dark:text-blue-light-400 dark:ring-blue-light-700 dark:hover:bg-white/[0.03]"
-          >
-            <EyeIcon className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
-            {t("crud.case_escalation.action.preview")}
-          </button>
-        </div>
+        <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
+          {t("crud.case_escalation.field.template.label")}
+        </span>
 
         <EscalationTemplateSelect
           id={`${idBase}-template`}
@@ -287,28 +293,45 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
           disabled={disabled}
           hasError={hasIssue("msgId")}
           resolvePreviewToken={resolvePreviewToken}
+          hideSelectedPreview
         />
 
-        {isPreviewOpen && (
-          <div
-            id={`${idBase}-preview`}
-            className="mt-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700"
-          >
-            <h5 className="mb-2 text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
+        {/* The preview sits directly under the Message Template picker and shows
+            the same Subject + Message result the Preview modal used to show, using
+            sample values. Only the Hide Preview toggle controls it. */}
+        <div
+          id={`${idBase}-preview`}
+          className="mt-2 rounded-lg border border-gray-200 p-3 dark:border-gray-700"
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h5 className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400">
               {t("crud.case_escalation.preview.inline_title")}
             </h5>
-            <EscalationLevelPreview
-              subject={level.subject}
-              labels={placeholderLabels}
-              templateBody={selectedTemplate?.body ?? null}
-              noTemplateLabel={t("crud.case_escalation.preview.no_template")}
-            />
+            <button
+              type="button"
+              aria-expanded={isPreviewOpen}
+              aria-controls={`${idBase}-preview-content`}
+              onClick={() => setIsPreviewOpen(open => !open)}
+              className="rounded-md px-2 py-1 text-xs font-medium text-gray-600 transition hover:bg-gray-100 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:text-gray-300 dark:hover:bg-white/[0.06]"
+            >
+              {isPreviewOpen ? t("common.hide_preview") : t("common.show_preview")}
+            </button>
           </div>
-        )}
+          {isPreviewOpen && (
+            <div id={`${idBase}-preview-content`}>
+              <EscalationLevelPreview
+                subject={level.subject}
+                labels={placeholderLabels}
+                templateBody={selectedTemplate?.body ?? null}
+                noTemplateLabel={t("crud.case_escalation.preview.no_template")}
+              />
+            </div>
+          )}
+        </div>
       </div>
 
       {/* -------------------------------------------------------------- active */}
-      <div className="flex flex-col gap-1 lg:col-span-2">
+      <div className="flex flex-col gap-1">
         <Switch
           label={t("crud.case_escalation.field.active.label")}
           checked={level.active}
@@ -323,7 +346,7 @@ const EscalationLevelForm: React.FC<EscalationLevelFormProps> = ({
       </div>
 
       {/* ------------------------------------------------------------------ SLA */}
-      <div className="flex flex-col gap-1 lg:col-span-2">
+      <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
           <label
             htmlFor={`${idBase}-sla`}

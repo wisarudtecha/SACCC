@@ -99,12 +99,21 @@ describe("validateCaseEscalationConfiguration — group level", () => {
     expect(result.warnings.map(issue => issue.code)).toEqual(["no_active_assign"]);
   });
 
-  it("does not warn when an assign rule is active", () => {
+  it("does not warn when the assign rule is active", () => {
     const result = validateCaseEscalationConfiguration([
-      level(0, "assign", { active: false }),
-      level(1, "assign", { active: true })
+      level(0, "assign", { active: true }),
+      level(1, "escalate")
     ]);
     expect(result.warnings).toEqual([]);
+  });
+
+  it("refuses more than one assign rule", () => {
+    const result = validateCaseEscalationConfiguration([
+      level(0, "assign"),
+      level(1, "assign")
+    ]);
+    expect(result.isValid).toBe(false);
+    expect(result.errors.map(issue => issue.code)).toContain("multiple_assign");
   });
 
   it("refuses more levels than the frontend maximum", () => {
@@ -189,6 +198,20 @@ describe("validateCaseEscalationConfiguration — level level", () => {
     const recipientIssues = result.errors.filter(issue => issue.code === "invalid_recipient");
     expect(recipientIssues.map(issue => issue.field)).toEqual(["to", "cc"]);
     expect(recipientIssues[0].values).toBe("bad");
+    expect(result.isValid).toBe(false);
+  });
+
+  it("refuses an email that appears in more than one recipient field", () => {
+    const result = validateCaseEscalationConfiguration([
+      level(0, "assign", {
+        to: ["shared@example.com"],
+        cc: ["SHARED@example.com"],
+        bcc: []
+      })
+    ]);
+    const issue = result.errors.find(entry => entry.code === "duplicate_recipient");
+    expect(issue).toMatchObject({ levelIndex: 0, fields: ["to", "cc"] });
+    expect(issue?.values).toBe("shared@example.com");
     expect(result.isValid).toBe(false);
   });
 

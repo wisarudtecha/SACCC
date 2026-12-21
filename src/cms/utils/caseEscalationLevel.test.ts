@@ -145,6 +145,12 @@ describe("addCaseEscalationLevel", () => {
     expect(second[1]).toMatchObject({ level: 1, type: "escalate" });
   });
 
+  it("defaults a new level to assign while the draft has no assign rule", () => {
+    const after = addCaseEscalationLevel([level(0, "escalate")]);
+    expect(after).toHaveLength(2);
+    expect(after[1]).toMatchObject({ level: 1, type: "assign" });
+  });
+
   it("appends at the end with the next sequential number", () => {
     const after = addCaseEscalationLevel([level(0, "assign"), level(1, "escalate")]);
     expect(after.map(item => item.level)).toEqual([0, 1, 2]);
