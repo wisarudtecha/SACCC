@@ -3610,3 +3610,60 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
          src/cms/pages/Case/MessageHistory.test.tsx (useAuth must be used within an AuthProvider)
          fix: vi.mock("@/core/hooks/usePermissions", () => ({ usePermissions: () => ({ hasPermission: () => false }) }))
   ```
+
+### A DOM serializer writes the format it chooses — assert the normalised value, not the string you passed
+
+- **Date:** 2026-12-22
+- **Mistake:** Adding palette colour to the Rich Text Editor, the round-trip test asserted
+  `style="color: #b91c1c"` and saw `style="color: rgb(185, 28, 28); background-color: rgb(254, 240, 138);"`.
+  The browser (and jsdom) serializes CSS colour properties to `rgb()`, so the stored HTML is not
+  the style string `renderHTML` supplied. In the same run a `<span style="color: #ff0000; font-size: 16px">`
+  round-tripped as a bare `<span>red</span>`: Tiptap's `TextStyle` parses ANY `span[style]`, and when
+  every global attribute parser returns `null` the mark still exists with all-null attributes.
+- **Root Cause:** Both are DOM-level behaviour the component's own code never sees. `getHTML()` goes
+  through the DOM serializer, which re-serializes `style`; and a mark's parse rule is independent of
+  whether its attributes accept the element. The type check, the unit test and the passed-in colour
+  value all agreed while the actual output disagreed.
+- **Correct Behavior:** `richTextColors.ts` accepts hex and opaque `rgb()`/`rgba()` as the same palette
+  colour and normalises both to the palette hex; the round-trip test asserts through that reader
+  rather than by substring. `TextStyle` was extended with a `parseHTML` rule that returns `false`
+  unless the span carries at least one accepted palette colour, so rejected spans disappear instead
+  of leaving an empty wrapper.
+- **Prevention Rule:** When a library serialises through the DOM (HTML strings, style attributes,
+  data attributes), the browser's serialisation is the contract — verify the output through the same
+  normalising reader the app uses, not by matching the string passed into `renderHTML`. For marks or
+  wrappers whose attributes are optional, make the parse rule reject an element that yields no
+  accepted attribute; otherwise the serializer emits an empty wrapper around content that looks fine.
+  A real-browser check (not jsdom alone) is what tells you what gets stored.
+- **Example:**
+  ```text
+  WRONG  expect(roundTrip('<p><span style="color: #b91c1c">x</span></p>'))
+           .toContain("color: #b91c1c");                         -> actual: color: rgb(185, 28, 28)
+  RIGHT  readRichTextSpanStyle(span.getAttribute("style")).color === "#b91c1c"
+  RIGHT  parse rule returns false for a span with no palette colour  -> <p>red</p>, not <p><span>red</span></p>
+  ```
+
+### A popover placed only by an effect paints its first frame at the default coordinates
+
+- **Date:** 2026-12-22
+- **Mistake:** The first browser measurement of the new colour palette reported its `position: fixed`
+  panel at `(top: 8, left: 8)` — the viewport corner — while the trigger was at `left: 849`. The panel
+  was rendered with the initial `useState` coordinate and the anchoring `useEffect` ran after that
+  render; a fast probe caught the pre-effect frame (and a user would have seen it jump).
+- **Root Cause:** Measuring the trigger and calling `setPanelPosition` inside a passive effect is one
+  commit later than the render that first shows the panel. The dialog was visible before the
+  measurement landed.
+- **Correct Behavior:** Measure in the click handler before `setIsOpen(true)` (guarded by a stable
+  `useCallback`), keep the effect only for scroll/resize repositioning. Re-measured in Chromium:
+  dialog `top: 77, left: 849` directly below the trigger at `top: 39..71, left: 849`.
+- **Prevention Rule:** Any positioned popover whose coordinates come from a DOM measurement computes
+  them in the event that opens it (or in `useLayoutEffect`), never only in a passive `useEffect` —
+  otherwise the first painted frame is at the default. Prove it with a real-browser measurement of
+  both rects; jsdom has no layout and will happily report the default coordinates as correct.
+- **Example:**
+  ```tsx
+  // WRONG - first frame renders the panel at the default corner, then jumps
+  useEffect(() => { if (isOpen) readPosition(); }, [isOpen]);
+  // RIGHT - measure before the opening render, keep effect for scroll/resize
+  onClick={() => { readPosition(); setIsOpen(true); }}
+  ```
