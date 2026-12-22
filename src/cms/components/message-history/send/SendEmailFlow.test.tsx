@@ -53,7 +53,7 @@ const sendSpy = vi.fn((input: unknown) => {
  * its drafts when the response OBJECT changes, so a mock that returned a fresh literal on every render
  * would look like an endless stream of new previews.
  */
-const previewEnvelope: unknown = { status: "0", msg: "OK", data: items };
+let previewEnvelope: unknown = { status: "0", msg: "OK", data: items };
 const emptyTemplateEnvelope = { status: "0", msg: "OK", data: [], totalRecords: 0 };
 const placeholderEnvelope = { status: "0", msg: "OK", data: {} };
 
@@ -236,6 +236,7 @@ beforeEach(() => {
   root = createRoot(container);
   sentPayloads.length = 0;
   sendSpy.mockClear();
+  previewEnvelope = { status: "0", msg: "OK", data: items };
   nextResult = { ok: true, value: { status: "0", msg: "OK", data: null, desc: "published" } };
   onSent = vi.fn();
   notify = vi.fn();
@@ -301,14 +302,36 @@ describe("send confirmation", () => {
     }
   });
 
-  it("refuses a draft with no recipient and explains which field is missing", async () => {
+  it("shows the configured recipients read-only, with no add, edit or remove control", async () => {
     await render();
     await selectPreviewItem(1);
-    // Remove the only recipient through its labelled control.
-    const remove = Array.from(container.querySelectorAll("button")).find((button) =>
-      (button.getAttribute("aria-label") ?? "").includes("one@x.com")
-    );
-    await click(remove);
+
+    expect(text()).toContain("one@x.com");
+    expect(text()).toContain("message_history.send.field.recipients_managed_hint");
+    expect(container.querySelector("#preview-1-to")).toBeNull();
+    expect(container.querySelector("#preview-1-cc")).toBeNull();
+    expect(container.querySelector("#preview-1-bcc")).toBeNull();
+    const recipientControls = Array.from(container.querySelectorAll("button")).filter((button) => {
+      const name = `${button.getAttribute("aria-label") ?? ""} ${button.textContent ?? ""}`;
+      return name.includes("message_history.send.recipient");
+    });
+    expect(recipientControls).toHaveLength(0);
+  });
+
+  it("refuses a draft with no configured recipient and explains which field is missing", async () => {
+    previewEnvelope = {
+      status: "0",
+      msg: "OK",
+      data: [
+        {
+          clientId: "preview-1",
+          index: 1,
+          email: { to: [], cc: [], bcc: [], subject: "Subject one", body: "<p>Body one</p>" }
+        }
+      ]
+    };
+    await render();
+    await selectPreviewItem(1);
     await clickButtonContaining("message_history.send.action.send");
 
     expect(sendSpy).not.toHaveBeenCalled();
@@ -438,20 +461,23 @@ describe("plain text compose", () => {
       textarea.dispatchEvent(new Event("input", { bubbles: true }));
     });
 
-    // Fill the rest of the form so validation passes. The address is committed the way a person
-    // commits it: Enter (the field also commits on blur, so a mouse user is not stuck).
+    // Manual compose lets the sender enter recipients themselves, including a `;` batch.
     const toField = container.querySelector<HTMLInputElement>("#send-email-to");
     if (!toField) {
       throw new Error("no field #send-email-to");
     }
     await act(async () => {
       const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(toField, "customer@example.com");
+      setter?.call(toField, "customer@example.com; second@example.com");
       toField.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => {
-      toField.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      toField.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+      );
     });
+    expect(text()).toContain("customer@example.com");
+    expect(text()).toContain("second@example.com");
 
     const subjectField = container.querySelector<HTMLInputElement>("#send-email-subject");
     if (!subjectField) {
@@ -467,6 +493,10 @@ describe("plain text compose", () => {
     await clickButtonContaining("message_history.send.confirmation.send");
 
     expect(sendSpy).toHaveBeenCalledTimes(1);
+    expect((sentPayloads[0] as { email: { to: string[]; body: string } }).email.to).toEqual([
+      "customer@example.com",
+      "second@example.com"
+    ]);
     expect((sentPayloads[0] as { email: { body: string } }).email.body).toBe(
       "<p>Hello {{case.id}}</p><p><br></p><p>Use &lt;b&gt; &amp; &lt;/b&gt;</p>"
     );

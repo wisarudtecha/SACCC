@@ -4179,15 +4179,15 @@
           "count": "{{count}} 个地址",
           "to": {
             "label": "收件人",
-            "hint": "必填：至少一个地址。按 Enter 或“添加”来添加。"
+            "hint": "必填：至少一个地址。可用分号 (;) 分隔多个地址，然后按 Enter 或“添加”。空格会被去除。"
           },
           "cc": {
             "label": "抄送",
-            "hint": "按 Enter 或“添加”来添加地址。"
+            "hint": "可用分号 (;) 分隔多个地址，然后按 Enter 或“添加”。空格会被去除。"
           },
           "bcc": {
             "label": "密送",
-            "hint": "按 Enter 或“添加”来添加地址。"
+            "hint": "可用分号 (;) 分隔多个地址，然后按 Enter 或“添加”。空格会被去除。"
           }
         },
         "sla": {
@@ -5533,7 +5533,8 @@
         "required": "此字段为必填项。",
         "invalid_email": "这不是有效的电子邮件地址。",
         "duplicate_email": "该地址已在此字段中。",
-        "recipients_hint": "每输入一个地址后按 Enter。",
+        "recipients_hint": "每输入一个地址后按 Enter 或“添加”。可用分号 (;) 分隔多个地址，空格会被去除。",
+        "recipients_managed_hint": "收件人由 Case Escalation Management 管理。",
         "placeholder_hint": "使用变量选择器插入数据字段，服务器会在发送时填入。",
         "placeholder_remove": "移除数据字段 {{label}}",
         "to": {

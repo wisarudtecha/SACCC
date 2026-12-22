@@ -11,6 +11,10 @@
  * for this feature is an array.
  *
  * Rules, and why each one is where it is:
+ *   - The field accepts a BATCH: addresses separated by `;`, and every entry is
+ *     trimmed (`"a@x.com ; b@y.com"` -> two addresses). Blank entries (a trailing
+ *     `;`, `;;`) are ignored. A batch is accepted or refused as a whole, so an
+ *     invalid entry cannot slip a partly-applied batch into the draft.
  *   - A NEW address is validated before it is accepted. An invalid one is refused
  *     with a message instead of being stored, so the draft never gains a bad entry
  *     from typing.
@@ -69,41 +73,63 @@ const EscalationRecipientInput: React.FC<EscalationRecipientInputProps> = ({
   const hintId = useId();
   const errorId = useId();
 
+  /**
+   * Split the typed batch on `;` and trim every entry. Empty entries (a trailing
+   * separator, `;;`) carry no address and are dropped rather than reported invalid.
+   */
+  const parseBatch = (raw: string): string[] =>
+    raw
+      .split(";")
+      .map(entry => entry.trim())
+      .filter(entry => entry !== "");
+
   const commit = () => {
-    const candidate = draft.trim();
-    if (!candidate) {
+    const candidates = parseBatch(draft);
+    if (candidates.length === 0) {
       return;
     }
 
-    if (!isValidEmail(candidate)) {
-      setError(t("crud.case_escalation.recipient.invalid", { email: candidate }));
-      return;
-    }
+    // Validate the WHOLE batch before accepting any of it: a valid entry beside an
+    // invalid one must not leave half the batch in the draft and half in the field.
+    // The first offending entry decides the message, in the order it was typed.
+    const existing = new Set(value.map(entry => entry.trim().toLowerCase()));
+    const accepted = new Set<string>();
 
-    // Duplicate check within this field first: an address may not repeat in this
-    // list. Then check the other recipient fields on the same level, naming which
-    // list already holds the address.
-    if (value.some(entry => entry.trim().toLowerCase() === candidate.toLowerCase())) {
-      setError(t("crud.case_escalation.recipient.duplicate", { email: candidate }));
-      return;
-    }
+    for (const candidate of candidates) {
+      if (!isValidEmail(candidate)) {
+        setError(t("crud.case_escalation.recipient.invalid", { email: candidate }));
+        return;
+      }
 
-    const duplicateIn = otherRecipients?.find(other =>
-      other.values.some(entry => entry.trim().toLowerCase() === candidate.toLowerCase())
-    );
-    if (duplicateIn) {
-      setError(
-        t("crud.case_escalation.recipient.duplicate_in", {
-          email: candidate,
-          field: duplicateIn.label
-        })
+      const key = candidate.toLowerCase();
+
+      // Duplicate check within this field first (including a repeat inside the same
+      // batch): an address may not repeat in this list. Then check the other recipient
+      // fields on the same level, naming which list already holds the address.
+      if (existing.has(key) || accepted.has(key)) {
+        setError(t("crud.case_escalation.recipient.duplicate", { email: candidate }));
+        return;
+      }
+
+      const duplicateIn = otherRecipients?.find(other =>
+        other.values.some(entry => entry.trim().toLowerCase() === key)
       );
-      return;
+      if (duplicateIn) {
+        setError(
+          t("crud.case_escalation.recipient.duplicate_in", {
+            email: candidate,
+            field: duplicateIn.label
+          })
+        );
+        return;
+      }
+
+      accepted.add(key);
     }
 
     setError(null);
     setDraft("");
-    onChange([...value, candidate]);
+    onChange([...value, ...candidates]);
     textareaRef.current?.focus();
   };
 

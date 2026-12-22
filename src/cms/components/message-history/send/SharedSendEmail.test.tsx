@@ -247,6 +247,35 @@ const typeBody = async (html: string): Promise<void> => {
   });
 };
 
+const typeRecipient = async (id: string, value: string): Promise<void> => {
+  const input = container.querySelector<HTMLInputElement>(`#${id}`);
+  if (!input) {
+    throw new Error(`no recipient input #${id}`);
+  }
+  await act(async () => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    setter?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    );
+  });
+};
+
+const chooseTemplate = async (value: string): Promise<void> => {
+  await act(async () => {
+    const select = container.querySelector<HTMLSelectElement>('[data-testid="template-select"]');
+    if (!select) {
+      throw new Error("no template select");
+    }
+    const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set;
+    setter?.call(select, value);
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+};
+
 beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -342,14 +371,17 @@ describe("preview drafts", () => {
     expect(bodyEditor().value).toBe("<p>Body two</p>");
   });
 
-  it("switches to manual compose without leaving the preview request", async () => {
+  it("switches to manual compose with editable recipients from the same cached preview", async () => {
     await render();
-    const before = previewCalls.length;
     await clickButtonContaining("message_history.send.mode.compose");
 
-    expect(previewCalls.length).toBe(before);
-    // The compose form is there (its template picker stands in for the shared searchable one).
+    expect(new Set(previewCalls)).toEqual(new Set(["D261215-00008"]));
+    // The compose form is there (its template picker stands in for the shared searchable one), and
+    // manual compose lets the sender enter recipients themselves.
     expect(container.querySelector('[data-testid="template-select"]')).not.toBeNull();
+    expect(container.querySelector("#send-email-to")).not.toBeNull();
+    expect(container.querySelector("#send-email-cc")).not.toBeNull();
+    expect(container.querySelector("#send-email-bcc")).not.toBeNull();
   });
 });
 
@@ -382,5 +414,37 @@ describe("manual compose", () => {
     expect(container.querySelector<HTMLTextAreaElement>('[data-testid="rich-text"]')?.value).toBe(
       "<p>From template one</p>"
     );
+  });
+
+  it("accepts a recipient batch in manual compose", async () => {
+    await render();
+    await clickButtonContaining("message_history.send.mode.compose");
+
+    await typeRecipient("send-email-to", " first@example.com ; second@example.com ");
+
+    expect(container.textContent).toContain("first@example.com");
+    expect(container.textContent).toContain("second@example.com");
+    expect(container.querySelector<HTMLInputElement>("#send-email-to")?.value).toBe("");
+  });
+
+  it("locks recipients to the escalation configuration when a Message Template is selected", async () => {
+    await render();
+    await clickButtonContaining("message_history.send.mode.compose");
+
+    await typeRecipient("send-email-to", "manual@example.com");
+    expect(container.textContent).toContain("manual@example.com");
+
+    await chooseTemplate("tpl-1");
+
+    // Selecting a Message Template follows Case Escalation Management only.
+    expect(container.textContent).toContain("one@x.com");
+    expect(container.textContent).toContain("message_history.send.field.recipients_managed_hint");
+    expect(container.textContent).not.toContain("manual@example.com");
+    expect(container.querySelector("#send-email-to")).toBeNull();
+
+    // Clearing the template returns to manual compose with the typed recipient still there.
+    await chooseTemplate("");
+    expect(container.querySelector("#send-email-to")).not.toBeNull();
+    expect(container.textContent).toContain("manual@example.com");
   });
 });

@@ -4,9 +4,9 @@
 //
 // THREE DECISIONS THAT DECIDE WHETHER THIS SCREEN LIES
 // ---------------------------------------------------
-// 1. ONLY THE PREVIEW MOUNT USES THIS HOOK. Manual compose is independent of the preview (§6), so
-//    the compose panel renders without this hook at all - opening it must not cost a preview
-//    request for a case whose levels the reader may never look at.
+// 1. BOTH THE PREVIEW LIST AND THE MESSAGE-TEMPLATE PATH READ IT. Compose mode needs the recipients
+//    the backend prepared for a template send; manual send still uses the recipients the sender
+//    typed and ignores this read for the payload.
 // 2. `currentData`, NEVER `data`. The query's argument is the case id, and RTK Query's `data` keeps
 //    serving the previous argument's payload until the new one SUCCEEDS. A failed read never
 //    succeeds, so `data` would show the previous case's emails under one that has none.
@@ -58,7 +58,9 @@ export interface UseEscalationPreviewResult {
 }
 
 export const useEscalationPreview = (caseId: string): UseEscalationPreviewResult => {
-  const query = useGetCaseEscalationPreviewQuery(caseId, { skip: caseId.trim() === "" });
+  const query = useGetCaseEscalationPreviewQuery(caseId, {
+    skip: caseId.trim() === ""
+  });
 
   const envelope = query.currentData as unknown;
   // "loading" (no response yet), "invalid" (a rejected or unreadable envelope) and a real list are

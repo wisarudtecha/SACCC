@@ -1,7 +1,7 @@
 // src/cms/components/message-history/send/SendEmailPreviewMode.tsx
 //
 // Preview-based send: the emails the backend prepared from the case's escalation configuration, one
-// editable draft each, one send action each, and no way to send them together.
+// draft each (subject and body editable), one send action each, and no way to send them together.
 //
 // WHY THE LIST IS LABELLED "EMAIL 1..N" AND NOT "LEVEL 1..N"
 // ---------------------------------------------------------
@@ -10,8 +10,9 @@
 //
 // WHY EACH DRAFT IS EDITED THROUGH THE SHARED FIELD SET
 // ---------------------------------------------------
-// The same `SendEmailFields` the manual composer uses: To/CC/BCC, subject with placeholder chips and
-// the rich text body. A preview email is a real email the reader may correct before it goes out.
+// The same `SendEmailFields` the manual composer uses: To/CC/BCC are displayed read-only (they are
+// managed in Case Escalation Management only), while the subject with placeholder chips and the rich
+// text body stay editable. A preview email is a real email the reader may correct before it goes out.
 import React, { useMemo, useState } from "react";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import type { EmailPlaceholderSource } from "@/core/components/email-placeholder/useEmailPlaceholders";
@@ -251,6 +252,7 @@ const SendEmailPreviewMode: React.FC<SendEmailPreviewModeProps> = ({ caseId, sou
             onPatch={patchDraft}
             source={source}
             disabled={selectedStatus === "sent" || submission.isSending}
+            recipientsReadOnly
             bodySlot={
               <div className="flex flex-col gap-1">
                 <SendEmailBodyEditor

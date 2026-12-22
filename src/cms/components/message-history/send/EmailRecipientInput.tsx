@@ -3,6 +3,12 @@
 // One recipient field (To / CC / BCC) as a tag input: committed addresses are chips, the field takes
 // the next one, and every chip has its own remove control.
 //
+// BATCH INPUT
+// -----------
+// Several addresses may be typed at once separated by `;` (e.g. `a@x.com; b@y.com`). Every entry is
+// trimmed and blanks are ignored, the same rule Case Escalation Management applies to its recipient
+// fields. A batch is accepted or refused as a whole.
+//
 // WHY `type="text"` AND NOT `type="email"`
 // ----------------------------------------
 // A native `type="email"` constraint blocks the form's submit event before any handler runs, so the
@@ -68,22 +74,37 @@ const EmailRecipientInput: React.FC<EmailRecipientInputProps> = ({
         ? t("message_history.send.field.duplicate_email")
         : "";
 
+  const parseBatch = (raw: string): string[] =>
+    raw
+      .split(";")
+      .map((part) => part.trim())
+      .filter((part) => part !== "");
+
   const commit = () => {
-    const candidate = entry.trim();
-    if (candidate === "") {
+    const candidates = parseBatch(entry);
+    if (candidates.length === 0) {
       return;
     }
-    if (!isValidEmailAddress(candidate)) {
-      setRefusal("invalid");
-      inputRef.current?.focus();
-      return;
+
+    const existing = new Set(normalizeRecipients(value).map((address) => address.toLowerCase()));
+    const seen = new Set<string>();
+
+    for (const candidate of candidates) {
+      if (!isValidEmailAddress(candidate)) {
+        setRefusal("invalid");
+        inputRef.current?.focus();
+        return;
+      }
+      const key = candidate.toLowerCase();
+      if (existing.has(key) || seen.has(key)) {
+        setRefusal("duplicate");
+        inputRef.current?.focus();
+        return;
+      }
+      seen.add(key);
     }
-    if (normalizeRecipients(value).some((address) => address.toLowerCase() === candidate.toLowerCase())) {
-      setRefusal("duplicate");
-      inputRef.current?.focus();
-      return;
-    }
-    onChange([...value, candidate]);
+
+    onChange([...value, ...candidates]);
     setEntry("");
     setRefusal(null);
     // The field keeps the focus, so several addresses can be typed without reaching for the mouse.
@@ -159,9 +180,13 @@ const EmailRecipientInput: React.FC<EmailRecipientInputProps> = ({
           }}
           onKeyDown={handleKeyDown}
           onBlur={() => {
-            // Losing the field must not silently drop what was typed: commit an address that is
-            // complete and leave a malformed one visible in the field with its message.
-            if (isValidEmailAddress(entry)) {
+            // Losing the field must not silently drop a complete batch: commit when every entry is
+            // an address, and leave a malformed one visible in the field with its message.
+            const candidates = parseBatch(entry);
+            if (
+              candidates.length > 0 &&
+              candidates.every((candidate) => isValidEmailAddress(candidate))
+            ) {
               commit();
             }
           }}

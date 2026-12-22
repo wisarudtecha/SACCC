@@ -4,8 +4,9 @@
 // owns the MODE (preview or compose) and nothing else — each mode is its own component, so switching
 // between them cannot leak state, and compose never asks for a preview.
 //
-// The children are mounted lazily on purpose. `useEscalationPreview` lives inside
-// `SendEmailPreviewMode`, so a reader who goes straight to compose makes no preview request at all.
+// The children are mounted lazily on purpose. `useEscalationPreview` lives inside the preview panel
+// and inside compose for the Message Template recipients; manual compose sends only what the sender
+// typed, so the preview read never leaks into a manual email.
 //
 // The placeholder definitions come from the ONE shared read (`useEmailPlaceholders`), the same source
 // the escalation configuration screens use, so a field offered here is the field the backend knows.

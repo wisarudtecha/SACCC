@@ -4,8 +4,10 @@
 //
 // THREE RULES FROM THE CONTRACT THAT THIS FILE ENFORCES
 // ----------------------------------------------------
-// 1. COMPOSE IS INDEPENDENT OF THE PREVIEW. It never mounts `useEscalationPreview`, so opening it
-//    costs no preview request (§6).
+// 1. RECIPIENTS DEPEND ON THE SOURCE. Manual compose (no Message Template) lets the sender enter
+//    To / CC / BCC themselves, including a `;` batch. Once a Message Template is selected the email
+//    follows Case Escalation Management only, so recipients are shown read-only from what that
+//    management prepared for this case (the first active level's email).
 // 2. A TEMPLATE PREFILLS THE BODY ONLY. Email Template Management does not own a subject, so the
 //    subject the reader typed is never touched by a template selection, and the template id is never
 //    sent (§6.2, §9).
@@ -43,6 +45,7 @@ import {
   type SendEmailDraftErrors,
   type SendEmailNotify
 } from "./sendEmailModel";
+import { useEscalationPreview } from "./useEscalationPreview";
 import { useSendEmailSubmission } from "./useSendEmailSubmission";
 
 export interface SendEmailComposeModeProps {
@@ -61,6 +64,36 @@ const TEMPLATE_PAGE_SIZE = 50;
 const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, source, onSent, notify }) => {
   const { t } = useTranslation();
   const submission = useSendEmailSubmission(caseId);
+
+  const [draft, setDraft] = useState<SendEmailDraft>(EMPTY_DRAFT);
+  const [body, setBody] = useState<SendEmailBodyDraft>(EMPTY_BODY);
+  const [errors, setErrors] = useState<SendEmailDraftErrors>({});
+  const [templateId, setTemplateId] = useState<string | null>(null);
+  const [pendingTemplateId, setPendingTemplateId] = useState<string | null>(null);
+
+  // With a Message Template selected recipients follow Case Escalation Management only and are
+  // displayed read-only; without a template the sender edits them (manual compose).
+  const recipientsLocked = templateId !== null;
+  // A Message Template send reads the recipients that Case Escalation Management prepared for this
+  // case (the first active level with recipients); the same cached query preview mode reads, so it
+  // adds no second key. Manual compose ignores these recipients and sends the typed ones.
+  const escalationPreview = useEscalationPreview(caseId);
+  const configuredEmail = recipientsLocked
+    ? (
+        escalationPreview.items.find(
+          item =>
+            item.email.to.length + item.email.cc.length + item.email.bcc.length > 0
+        ) ?? escalationPreview.items[0]
+      )?.email
+    : undefined;
+  const configuredRecipients = useMemo(
+    () => ({
+      to: configuredEmail ? [...configuredEmail.to] : [],
+      cc: configuredEmail ? [...configuredEmail.cc] : [],
+      bcc: configuredEmail ? [...configuredEmail.bcc] : []
+    }),
+    [configuredEmail]
+  );
   const labels = useEscalationPlaceholderLabels(source);
   const templatePreviewResolver = useMemo(
     () => createPreviewTokenResolver(labels),
@@ -77,11 +110,14 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
     [t]
   );
 
-  const [draft, setDraft] = useState<SendEmailDraft>(EMPTY_DRAFT);
-  const [body, setBody] = useState<SendEmailBodyDraft>(EMPTY_BODY);
-  const [errors, setErrors] = useState<SendEmailDraftErrors>({});
-  const [templateId, setTemplateId] = useState<string | null>(null);
-  const [pendingTemplateId, setPendingTemplateId] = useState<string | null>(null);
+  const effectiveDraft: SendEmailDraft = recipientsLocked
+    ? {
+        ...draft,
+        to: configuredRecipients.to,
+        cc: configuredRecipients.cc,
+        bcc: configuredRecipients.bcc
+      }
+    : draft;
 
   const templatesQuery = useGetMessageTemplatesQuery({
     type: "email",
@@ -153,12 +189,12 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
   };
 
   const requestSend = () => {
-    const nextErrors = validateSendEmailDraft(draft, { bodyIsHtml: body.mode === "html" });
+    const nextErrors = validateSendEmailDraft(effectiveDraft, { bodyIsHtml: body.mode === "html" });
     setErrors(nextErrors);
     if (hasDraftErrors(nextErrors)) {
       return;
     }
-    submission.requestSend(draft, {
+    submission.requestSend(effectiveDraft, {
       onSuccess: () => {
         // Only after the backend confirmed: until then the reader's words stay on screen.
         setDraft(EMPTY_DRAFT);
@@ -249,12 +285,13 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
         <>
           <SendEmailFields
             idPrefix="send-email"
-            draft={draft}
+            draft={effectiveDraft}
             errors={errors}
             onPatch={patchDraft}
             source={source}
             displayLabels={displayLabels}
             disabled={submission.isSending}
+            recipientsReadOnly={recipientsLocked}
             bodySlot={
               <SendEmailBodyEditor
                 id="send-email-body"

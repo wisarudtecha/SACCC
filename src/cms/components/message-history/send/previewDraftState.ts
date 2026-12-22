@@ -19,10 +19,9 @@
 //
 // WHY THE DRAFTS DO NOT REFERENCE THE ORIGINAL'S ARRAYS
 // ----------------------------------------------------
-// `draftFromPreviewEmail` copies the recipient arrays. A draft holder is a form: it appends and
-// removes addresses, and `Array.prototype.push` on a shared array would edit the original in place —
-// the exact class of bug "a copy of a server list can never be cleared" describes, one direction
-// later.
+// `draftFromPreviewEmail` copies the recipient arrays. Recipients themselves are read-only in Send
+// Email (managed in Case Escalation Management), but the draft is still a value the screen may
+// replace or reset, and handing it the response's arrays would let a copy alias the original.
 //
 // WHY THE STATUS IS SEPARATE FROM THE DRAFT
 // -----------------------------------------

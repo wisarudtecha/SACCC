@@ -941,6 +941,26 @@ describe("edit", () => {
     ).toBe("shared@example.com");
   });
 
+  it("accepts a semicolon-separated recipient batch and trims each address", async () => {
+    await renderScreen();
+    await clickButton("crud.case_escalation.action.create");
+    await chooseFromPicker("case-escalation-draft-type", "Incident");
+    await chooseFromPicker("case-escalation-draft-sub-type", "Network Outage");
+    await clickButton("crud.case_escalation.action.add_level");
+
+    await enterRecipient(
+      "case-escalation-level-0-to-input",
+      " first@example.com ; second@example.com "
+    );
+
+    expect(screenText()).toContain("first@example.com");
+    expect(screenText()).toContain("second@example.com");
+    expect(screenText()).not.toContain("crud.case_escalation.recipient.invalid");
+    expect(
+      queryAll<HTMLButtonElement>('button[aria-label="crud.case_escalation.recipient.remove"]')
+    ).toHaveLength(2);
+  });
+
   it("opens an optional recipient section when Submit finds an error there", async () => {
     const invalidCc = { ...STORED_GROUP_ROWS[0], cc: ["not-an-email"] };
     listRows = [invalidCc];

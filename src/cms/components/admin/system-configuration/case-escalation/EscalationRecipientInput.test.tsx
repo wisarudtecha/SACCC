@@ -168,6 +168,74 @@ describe("EscalationRecipientInput", () => {
     expect(fieldBox().textContent).toContain("b@example.com");
   });
 
+  it("adds a batch separated by semicolons and trims every entry", async () => {
+    const onChange = vi.fn();
+    render({ onChange });
+
+    const textarea = await typeIntoField(" user1@email.com ; user2@email.com ;;  user3@email.com ; ");
+    await pressEnter(textarea);
+
+    expect(onChange).toHaveBeenCalledWith([
+      "user1@email.com",
+      "user2@email.com",
+      "user3@email.com"
+    ]);
+    expect(fieldBox().textContent).toContain("user1@email.com");
+    expect(fieldBox().textContent).toContain("user2@email.com");
+    expect(fieldBox().textContent).toContain("user3@email.com");
+    expect(query<HTMLTextAreaElement>("#recipient-input").value).toBe("");
+  });
+
+  it("adds a batch through the Add button too", async () => {
+    const onChange = vi.fn();
+    render({ onChange });
+
+    await typeIntoField("first@example.com;second@example.com");
+    await clickAdd();
+
+    expect(onChange).toHaveBeenCalledWith(["first@example.com", "second@example.com"]);
+  });
+
+  it("refuses a batch when any entry is invalid and keeps the whole text for correction", async () => {
+    const onChange = vi.fn();
+    render({ onChange });
+
+    const textarea = await typeIntoField("good@example.com; bad");
+    await pressEnter(textarea);
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(query<HTMLElement>('[role="alert"]').textContent).toContain(
+      "crud.case_escalation.recipient.invalid"
+    );
+    expect(query<HTMLTextAreaElement>("#recipient-input").value).toBe("good@example.com; bad");
+  });
+
+  it("refuses a batch that repeats an address inside the same batch", async () => {
+    const onChange = vi.fn();
+    render({ onChange });
+
+    const textarea = await typeIntoField("a@example.com; A@example.com");
+    await pressEnter(textarea);
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(query<HTMLElement>('[role="alert"]').textContent).toContain(
+      "crud.case_escalation.recipient.duplicate"
+    );
+  });
+
+  it("refuses a batch whose address already exists in the field", async () => {
+    const onChange = vi.fn();
+    render({ initial: ["a@example.com"], onChange });
+
+    const textarea = await typeIntoField("b@example.com; A@example.com");
+    await pressEnter(textarea);
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(query<HTMLElement>('[role="alert"]').textContent).toContain(
+      "crud.case_escalation.recipient.duplicate"
+    );
+  });
+
   it("refuses an invalid address with a message", async () => {
     const onChange = vi.fn();
     render({ onChange });

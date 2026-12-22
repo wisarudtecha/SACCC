@@ -4291,15 +4291,15 @@
           "count": "{{count}} addresses",
           "to": {
             "label": "To",
-            "hint": "Required: at least one address. Press Enter or Add to add it."
+            "hint": "Required: at least one address. Type several addresses separated by semicolons (;), then press Enter or Add. Spaces are trimmed."
           },
           "cc": {
             "label": "Cc",
-            "hint": "Press Enter or Add to add an address."
+            "hint": "Type addresses separated by semicolons (;), then press Enter or Add. Spaces are trimmed."
           },
           "bcc": {
             "label": "Bcc",
-            "hint": "Press Enter or Add to add an address."
+            "hint": "Type addresses separated by semicolons (;), then press Enter or Add. Spaces are trimmed."
           }
         },
         "sla": {
@@ -6102,7 +6102,8 @@
         "required": "This field is required.",
         "invalid_email": "That is not a valid email address.",
         "duplicate_email": "That address is already in this field.",
-        "recipients_hint": "Press Enter after each address.",
+        "recipients_hint": "Press Enter or Add after each address. Separate several addresses with semicolons (;); spaces are trimmed.",
+        "recipients_managed_hint": "Recipients are managed in Case Escalation Management.",
         "placeholder_hint": "Insert data fields with the placeholder picker; the server fills them in when it sends.",
         "placeholder_remove": "Remove data field {{label}}",
         "to": {

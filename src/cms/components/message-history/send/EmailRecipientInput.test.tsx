@@ -144,6 +144,46 @@ describe("EmailRecipientInput", () => {
     expect(onChange).toHaveBeenCalledWith(["a@x.com"]);
   });
 
+  it("adds a semicolon-separated batch and trims every entry", async () => {
+    await render();
+    await typeInto(" first@example.com ; second@example.com ;; third@example.com ;");
+    await pressEnter();
+
+    expect(onChange).toHaveBeenCalledWith([
+      "first@example.com",
+      "second@example.com",
+      "third@example.com"
+    ]);
+    expect(input().value).toBe("");
+  });
+
+  it("adds a batch through the Add control too", async () => {
+    await render();
+    await typeInto("a@x.com; b@y.com");
+    await clickAdd();
+
+    expect(onChange).toHaveBeenCalledWith(["a@x.com", "b@y.com"]);
+  });
+
+  it("refuses a batch when any entry is malformed and keeps the text", async () => {
+    await render();
+    await typeInto("good@example.com; bad");
+    await pressEnter();
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(alertText()).toContain("message_history.send.field.invalid_email");
+    expect(input().value).toBe("good@example.com; bad");
+  });
+
+  it("refuses a batch that repeats an address inside the batch", async () => {
+    await render();
+    await typeInto("a@x.com; A@x.com");
+    await pressEnter();
+
+    expect(onChange).not.toHaveBeenCalled();
+    expect(alertText()).toContain("message_history.send.field.duplicate_email");
+  });
+
   it("refuses a malformed address with a visible message and does not call onChange", async () => {
     await render();
     await typeInto("not-an-address");
