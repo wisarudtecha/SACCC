@@ -22,6 +22,7 @@ describe("inspectRichTextHtml", () => {
       "<ul><li>one</li></ul>",
       '<ol start="3"><li>three</li></ol>',
       '<p><a target="_blank" rel="noopener noreferrer nofollow" href="https://example.com">link</a></p>',
+      '<p><span style="color: #b91c1c; background-color: #fef08a">coloured</span></p>',
       "<blockquote><p>quoted</p></blockquote>",
       "<pre><code>code</code></pre>",
       "<hr>",
@@ -43,7 +44,9 @@ describe("inspectRichTextHtml", () => {
     );
 
     expect(inspection.isRepresentable).toBe(false);
-    expect(inspection.unsupportedTags).toEqual(["div", "span", "table", "tr", "td"]);
+    // A bare span carries no styling and its words survive, so it is not reported
+    // as lost the way a div/table would be.
+    expect(inspection.unsupportedTags).toEqual(["div", "table", "tr", "td"]);
   });
 
   it("reports inline CSS on an element the schema keeps, because it changes the rendering", () => {
@@ -52,6 +55,21 @@ describe("inspectRichTextHtml", () => {
     expect(inspection.isRepresentable).toBe(false);
     expect(inspection.unsupportedTags).toEqual([]);
     expect(inspection.unsupportedAttributes).toEqual(["style"]);
+  });
+
+  it("reports span style values outside the palette or beyond the two colour properties", () => {
+    expect(inspectRichTextHtml('<p><span style="color: #ff0000">red</span></p>')).toEqual({
+      isRepresentable: false,
+      unsupportedTags: [],
+      unsupportedAttributes: ["style"]
+    });
+    expect(
+      inspectRichTextHtml('<p><span style="color: #b91c1c; font-size: 40px">big</span></p>')
+    ).toEqual({
+      isRepresentable: false,
+      unsupportedTags: [],
+      unsupportedAttributes: ["style"]
+    });
   });
 
   it("stays quiet about attributes that cannot change what a recipient sees", () => {

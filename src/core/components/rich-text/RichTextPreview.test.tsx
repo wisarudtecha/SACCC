@@ -9,6 +9,7 @@ import React, { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import RichTextPreview from "./RichTextPreview";
+import { readRichTextSpanStyle } from "@/core/utils/richTextColors";
 import { createPreviewTokenResolver } from "@/core/utils/messageTemplatePreview";
 
 const labels = { country: "ประเทศ", id: "เลขที่เคส" };
@@ -88,14 +89,58 @@ describe("RichTextPreview", () => {
   });
 
   it("keeps the words of an unsupported wrapper but drops the tag itself", () => {
-    render('<div><span style="color:red">still here</span></div>');
+    render("<div><section>still here</section></div>");
 
     // `role="region"` is the preview's own frame; nothing from the body may add
-    // another div or span inside it.
+    // another div or section inside it.
     const frame = container.querySelector('[role="region"]');
     expect(frame?.querySelector("div")).toBeNull();
-    expect(frame?.querySelector("span")).toBeNull();
+    expect(frame?.querySelector("section")).toBeNull();
     expect(frame?.textContent).toBe("still here");
+  });
+
+  it("renders palette text colour and background highlight on a span", () => {
+    render('<p><span style="color: #b91c1c; background-color: #fef08a">important</span></p>');
+
+    const span = container.querySelector("span");
+    expect(span?.textContent).toBe("important");
+    expect(readRichTextSpanStyle(span?.getAttribute("style"))).toEqual({
+      color: "#b91c1c",
+      backgroundColor: "#fef08a",
+      hasUnsupportedDeclaration: false
+    });
+  });
+
+  it("substitutes a field inside a coloured span", () => {
+    render('<p><span style="color: #1d4ed8">{{id}}</span></p>');
+
+    const span = container.querySelector("span");
+    expect(span?.textContent).toBe("CC-2026-0001");
+    expect(readRichTextSpanStyle(span?.getAttribute("style")).color).toBe("#1d4ed8");
+  });
+
+  it("drops style declarations outside the palette from a span", () => {
+    render(
+      '<p><span style="color: #1d4ed8; font-size: 40px; background-image: url(https://evil.test/x)">blue</span></p>'
+    );
+
+    const span = container.querySelector("span");
+    expect(span?.textContent).toBe("blue");
+    expect(readRichTextSpanStyle(span?.getAttribute("style"))).toEqual({
+      color: "#1d4ed8",
+      backgroundColor: null,
+      hasUnsupportedDeclaration: false
+    });
+    expect((span as HTMLElement | null)?.style.fontSize).toBe("");
+  });
+
+  it("renders the preview on a white paper surface in any theme", () => {
+    render("<p>paper</p>");
+
+    const frame = container.querySelector('[role="region"]');
+    expect(frame?.className).toContain("bg-white");
+    expect(frame?.className).toContain("text-gray-900");
+    expect(frame?.className).not.toContain("dark:");
   });
 
   it("ignores attributes the editor does not own", () => {

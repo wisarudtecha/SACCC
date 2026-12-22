@@ -88,6 +88,16 @@ describe("buildMessageBodyNodes — inline styles", () => {
     expect(out).toContain("text-align:center");
   });
 
+  it("renders the editor's coloured span with text colour and background highlight", () => {
+    const out = markup(
+      '<p><span style="color: #b91c1c; background-color: #fef08a">important</span></p>'
+    );
+    expect(out).toContain("<span");
+    expect(out).toContain("color:#b91c1c");
+    expect(out).toContain("background-color:#fef08a");
+    expect(out).toContain("important");
+  });
+
   it("drops layout and script-bearing declarations", () => {
     const out = markup(
       '<p style="position: fixed; z-index: 9999; background-image: url(https://x/y.png); color: blue">x</p>'

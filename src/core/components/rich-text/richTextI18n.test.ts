@@ -12,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { RICH_TEXT_LABELS } from "./richTextLabels";
+import { RICH_TEXT_BACKGROUND_COLORS, RICH_TEXT_TEXT_COLORS } from "@/core/utils/richTextColors";
 
 /** Keys the Message Template form asks for when wiring the editor and its fallback. */
 const MESSAGE_TEMPLATE_BODY_KEYS = [
@@ -78,8 +79,15 @@ const resolveKey = (catalog: Record<string, unknown>, key: string): unknown =>
     return undefined;
   }, catalog);
 
+/** Accessible names of the colour swatches, taken from the palette itself. */
+const COLOR_SWATCH_KEYS = [
+  ...RICH_TEXT_TEXT_COLORS,
+  ...RICH_TEXT_BACKGROUND_COLORS
+].map(option => option.labelKey);
+
 const ALL_KEYS = [
   ...Object.values(RICH_TEXT_LABELS),
+  ...COLOR_SWATCH_KEYS,
   ...MESSAGE_TEMPLATE_BODY_KEYS,
   ...MESSAGE_TEMPLATE_PREVIEW_KEYS,
   ...DATA_FIELD_KEYS

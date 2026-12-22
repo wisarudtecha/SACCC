@@ -15,6 +15,12 @@
 // Keep `RICH_TEXT_ALLOWED_TAGS` in step with `richTextEditorExtensions.ts`: a tag
 // listed here that the schema does not handle is a promise the editor cannot keep,
 // and `richTextRoundTrip.test.ts` is what proves the two agree.
+//
+// `span` is the one tag whose `style` attribute is value-checked, not merely
+// name-checked: only `color` and `background-color` declarations resolving to the
+// palette in `richTextColors.ts` are representable. Any other property or colour
+// makes the record lossy, exactly like a `style` on `<p>`.
+import { readRichTextSpanStyle } from "@/core/utils/richTextColors";
 
 /** Heading levels the editor schema keeps. Level 1-3 are also offered in the toolbar. */
 export const RICH_TEXT_HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
@@ -22,10 +28,10 @@ export const RICH_TEXT_HEADING_LEVELS = [1, 2, 3, 4, 5, 6] as const;
 /**
  * Elements the editor round-trips.
  *
- * Everything here comes from `@tiptap/starter-kit`; nothing extra was added for
- * email purposes. `strong`/`b` and `em`/`i` are listed separately because the
- * backend's stored HTML uses whichever spelling the previous editor produced, and
- * both parse into the same mark.
+ * Everything here comes from `@tiptap/starter-kit`, except `span`, which the
+ * palette-restricted TextStyle mark emits for coloured text. `strong`/`b` and
+ * `em`/`i` are listed separately because the backend's stored HTML uses whichever
+ * spelling the previous editor produced, and both parse into the same mark.
  */
 export const RICH_TEXT_ALLOWED_TAGS: readonly string[] = [
   "p",
@@ -45,6 +51,7 @@ export const RICH_TEXT_ALLOWED_TAGS: readonly string[] = [
   "ol",
   "li",
   "a",
+  "span",
   ...RICH_TEXT_HEADING_LEVELS.map((level) => `h${level}`)
 ];
 
@@ -52,12 +59,17 @@ export const RICH_TEXT_ALLOWED_TAGS: readonly string[] = [
  * Attributes the editor keeps, per element. An element not named here keeps none:
  * any attribute on it is reported as lost by `inspectRichTextHtml` unless it is
  * listed in `RICH_TEXT_IGNORED_ATTRIBUTES`.
+ *
+ * `span`'s `style` entry is the only one that also requires a value check — see
+ * `readRichTextSpanStyle` below and the palette in `richTextColors.ts`.
  */
 export const RICH_TEXT_ALLOWED_ATTRIBUTES: Readonly<Record<string, readonly string[]>> = {
   a: ["href", "title", "target", "rel"],
   // `start` keeps a list that begins at, say, 3; `type` keeps the marker style.
   ol: ["start", "type"],
-  ul: ["type"]
+  ul: ["type"],
+  // Only colour declarations are kept; the value itself is validated below.
+  span: ["style"]
 };
 
 /**
@@ -93,7 +105,7 @@ export interface RichTextHtmlInspection {
 const TAG_PATTERN = /<\/?([a-zA-Z][a-zA-Z0-9:-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g;
 
 /** Matches one attribute name, with or without a value, inside a tag's attribute text. */
-const ATTRIBUTE_PATTERN = /([^\s"'<>/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?/g;
+const ATTRIBUTE_PATTERN = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
 
 const COMMENT_PATTERN = /<!--[\s\S]*?-->/g;
 
@@ -104,15 +116,23 @@ const isIgnoredAttribute = (name: string): boolean => {
   return RICH_TEXT_IGNORED_ATTRIBUTE_PREFIXES.some((prefix) => name.startsWith(prefix) && name.length > prefix.length);
 };
 
-const readAttributeNames = (attributeText: string): string[] => {
-  const names: string[] = [];
+interface ParsedAttribute {
+  name: string;
+  value: string;
+}
+
+const readAttributes = (attributeText: string): ParsedAttribute[] => {
+  const attributes: ParsedAttribute[] = [];
   const withoutTrailingSlash = attributeText.replace(/\/\s*$/, " ");
   let match: RegExpExecArray | null;
   const pattern = new RegExp(ATTRIBUTE_PATTERN.source, "g");
   while ((match = pattern.exec(withoutTrailingSlash)) !== null) {
-    names.push(match[1].toLowerCase());
+    attributes.push({
+      name: match[1].toLowerCase(),
+      value: match[2] ?? match[3] ?? match[4] ?? ""
+    });
   }
-  return names;
+  return attributes;
 };
 
 /**
@@ -145,12 +165,29 @@ export const inspectRichTextHtml = (html: string): RichTextHtmlInspection => {
     }
 
     const allowedForTag = new Set(RICH_TEXT_ALLOWED_ATTRIBUTES[tagName] ?? []);
-    for (const attribute of readAttributeNames(attributeText)) {
-      if (allowedForTag.has(attribute) || isIgnoredAttribute(attribute)) {
+    for (const attribute of readAttributes(attributeText)) {
+      if (isIgnoredAttribute(attribute.name)) {
         continue;
       }
-      if (!unsupportedAttributes.includes(attribute)) {
-        unsupportedAttributes.push(attribute);
+      if (allowedForTag.has(attribute.name)) {
+        // `span style` is allowed by NAME above, but only a palette colour value
+        // survives the editor's schema. An empty/unsupported style is reported like
+        // any other lost attribute.
+        if (tagName === "span" && attribute.name === "style") {
+          const style = readRichTextSpanStyle(attribute.value);
+          const representable =
+            !style.hasUnsupportedDeclaration
+            && (style.color !== null || style.backgroundColor !== null);
+          if (representable) {
+            continue;
+          }
+        }
+        else {
+          continue;
+        }
+      }
+      if (!unsupportedAttributes.includes(attribute.name)) {
+        unsupportedAttributes.push(attribute.name);
       }
     }
   }

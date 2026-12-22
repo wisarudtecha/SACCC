@@ -191,6 +191,26 @@ describe("SendEmailBodyEditor", () => {
     });
   });
 
+  it("keeps colour markup in html mode and via the untouched round trip through plain mode", async () => {
+    const coloured =
+      '<p><span style="color: #b91c1c; background-color: #fef08a">important</span></p>';
+    value = { mode: "html", html: coloured, text: "" };
+    await render();
+    expect(resolveBodyHtml(value)).toBe(coloured);
+
+    await clickMode("text");
+    const seeded = lastChange();
+    expect(seeded.mode).toBe("text");
+    expect(seeded.text).toBe("important");
+    // The html is kept, so switching back without editing restores the colours.
+    expect(seeded.html).toBe(coloured);
+
+    value = seeded;
+    await render();
+    await clickMode("html");
+    expect(lastChange()).toMatchObject({ mode: "html", html: coloured });
+  });
+
   it("converts an EDITED plain text into html, escaping it and keeping tokens", async () => {
     value = { mode: "text", html: "<p>old</p>", text: "Line <one>\nLine two {{case.id}}" };
     await render();

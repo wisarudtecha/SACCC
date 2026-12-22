@@ -22,7 +22,9 @@ import {
   Undo2 as UndoIcon
 } from "lucide-react";
 import { useTranslation } from "@/core/hooks/useTranslation";
+import { normalizeRichTextColor } from "@/core/utils/richTextColors";
 import { RICH_TEXT_LABELS } from "./richTextLabels";
+import RichTextColorControl from "./RichTextColorControl";
 import RichTextLinkControl from "./RichTextLinkControl";
 import ToolbarButton from "./ToolbarButton";
 
@@ -41,6 +43,8 @@ interface ToolbarState {
   isBold: boolean;
   isItalic: boolean;
   isUnderline: boolean;
+  textColor: string | null;
+  backgroundColor: string | null;
   isBulletList: boolean;
   isOrderedList: boolean;
   isLink: boolean;
@@ -54,6 +58,8 @@ const IDLE_STATE: ToolbarState = {
   isBold: false,
   isItalic: false,
   isUnderline: false,
+  textColor: null,
+  backgroundColor: null,
   isBulletList: false,
   isOrderedList: false,
   isLink: false,
@@ -70,12 +76,18 @@ const readToolbarState = (editor: Editor | null): ToolbarState => {
     editor.isActive("heading", { level })
   );
   const href = editor.getAttributes("link").href;
+  const textStyle = editor.getAttributes("textStyle") as {
+    color?: string | null;
+    backgroundColor?: string | null;
+  };
 
   return {
     headingValue: headingLevel ? `h${headingLevel}` : "p",
     isBold: editor.isActive("bold"),
     isItalic: editor.isActive("italic"),
     isUnderline: editor.isActive("underline"),
+    textColor: normalizeRichTextColor("text", textStyle.color),
+    backgroundColor: normalizeRichTextColor("background", textStyle.backgroundColor),
     isBulletList: editor.isActive("bulletList"),
     isOrderedList: editor.isActive("orderedList"),
     isLink: editor.isActive("link"),
@@ -165,6 +177,21 @@ const RichTextEditorToolbar: React.FC<RichTextEditorToolbarProps> = ({
       >
         <UnderlineIcon className="h-4 w-4" aria-hidden="true" />
       </ToolbarButton>
+
+      {SEPARATOR}
+
+      <RichTextColorControl
+        editor={editor}
+        disabled={disabled}
+        role="text"
+        activeColor={state.textColor}
+      />
+      <RichTextColorControl
+        editor={editor}
+        disabled={disabled}
+        role="background"
+        activeColor={state.backgroundColor}
+      />
 
       {SEPARATOR}
 

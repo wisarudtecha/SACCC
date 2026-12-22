@@ -10,11 +10,16 @@
 // the installed 3.35.2 `StarterKitOptions`), so neither extension is installed or
 // registered twice. Nothing is added beyond StarterKit except the token-badge
 // decoration, which draws over the text and never changes the document (see
-// `richTextTokenChips.ts`) — no image, table, colour or alignment extension.
+// `richTextTokenChips.ts`) — no image, table or alignment extension. Colour is the
+// one exception: `TextStyle` + the palette-restricted `RichTextColor` extension add
+// text colour and text-level background highlight (<span style="color: …;
+// background-color: …">), and only palette values from `richTextColors.ts` reach
+// the document. The single-line chip input deliberately does not get colour.
 import StarterKit from "@tiptap/starter-kit";
 import type { Extensions } from "@tiptap/react";
 import { RICH_TEXT_HEADING_LEVELS } from "@/core/utils/richTextSchema";
 import { normalizeSafeLinkUrl } from "@/core/utils/richTextLink";
+import { createRichTextColorExtensions } from "./richTextColorExtension";
 import { TokenChips } from "./richTextTokenChips";
 
 export interface RichTextExtensionOptions {
@@ -47,6 +52,7 @@ export const createRichTextExtensions = (
       }
     }
   }),
+  ...createRichTextColorExtensions(),
   TokenChips.configure({
     resolveLabel: options.resolveTokenLabel ?? (() => null),
     renderRemoveLabel: options.renderTokenRemoveLabel ?? ((label: string) => label)

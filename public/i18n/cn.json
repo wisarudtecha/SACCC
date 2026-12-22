@@ -4051,6 +4051,31 @@
         "invalid": "请输入网址（http、https、mailto 或 tel）",
         "apply": "应用",
         "cancel": "取消"
+      },
+      "color": {
+        "text": {
+          "label": "文字颜色",
+          "dark": "深灰色",
+          "red": "红色",
+          "orange": "橙色",
+          "amber": "琥珀色",
+          "green": "绿色",
+          "teal": "青色",
+          "blue": "蓝色",
+          "purple": "紫色",
+          "pink": "粉色"
+        },
+        "background": {
+          "label": "高亮颜色",
+          "yellow": "黄色高亮",
+          "green": "绿色高亮",
+          "blue": "蓝色高亮",
+          "red": "红色高亮",
+          "orange": "橙色高亮",
+          "purple": "紫色高亮",
+          "gray": "灰色高亮"
+        },
+        "remove": "移除颜色"
       }
     },
     "case_escalation": {

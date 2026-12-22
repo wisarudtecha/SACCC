@@ -20,10 +20,14 @@ export interface ToolbarButtonProps {
   onClick: () => void;
   disabled?: boolean;
   /**
-   * Toggle state. Omit for a plain action (undo, link picker) so the button is
+   * Toggle state. Omit for a plain action (undo, colour picker) so the button is
    * not announced as a toggle that is currently off.
    */
   isActive?: boolean;
+  /** Set when the button opens a popover/dialog, so assistive tech announces it. */
+  ariaHasPopup?: "dialog" | "menu" | "listbox";
+  /** Expanded state of the popover/dialog this button controls. */
+  ariaExpanded?: boolean;
   children: React.ReactNode;
 }
 
@@ -43,6 +47,8 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({
   onClick,
   disabled = false,
   isActive,
+  ariaHasPopup,
+  ariaExpanded,
   children
 }) => (
   <button
@@ -52,6 +58,8 @@ const ToolbarButton: React.FC<ToolbarButtonProps> = ({
     title={label}
     aria-label={label}
     aria-pressed={isActive}
+    aria-haspopup={ariaHasPopup}
+    aria-expanded={ariaExpanded}
     className={`${BASE_CLASSES} ${isActive ? ACTIVE_CLASSES : INACTIVE_CLASSES}`}
   >
     {children}

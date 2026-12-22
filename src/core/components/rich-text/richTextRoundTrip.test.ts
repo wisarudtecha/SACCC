@@ -20,6 +20,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Editor } from "@tiptap/react";
 import { createRichTextExtensions } from "./richTextEditorExtensions";
+import { readRichTextSpanStyle } from "@/core/utils/richTextColors";
 import { inspectRichTextHtml, isRichTextHtmlEmpty } from "@/core/utils/richTextSchema";
 
 let editor: Editor | null = null;
@@ -121,6 +122,70 @@ describe("email body round trip", () => {
     expect(visibleText(output)).toBe("bold and italic");
   });
 
+  it("round-trips palette text colour and background highlight on one span", () => {
+    const source =
+      '<p><span style="color: #b91c1c; background-color: #fef08a">important</span></p>';
+
+    const output = roundTrip(source);
+    // The DOM serializer normalizes inline colours to rgb(); the stored HTML is
+    // still the same palette value, and `readRichTextSpanStyle` reads both forms.
+    const span = document.createElement("div");
+    span.innerHTML = output;
+    const spanElement = span.querySelector("span");
+    expect(spanElement).not.toBeNull();
+    expect(readRichTextSpanStyle(spanElement?.getAttribute("style"))).toEqual({
+      color: "#b91c1c",
+      backgroundColor: "#fef08a",
+      hasUnsupportedDeclaration: false
+    });
+    expect(visibleText(output)).toBe("important");
+  });
+
+  it("keeps a placeholder token inside a coloured span", () => {
+    const output = roundTrip('<p><span style="color: #1d4ed8">{{caseId}}</span></p>');
+
+    expect(output).toContain("{{caseId}}");
+    const container = document.createElement("div");
+    container.innerHTML = output;
+    expect(readRichTextSpanStyle(container.querySelector("span")?.getAttribute("style")).color).toBe(
+      "#1d4ed8"
+    );
+    expect(visibleText(output)).toBe("{{caseId}}");
+  });
+
+  it("drops colours and style declarations outside the palette", () => {
+    const output = roundTrip(
+      '<p><span style="color: #ff0000; font-size: 16px">red</span></p>'
+    );
+
+    expect(output).not.toContain("style=");
+    expect(output).not.toContain("<span");
+    expect(visibleText(output)).toBe("red");
+  });
+
+  it("treats a palette-coloured span as representable in both hex and rgb forms", () => {
+    expect(
+      inspectRichTextHtml(
+        '<p><span style="color: #b91c1c; background-color: #fef08a">important</span></p>'
+      ).isRepresentable
+    ).toBe(true);
+    expect(
+      inspectRichTextHtml(
+        '<p><span style="color: rgb(185, 28, 28); background-color: rgb(254, 240, 138)">important</span></p>'
+      ).isRepresentable
+    ).toBe(true);
+  });
+
+  it("reports span style values outside the palette as lost", () => {
+    const inspection = inspectRichTextHtml(
+      '<p><span style="color: #ff0000">red</span></p>'
+    );
+
+    expect(inspection.isRepresentable).toBe(false);
+    expect(inspection.unsupportedAttributes).toEqual(["style"]);
+    expect(roundTrip('<p><span style="color: #ff0000">red</span></p>')).toBe("<p>red</p>");
+  });
+
   it("drops markup the schema does not have, which is why the guard exists", () => {
     // Documented, not accidental: these are exactly the inputs the Email Template
     // form refuses to hand to the editor (see richTextSchema's inspection).
@@ -133,9 +198,10 @@ describe("email body round trip", () => {
     const output = roundTrip(source);
 
     expect(inspection.isRepresentable).toBe(false);
-    expect(inspection.unsupportedTags).toEqual(["div", "span", "table", "tr", "td"]);
-    // Reported from the <p>, whose tag the editor DOES keep — a dropped tag takes
-    // its own attributes with it, so only surviving elements are inspected for them.
+    expect(inspection.unsupportedTags).toEqual(["div", "table", "tr", "td"]);
+    // Reported from the span (non-palette colour) and the <p> (text-align), both of
+    // whose tags the editor DOES keep — a dropped tag takes its own attributes with
+    // it, so only surviving elements are inspected for them.
     expect(inspection.unsupportedAttributes).toEqual(["style"]);
     // Confirm the warning is truthful: the editor really does lose it.
     expect(output).not.toContain("<div");

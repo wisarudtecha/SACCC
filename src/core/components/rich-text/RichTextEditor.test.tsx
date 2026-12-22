@@ -185,4 +185,23 @@ describe("RichTextEditor", () => {
     expect(element?.getAttribute("aria-label")).toBe("Email body");
     expect(element?.getAttribute("role")).toBe("textbox");
   });
+
+  it("renders the colour controls in the toolbar, disabled when the editor is disabled", () => {
+    render(<Harness value="<p>x</p>" onChange={vi.fn()} />);
+    const toolbar = container.querySelector('[role="toolbar"]');
+    const labels = Array.from(toolbar?.querySelectorAll("button") ?? []).map((button) =>
+      button.getAttribute("aria-label")
+    );
+    expect(labels).toContain("crud.rich_text.color.text.label");
+    expect(labels).toContain("crud.rich_text.color.background.label");
+
+    render(<Harness value="<p>x</p>" onChange={vi.fn()} disabled />);
+    const disabledButtons = Array.from(
+      container.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')
+    ).filter((button) =>
+      button.getAttribute("aria-label")?.startsWith("crud.rich_text.color.")
+    );
+    expect(disabledButtons.length).toBeGreaterThan(0);
+    expect(disabledButtons.every((button) => button.disabled)).toBe(true);
+  });
 });

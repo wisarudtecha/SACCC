@@ -9,9 +9,16 @@
 // own. Scripts, styles, iframes and embeds are removed outright, so a preview cannot
 // run or restyle anything.
 //
+// Colour is the one attribute that survives: a `span` may carry the two palette
+// declarations read through `readRichTextSpanStyle` (a validated colour, never raw
+// CSS). The preview is drawn on a white paper surface regardless of the app's dark
+// mode, because that is how the email recipient sees it — a stored dark text colour
+// must not disappear against a dark preview background.
+//
 // Links are rendered as styled text with the address in `title` (hover) instead of a
 // real anchor: navigating away from a half-finished form would lose the edit.
 import React, { useMemo } from "react";
+import { readRichTextSpanStyle } from "@/core/utils/richTextColors";
 import type { PreviewTokenResolver } from "@/core/utils/messageTemplatePreview";
 
 export interface RichTextPreviewProps {
@@ -26,7 +33,7 @@ export interface RichTextPreviewProps {
 /** Elements the editor can produce and a preview may render. */
 const ALLOWED_TAGS = new Set([
   "p", "br", "strong", "b", "em", "i", "u", "s", "strike", "blockquote", "hr",
-  "pre", "code", "ul", "ol", "li", "a", "h1", "h2", "h3", "h4", "h5", "h6"
+  "pre", "code", "ul", "ol", "li", "a", "span", "h1", "h2", "h3", "h4", "h5", "h6"
 ]);
 
 /** Elements that are dropped together with everything inside them. */
@@ -34,6 +41,8 @@ const DROPPED_TAGS = new Set([
   "script", "style", "iframe", "object", "embed", "link", "meta", "form", "input", "button"
 ]);
 
+// These classes describe the light "paper" surface the preview always renders on;
+// there are deliberately no `dark:` variants inside the preview body.
 const CLASS_BY_TAG: Record<string, string> = {
   p: "mb-2 last:mb-0",
   h1: "mb-2 text-xl font-semibold",
@@ -45,10 +54,26 @@ const CLASS_BY_TAG: Record<string, string> = {
   ul: "mb-2 list-disc ps-6",
   ol: "mb-2 list-decimal ps-6",
   li: "mb-1",
-  blockquote: "mb-2 border-s-2 border-gray-300 ps-3 italic dark:border-gray-600",
-  hr: "my-3 border-gray-200 dark:border-gray-700",
-  pre: "mb-2 overflow-x-auto rounded-md bg-gray-100 p-2 font-mono text-xs dark:bg-gray-800",
-  code: "rounded bg-gray-100 px-1 font-mono text-xs dark:bg-gray-800"
+  blockquote: "mb-2 border-s-2 border-gray-300 ps-3 italic",
+  hr: "my-3 border-gray-200",
+  pre: "mb-2 overflow-x-auto rounded-md bg-gray-100 p-2 font-mono text-xs",
+  code: "rounded bg-gray-100 px-1 font-mono text-xs"
+};
+
+/** Palette colours from a span's `style` attribute; every other declaration is ignored. */
+const readSpanStyle = (element: Element): React.CSSProperties | undefined => {
+  if (element.tagName.toLowerCase() !== "span") {
+    return undefined;
+  }
+  const style = readRichTextSpanStyle(element.getAttribute("style"));
+  const css: React.CSSProperties = {};
+  if (style.color) {
+    css.color = style.color;
+  }
+  if (style.backgroundColor) {
+    css.backgroundColor = style.backgroundColor;
+  }
+  return Object.keys(css).length > 0 ? css : undefined;
 };
 
 /** `{{key}}` inside text, so a field is replaced however it was placed. */
@@ -134,7 +159,7 @@ const renderNodes = (
         // Styled as a link, but not one: the address is available on hover only.
         <span
           key={key}
-          className="text-brand-600 underline decoration-dotted dark:text-brand-400"
+          className="text-brand-600 underline decoration-dotted"
           title={href ? resolveAttribute(href, resolveToken) : undefined}
         >
           {children}
@@ -145,7 +170,7 @@ const renderNodes = (
 
     const Tag = tag as React.ElementType;
     rendered.push(
-      <Tag key={key} className={CLASS_BY_TAG[tag]}>
+      <Tag key={key} className={CLASS_BY_TAG[tag]} style={readSpanStyle(element)}>
         {children}
       </Tag>
     );
@@ -168,7 +193,7 @@ const RichTextPreview: React.FC<RichTextPreviewProps> = ({ html, resolveToken, a
     <div
       role="region"
       aria-label={ariaLabel}
-      className="min-h-40 px-4 py-3 text-sm text-gray-900 dark:text-gray-100"
+      className="min-h-40 bg-white px-4 py-3 text-sm text-gray-900"
     >
       {nodes}
     </div>

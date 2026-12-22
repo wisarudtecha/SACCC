@@ -4163,6 +4163,31 @@
         "invalid": "Enter a web address (http, https, mailto or tel).",
         "apply": "Apply",
         "cancel": "Cancel"
+      },
+      "color": {
+        "text": {
+          "label": "Text colour",
+          "dark": "Dark grey",
+          "red": "Red",
+          "orange": "Orange",
+          "amber": "Amber",
+          "green": "Green",
+          "teal": "Teal",
+          "blue": "Blue",
+          "purple": "Purple",
+          "pink": "Pink"
+        },
+        "background": {
+          "label": "Highlight colour",
+          "yellow": "Yellow highlight",
+          "green": "Green highlight",
+          "blue": "Blue highlight",
+          "red": "Red highlight",
+          "orange": "Orange highlight",
+          "purple": "Purple highlight",
+          "gray": "Grey highlight"
+        },
+        "remove": "Remove colour"
       }
     },
     "case_escalation": {
