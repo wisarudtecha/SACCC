@@ -17,9 +17,10 @@ export interface MessageStatusBadgeProps {
   status: unknown;
 }
 
-const COLOR_BY_TONE: Record<"new" | "sent" | "unknown", BadgeColor> = {
-  new: "info",
+const COLOR_BY_TONE: Record<"pending" | "sent" | "failed" | "unknown", BadgeColor> = {
+  pending: "warning",
   sent: "success",
+  failed: "error",
   unknown: "secondary"
 };
 

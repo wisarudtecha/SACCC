@@ -137,6 +137,23 @@ describe("readCaseMessageListPage", () => {
     expect(item.data.cc).toEqual([]);
   });
 
+  it("reads the description carried in the response body", () => {
+    const page = readCaseMessageListPage(
+      listEnvelope([row({ description: "  SMTP: mailbox unavailable  " })])
+    );
+    expect(page?.items[0].description).toBe("SMTP: mailbox unavailable");
+  });
+
+  it("falls back to a description inside data, and uses an empty string when absent", () => {
+    const nested = readCaseMessageListPage(
+      listEnvelope([row({ data: { ...row().data, description: "Nested reason" } })])
+    );
+    expect(nested?.items[0].description).toBe("Nested reason");
+
+    const absent = readCaseMessageListPage(listEnvelope([row()]));
+    expect(absent?.items[0].description).toBe("");
+  });
+
   it("keeps an item whose body is the empty string", () => {
     const page = readCaseMessageListPage(listEnvelope([row({ body: undefined, data: {
       from: "a@b.c", to: null, cc: null, bcc: null, subject: "s", body: ""
@@ -181,6 +198,38 @@ describe("readCaseMessageRecord", () => {
     expect(
       readCaseMessageRecord({ status: "401", msg: "Unauthorized", data: null })
     ).toBeNull();
+  });
+
+  it("reads the outbound ById payload captured on 2026-12-22 (status 2 + description)", () => {
+    const record = readCaseMessageRecord({
+      status: "0",
+      msg: "OK",
+      data: {
+        id: "5b6a54c4-f5aa-43c0-8650-3c8c406e117f",
+        caseId: "D261222-00006",
+        channel: "email",
+        direction: "outbound",
+        source: "auto",
+        status: 2,
+        createdAt: "2026-12-22T08:58:19Z",
+        createdBy: "watee.tha",
+        description: "smtp send failed: dial tcp smtp.gmail.com:587: i/o timeout",
+        data: {
+          from: "SuperApp - Lotus <callvoice.aws.aeon.nonprd@gmail.com>",
+          to: ["nathamon.sawangpop@lotuss_.com", "apiwat.jane@gmail.com"],
+          cc: ["sutthasinee.pongnumkul@lotuss_.com"],
+          bcc: [],
+          subject: "Accident + D261222-00006 (simulated SMTP failure)",
+          body: "<p>simulated outbound send failure for testing description field</p>"
+        }
+      },
+      desc: null
+    });
+    expect(record).not.toBeNull();
+    expect(record?.status).toBe(2);
+    expect(record?.description).toBe("smtp send failed: dial tcp smtp.gmail.com:587: i/o timeout");
+    expect(record?.parentMessageId).toBeNull();
+    expect(record?.data.bcc).toEqual([]);
   });
 });
 

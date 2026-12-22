@@ -78,6 +78,7 @@ const message = (overrides: Partial<CaseMessageHistoryItem> = {}): CaseMessageHi
   direction: "inbound",
   source: "customer_reply",
   status: 1,
+  description: "",
   parentMessageId: null,
   createdAt: "2026-12-17T05:04:05Z",
   data: {
@@ -268,15 +269,20 @@ describe("inbox list", () => {
 });
 
 describe("sent list", () => {
-  it("renders New for status 0 and Sent successfully for status 1", async () => {
+  it("renders Waiting to send for 0, Sent successfully for 1 and Failed to send for 2", async () => {
     hookResult = makeResult({
       folder: "sent",
-      items: [message({ id: "m-new", status: 0 }), message({ id: "m-sent", status: 1 })]
+      items: [
+        message({ id: "m-pending", status: 0 }),
+        message({ id: "m-sent", status: 1 }),
+        message({ id: "m-failed", status: 2 })
+      ]
     });
     await render();
     const body = text();
-    expect(body).toContain("message_history.status.new");
+    expect(body).toContain("message_history.status.pending");
     expect(body).toContain("message_history.status.sent");
+    expect(body).toContain("message_history.status.failed");
   });
 
   it("renders Unknown for an unrecognised status", async () => {
@@ -451,6 +457,62 @@ describe("detail", () => {
     });
     await render();
     expect(one("[role='region']")?.getAttribute("aria-label")).toBe("message_history.detail.body");
+  });
+
+  it("shows the description in the reading pane only", async () => {
+    const described = message({
+      id: "m-described",
+      description: "SMTP: mailbox unavailable"
+    });
+    hookResult = makeResult({
+      folder: "sent",
+      items: [described],
+      selectedId: "m-described",
+      detail: described,
+      detailState: "ready"
+    });
+    await render();
+    const listText = one("[data-testid='message-list-pane']")?.textContent ?? "";
+    const detailText = one("[data-testid='message-detail-pane']")?.textContent ?? "";
+    expect(detailText).toContain("message_history.detail.description");
+    expect(detailText).toContain("SMTP: mailbox unavailable");
+    // A list row stays a scannable summary: no description label and no description text.
+    expect(listText).not.toContain("SMTP: mailbox unavailable");
+    expect(listText).not.toContain("message_history.detail.description");
+  });
+
+  it("omits the description row when the message has none", async () => {
+    hookResult = makeResult({
+      items: [message()],
+      selectedId: "5a94eaf9-b796-46c8-b66b-d1fbfa26a54c",
+      detail: message(),
+      detailState: "ready"
+    });
+    await render();
+    const detailText = one("[data-testid='message-detail-pane']")?.textContent ?? "";
+    expect(detailText).not.toContain("message_history.detail.description");
+  });
+
+  it("gives every detail label the same column width so the value columns stay aligned", async () => {
+    hookResult = makeResult({
+      folder: "sent",
+      items: [message({ id: "m-described", description: "reason" })],
+      selectedId: "m-described",
+      detail: message({ id: "m-described", description: "reason" }),
+      detailState: "ready"
+    });
+    await render();
+    const pane = one("[data-testid='message-detail-pane']");
+    if (!pane) {
+      throw new Error("no detail pane rendered");
+    }
+    // From, To, CC, BCC, Case, Date and Description share one label column.
+    const labels = Array.from(
+      pane.querySelectorAll<HTMLElement>(".flex.gap-2.text-sm > span:first-child")
+    );
+    expect(labels.length).toBeGreaterThanOrEqual(7);
+    const widths = new Set(labels.map(label => label.className.match(/\bw-\d+\b/)?.[0] ?? ""));
+    expect([...widths]).toEqual(["w-24"]);
   });
 
   it("shows the detail loading state", async () => {

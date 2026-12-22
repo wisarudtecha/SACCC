@@ -39,10 +39,16 @@ export interface CaseMessageHistoryItem {
   /** `customer_reply`, etc. Optional metadata; not shown by default. */
   source: string;
   /**
-   * Preserved raw. Only the outbound meaning is confirmed (0 = New, 1 = Sent
-   * successfully); inbound has no confirmed meaning and is never displayed.
+   * Preserved raw. Only the outbound meaning is confirmed (0 = waiting to send,
+   * 1 = sent successfully, 2 = send failed); inbound has no confirmed meaning and is
+   * never displayed.
    */
   status: number | null;
+  /**
+   * Free-text description carried in the response body. Shown in the reading pane only,
+   * never in a list row; `""` when the server did not send one.
+   */
+  description: string;
   /** Optional: links a reply to the message it answers. */
   parentMessageId: string | null;
   /** UTC timestamp, e.g. "2026-12-17T05:04:05Z". Rendered through `formatDate`. */

@@ -6206,11 +6206,13 @@
       "bcc": "BCC",
       "case": "Case",
       "date": "Date",
+      "description": "Description",
       "body": "Message"
     },
     "status": {
-      "new": "New",
+      "pending": "Waiting to send",
       "sent": "Sent successfully",
+      "failed": "Failed to send",
       "unknown": "Unknown status"
     },
     "body": {

@@ -18,7 +18,7 @@ import { shouldShowStatus } from "@/cms/utils/caseMessageStatus";
 import { readChannelLabel } from "@/cms/utils/caseMessageChannel";
 import { buildCaseDetailPath } from "@/cms/utils/caseBackTarget";
 import MessageBodyRenderer from "./MessageBodyRenderer";
-import MessageRecipients from "./MessageRecipients";
+import MessageRecipients, { DETAIL_LABEL_CLASS } from "./MessageRecipients";
 import MessageStatusBadge from "./MessageStatusBadge";
 import type { MessageDetailState } from "./useMessageHistory";
 
@@ -111,7 +111,7 @@ const MessageDetail: React.FC<MessageDetailProps> = ({ item, folder, state, erro
             `from=message-history` so that screen's own Back button returns here. The conversation
             is preserved because THIS screen's position lives in its url, not in memory. */}
         <div className="flex gap-2 text-sm">
-          <span className="w-16 shrink-0 text-gray-500 dark:text-gray-400">
+          <span className={DETAIL_LABEL_CLASS}>
             {t("message_history.detail.case")}
           </span>
           {item.caseId.trim() === "" ? (
@@ -129,6 +129,19 @@ const MessageDetail: React.FC<MessageDetailProps> = ({ item, folder, state, erro
           labelKey="message_history.detail.date"
           value={formatMessageTimestamp(item.createdAt)}
         />
+        {/* `description` from the response body belongs to the reading pane only — a list row
+            stays a scannable summary. Rendering it when present keeps messages without one clean
+            instead of printing an empty "-" row on every email. */}
+        {item.description.trim() !== "" && (
+          <div className="flex gap-2 text-sm">
+            <span className={DETAIL_LABEL_CLASS}>
+              {t("message_history.detail.description")}
+            </span>
+            <span className="min-w-0 whitespace-pre-line break-words text-gray-700 dark:text-gray-200">
+              {item.description}
+            </span>
+          </div>
+        )}
       </div>
 
       {/* The region's name is the BODY's, not the subject again: the heading above already reads

@@ -100,6 +100,23 @@ const readContent = (value: unknown): CaseMessageContent => {
 };
 
 /**
+ * `description` is carried in the Sent response body. Confirmed against the outbound ById payload
+ * (2026-12-22): it is a top-level string on the record alongside `status` (e.g. the SMTP failure
+ * reason for status 2). Reading `data.description` as a fallback keeps a nested payload working
+ * the same way. Blank and non-string values become `""`.
+ */
+const readDescription = (record: Record<string, unknown>): string => {
+  const direct = readNullableString(record.description);
+  if (direct !== null) {
+    return direct;
+  }
+  if (isRecord(record.data)) {
+    return readNullableString(record.data.description) ?? "";
+  }
+  return "";
+};
+
+/**
  * The gate every row must pass: a message is identified by its UUID, so a row without one
  * cannot be opened and is not rendered. Deliberately narrow — everything else is normalised.
  */
@@ -121,6 +138,7 @@ export const normalizeCaseMessage = (value: unknown): CaseMessageHistoryItem | n
     direction: readString(record.direction),
     source: readString(record.source),
     status: readStatus(record.status),
+    description: readDescription(record),
     parentMessageId: readNullableString(record.parentMessageId),
     createdAt: readString(record.createdAt),
     data: readContent(record.data)

@@ -22,6 +22,7 @@ const item = (to: string[] | null, subject = "Subject"): CaseMessageHistoryItem 
   source: "customer_reply",
   status: 1,
   parentMessageId: null,
+  description: "",
   createdAt: "2026-12-17T05:04:05Z",
   data: { from: "a@b.c", to, cc: null, bcc: null, subject, body: "" }
 });

@@ -1,14 +1,14 @@
 // Outbound status is the ONLY status this feature interprets. Inbound has no confirmed
 // meaning, so it has no mapper at all - a missing function is easier to notice than a function
-// that happens to return "New".
+// that happens to return "Waiting to send".
 import { describe, expect, it } from "vitest";
 import { readOutboundStatus, shouldShowStatus } from "./caseMessageStatus";
 
 describe("readOutboundStatus", () => {
-  it("maps 0 to New", () => {
+  it("maps 0 to Waiting to send", () => {
     expect(readOutboundStatus(0)).toEqual({
-      tone: "new",
-      labelKey: "message_history.status.new"
+      tone: "pending",
+      labelKey: "message_history.status.pending"
     });
   });
 
@@ -19,8 +19,15 @@ describe("readOutboundStatus", () => {
     });
   });
 
+  it("maps 2 to Failed to send", () => {
+    expect(readOutboundStatus(2)).toEqual({
+      tone: "failed",
+      labelKey: "message_history.status.failed"
+    });
+  });
+
   it("maps every other value to Unknown", () => {
-    for (const status of [2, 3, -1, 99, null, undefined, "1", "0", "oops", true, {}]) {
+    for (const status of [3, -1, 99, null, undefined, "1", "0", "2", "oops", true, {}]) {
       expect(readOutboundStatus(status)).toEqual({
         tone: "unknown",
         labelKey: "message_history.status.unknown"
@@ -28,12 +35,13 @@ describe("readOutboundStatus", () => {
     }
   });
 
-  it("claims nothing beyond New, Sent and Unknown", () => {
+  it("claims nothing beyond Waiting to send, Sent successfully, Failed to send and Unknown", () => {
     const labels = new Set(
-      [0, 1, 2, -1, null, "1", "oops"].map(status => readOutboundStatus(status).labelKey)
+      [0, 1, 2, 3, -1, null, "1", "oops"].map(status => readOutboundStatus(status).labelKey)
     );
     expect([...labels].sort()).toEqual([
-      "message_history.status.new",
+      "message_history.status.failed",
+      "message_history.status.pending",
       "message_history.status.sent",
       "message_history.status.unknown"
     ]);
