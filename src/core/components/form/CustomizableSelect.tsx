@@ -485,6 +485,10 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
 
   return (
     <div ref={containerRef} className={`relative ${className}`}>
+      {/* The trigger and its clear button share this wrapper so the x is positioned against the
+          FIELD. The selected preview is a sibling below; pinning the button to the outer container
+          made it land halfway down the preview whenever the preview was visible. */}
+      <div className="relative">
       <div
         id={id}
         role="combobox"
@@ -540,6 +544,7 @@ const CustomizableSelect: React.FC<CustomSelectProps> = ({
           <CloseIcon className="w-4 h-4" />
         </button>
       )}
+      </div>
 
       {isOpen && (
         <div

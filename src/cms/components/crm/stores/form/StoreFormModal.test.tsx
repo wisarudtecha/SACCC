@@ -221,7 +221,7 @@ const selectControl = (key: string): HTMLSelectElement => required(
 
 /** The clickable box of a CustomizableSelect (district, agmZone, agmCode, gpmCode, sfcCode). */
 const customTrigger = (key: string): HTMLElement => required(
-  fieldBox(key).querySelector<HTMLElement>(":scope > div > div"),
+  fieldBox(key).querySelector<HTMLElement>('[role="combobox"]'),
   `trigger of ${key}`
 );
 

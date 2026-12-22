@@ -250,6 +250,20 @@ describe("preview", () => {
     );
   });
 
+  it("positions the clear control on the field, not inside the selected preview", () => {
+    renderControlled(OPTIONS_WITH_BODY);
+    openList();
+    chooseOption("Alpha");
+
+    const clear = container.querySelector<HTMLButtonElement>('button[aria-label="Clear selection"]');
+    expect(clear).not.toBeNull();
+    // The button must be positioned against the trigger only; otherwise its absolute `top-1/2`
+    // lands in the middle of the preview panel that sits below the field.
+    const owner = clear?.parentElement ?? null;
+    expect(owner?.querySelector('[role="region"]')).toBeNull();
+    expect(owner?.querySelector("#picker")).not.toBeNull();
+  });
+
   it("can hide the selected preview while keeping the hover tooltip", () => {
     renderControlled(OPTIONS_WITH_BODY, undefined, true);
     openList();
