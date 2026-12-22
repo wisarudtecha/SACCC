@@ -1,4 +1,10 @@
 {
+  "0.123.0": {
+    "date": "2026-12-22",
+    "segment": "MINOR",
+    "notes": "feat(message-history): colours in the message editor\n- Email bodies can be given a text colour and a highlight colour from a small fixed palette that stays readable on the white background of an email. The chosen colours appear in the message preview and in the saved template the same way.\n- Any other colour or formatting already inside a stored message is reported when the message is opened, rather than being silently dropped.\nfeat(message-history): recipients are shown as configured, and a list can be pasted in one go\n- Where recipients come from Case Escalation Management (the prepared preview and a Message Template send), they are now shown as a read-only list with a note saying where they are managed, so they cannot be edited or removed on the send screen. A manual email still lets the sender enter recipients.\n- Several addresses can be entered at once separated by semicolons in both the send screen and the escalation settings; spaces are trimmed and a list with one bad or repeated address is refused as a whole with the offending address named.\n- The clear button on a dropdown that shows a preview of its choice now stays on the field instead of moving down over the preview.\nfeat(message-history): sent messages show when a send failed and why\n- A message that is waiting to go out now says so instead of 'New', and a message that failed to send is marked and shows the explanation sent back with it. Incoming messages still show no status.",
+    "author": "Wisarud Techa"
+  },
   "0.122.0": {
     "date": "2026-12-21",
     "segment": "MINOR",
