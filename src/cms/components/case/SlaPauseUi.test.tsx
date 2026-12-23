@@ -72,10 +72,22 @@ describe("SlaPauseToggleButton", () => {
         await click(buttons()[0]);
         expect(container.textContent).toContain("case.sla.confirm.pause_title(D1)");
         expect(container.textContent).toContain("case.sla.confirm.pause_detail(D1)");
+        const dialog = container.querySelector(".modal");
+        expect(dialog).not.toBeNull();
+        // Regression (2026-12-23): a translated ancestor is the containing block for
+        // `position: fixed`, which shrank this dialog to the overlay stack's tiny
+        // box. The stepper stacks must never carry a transform/translate class.
+        expect(dialog?.closest('[class*="translate"]')).toBeNull();
+        expect(dialog?.closest('[class*="transform"]')).toBeNull();
 
         // the dialog's confirm button is rendered after the trigger button
-        await click(buttons()[buttons().length - 1]);
+        const confirm = Array.from(container.querySelectorAll("button"))
+            .filter((button) => button.textContent === "case.sla.action.pause")
+            .pop();
+        expect(confirm).toBeTruthy();
+        await click(confirm!);
         expect(onConfirm).toHaveBeenCalledWith("pause");
+        expect(container.querySelector(".modal")).toBeNull();
     });
 
     it("paused: shows Resume SLA and confirms 'resume'", async () => {
@@ -85,7 +97,11 @@ describe("SlaPauseToggleButton", () => {
         expect(container.textContent).toBe("case.sla.action.resume");
         await click(buttons()[0]);
         expect(container.textContent).toContain("case.sla.confirm.resume_title(UNIT-001)");
-        await click(buttons()[buttons().length - 1]);
+        const confirm = Array.from(container.querySelectorAll("button"))
+            .filter((button) => button.textContent === "case.sla.action.resume")
+            .pop();
+        expect(confirm).toBeTruthy();
+        await click(confirm!);
 
         expect(onConfirm).toHaveBeenCalledWith("resume");
     });
@@ -349,6 +365,19 @@ describe("case SOP stepper (Option D)", () => {
         expect(text).toContain("case.sla.paused_duration(2m)");
         expect(text).not.toContain("case.sla.status.paused");
         expect(text).toContain("case.sla.action.resume");
+
+        // Regression: the confirmation dialog opened from the on-line button must
+        // have no translated/transformed ancestor (position: fixed would be trapped
+        // inside the overlay stack and render as a tiny illegible box).
+        const trigger = Array.from(container.querySelectorAll("button"))
+            .find((button) => button.textContent === "case.sla.action.resume");
+        expect(trigger).toBeTruthy();
+        await click(trigger!);
+        const dialog = container.querySelector(".modal");
+        expect(dialog).not.toBeNull();
+        expect(dialog?.closest('[class*="translate"]')).toBeNull();
+        expect(dialog?.closest('[class*="transform"]')).toBeNull();
+        expect(container.textContent).toContain("case.sla.confirm.resume_title(D1)");
     });
 });
 
@@ -396,5 +425,16 @@ describe("unit SOP stepper (Option D, overlay on the line)", () => {
         expect(text).toContain("case.sla.paused_duration(2m)");
         expect(text).not.toContain("case.sla.status.paused");
         expect(text).toContain("case.sla.action.resume");
+
+        // Regression: no translated ancestor traps the dialog's position: fixed.
+        const trigger = Array.from(container.querySelectorAll("button"))
+            .find((button) => button.textContent === "case.sla.action.resume");
+        expect(trigger).toBeTruthy();
+        await click(trigger!);
+        const dialog = container.querySelector(".modal");
+        expect(dialog).not.toBeNull();
+        expect(dialog?.closest('[class*="translate"]')).toBeNull();
+        expect(dialog?.closest('[class*="transform"]')).toBeNull();
+        expect(container.textContent).toContain("case.sla.confirm.resume_title(UNIT-001)");
     });
 });

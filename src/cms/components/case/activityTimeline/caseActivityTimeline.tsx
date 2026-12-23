@@ -205,7 +205,11 @@ const ProgressStepPreview: React.FC<ProgressStepPreviewProps> = ({
                             />
 
                             {hasLineOverlay && (
-                                <div className="absolute top-1 left-0 z-20 flex -translate-x-1/2 flex-col items-center gap-1">
+                                // Centred on the line WITHOUT translate: a translated ancestor
+                                // would trap the confirmation modal's `position: fixed` inside
+                                // this overlay box (see SlaPauseToggleButton). A zero-width
+                                // column with centered children puts the stack on the junction.
+                                <div className="absolute top-1 left-0 z-20 flex w-0 flex-col items-center gap-1">
                                     {hasTimeBadge && (
                                         <TimeBadge
                                             from={progressSteps[index - 1]}

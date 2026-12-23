@@ -44,6 +44,18 @@ export function SlaPauseToggleButton({
             >
                 {pending ? t("case.sla.pending") : t(labelKey)}
             </Button>
+            {/*
+                Kept INLINE (no portal) on purpose:
+                - A `translate`/`transform` ancestor becomes the containing block for
+                  `position: fixed` descendants, which shrank this `fixed inset-0`
+                  modal to the overlay stack's own tiny box. The stepper overlay
+                  stacks therefore centre WITHOUT transform (zero-width column /
+                  inset-0 flex), so the modal is viewport-sized again.
+                - This button is also used inside Radix dialogs (OfficerDataModal,
+                  the assignment picker). Portaling out of a modal Radix Dialog would
+                  put the dialog under `aria-hidden` + the body pointer-events lock and
+                  outside its focus trap; inline keeps it in the dialog's own tree.
+            */}
             <ConfirmationModal
                 isOpen={isConfirmOpen}
                 onClose={() => setIsConfirmOpen(false)}

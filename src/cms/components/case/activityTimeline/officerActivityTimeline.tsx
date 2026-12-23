@@ -133,7 +133,10 @@ const ProgressStepPreviewUnit: React.FC<ProgressStepPreviewProps> = ({ progressS
                                                 shouldShowActiveLine ? 'bg-blue-500' : 'bg-gray-300 dark:bg-gray-600'}
                                         `} />
 
-                                        <div className="absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1">
+                                        {/* Centred by flexbox, NOT translate: a transformed
+                                            ancestor traps the confirmation modal's
+                                            `position: fixed` inside this line box. */}
+                                        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-1">
                                             {/* Time Difference Badge */}
                                             {index < filteredSteps.length - 1 && filteredSteps[index + 1]?.timeline?.completedAt && !filteredSteps[index + 1]?.nextStage && (() => {
                                                 const nextStepViolated = isSlaViolated(filteredSteps[index + 1]);

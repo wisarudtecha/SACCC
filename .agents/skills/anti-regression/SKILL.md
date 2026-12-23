@@ -3724,3 +3724,36 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   {!hasPausedChip && <SlaPauseToggleButton ... />}
   const textTopClass = desktopReservesOverlayBand ? "mt-24" : "mt-6";
   ```
+
+### Tailwind v4 `translate` creates a containing block for `position: fixed` — a dialog inside a translated overlay becomes a tiny unreadable box
+- **Date:** 2026-12-23
+- **Mistake:** After the Option D follow-up, pressing Pause/Resume SLA on the Case SOP opened the
+  confirmation dialog as a clipped, illegible column between two steps. Measured in Chromium:
+  `.modal` rect `[890,76,145,107]`, card rect `[890,-82,130,408]` — while `getComputedStyle`
+  reported `transform: none` on every ancestor. The overlay stack carried Tailwind
+  `-translate-x-1/2` / `-translate-y-1/2`, which in v4 emits CSS `translate: -50%` (not `transform`),
+  and `translate` also establishes a containing block for fixed descendants. The modal's
+  `fixed inset-0` sized to the stack's 145x107 box.
+- **Root Cause:** Centering overlays with `translate` made each stepper's overlay stack a
+  containing block for any fixed-position descendant, including the confirmation `Modal`. The
+  probe loop that searched ancestors checked only `transform`/`filter`, missing `translate`.
+- **Correct Behavior:** Center layout WITHOUT translate: desktop junction stack
+  `absolute top-1 left-0 w-0 flex flex-col items-center` (zero-width column, children overflow
+  centred), vertical connector stack `absolute inset-0 flex flex-col items-center justify-center`.
+  Keep the ConfirmationModal inline (no portal) so inside Radix dialogs (OfficerDataModal, picker)
+  it stays within the dialog's focus trap / aria tree. Measured after: page `.modal`
+  `[0,0,1920,889]` card `[736,357,448,176]`; inside a Radix Dialog `.modal` equals the dialog
+  content box `[513,130,894,630]` card centred, confirm button is `elementFromPoint` hit.
+- **Prevention Rule:** Never put a `position: fixed` element (modal, toast, dropdown) inside a
+  Tailwind `translate-*` wrapper if it must cover the viewport. To center, use flex/inset or
+  margins. When a fixed element measures smaller than the viewport, inspect every ancestor's
+  computed `translate`, `transform`, `filter`, `perspective`, `will-change`, `contain` — CSS
+  `translate` is easy to miss and Tailwind v4 uses it. Verify rect + `elementFromPoint`, not a glance.
+- **Example:**
+  ```tsx
+  // WRONG - translate on the overlay box traps the modal's fixed inset-0
+  <div className="absolute top-1 left-0 -translate-x-1/2 z-20 flex flex-col items-center">...</div>
+  // RIGHT - zero-width centered column, no transform/translate anywhere
+  <div className="absolute top-1 left-0 w-0 z-20 flex flex-col items-center">...</div>
+  // vertical connector stack: absolute inset-0 flex flex-col items-center justify-center
+  ```

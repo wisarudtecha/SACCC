@@ -460,3 +460,14 @@ Still open (needs an authenticated staging call in Task 0's Step 2–3 when a se
 4. **OverviewTab is read-only:** all SLA controls wiring (hook, toasts, handlers, `slaControls` prop) removed from `OverviewTab.tsx`; the pause-aware step data (paused chips, deducted durations) still renders there because it comes from the mapping.
 
 Verification after the fixes: `npx tsc -b` exit 0; whole `pnpm test` → 215 files / **2493 tests passed**; visual harness measured heights/rects and screenshots saved: `docs/screen-capture/sla-pause-fix-2026-12-23.png`, `...-chip-2026-12-23.png`, `...-mobile-2026-12-23.png`.
+
+### Fix: confirmation dialog opened as a tiny illegible box (2026-12-23, reported after review)
+
+- **Root cause (measured):** the stepper overlay stacks centred via Tailwind `-translate-x-1/2` / `-translate-y-1/2`. Tailwind v4 emits the CSS `translate` property, and a translated ancestor becomes the containing block for `position: fixed`; the confirmation `Modal` (`fixed inset-0`) therefore sized to the overlay stack's own box — `.modal` rect `[890,76,145,107]`, card `[890,-82,130,408]` (clipped text). Every ancestor reported `transform: none`; the white-box probe had missed `translate`.
+- **Fix:** removed all translate/transform from the overlay stacks and centred with layout instead:
+  - `[caseActivityTimeline.tsx](src/cms/components/case/activityTimeline/caseActivityTimeline.tsx)` desktop junction stack → `absolute top-1 left-0 w-0 z-20 flex flex-col items-center gap-1` (zero-width column, children overflow centred);
+  - `[officerActivityTimeline.tsx](src/cms/components/case/activityTimeline/officerActivityTimeline.tsx)` connector stack → `absolute inset-0 z-20 flex flex-col items-center justify-center gap-1`;
+  - `[SlaPauseToggleButton.tsx](src/cms/components/case/SlaPauseToggleButton.tsx)` keeps `ConfirmationModal` inline (a portal out of Radix dialogs would place it under `aria-hidden` / pointer-events lock and outside the focus trap) and documents why.
+- **Verified in Chromium (temporary harness, measured):** Case page `.modal` `[0,0,1920,889]` (viewport), card `[736,357,448,176]` centred, confirm button is `elementFromPoint` hit; inside an `OfficerDataModal`-style Radix Dialog `.modal` equals the dialog content box `[513,130,894,630]`, card `[736,357,448,176]` centred, confirm clickable, title `เริ่ม SLA ต่อสำหรับ UNIT-IN-DIALOG?`. Screenshots: `docs/screen-capture/sla-modal-repro-2026-12-23.png` (before), `sla-modal-fixed-2026-12-23.png` (case page after), `sla-modal-fixed-in-dialog-2026-12-23.png` (in Radix dialog).
+- **Regression tests:** `SlaPauseUi.test.tsx` opens the dialog from the toggle, the case stepper and the unit stepper, asserting the `.modal` has no `[class*="translate"]` / `[class*="transform"]` ancestor and renders inside the stepper tree.
+- **Gates:** `npx tsc -b` exit 0; whole `pnpm test` → 215 files / **2497 tests passed**.
