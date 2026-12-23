@@ -5234,7 +5234,8 @@
         "customer_reply": "ลูกค้าตอบกลับ",
         "unit_event": "เหตุการณ์หน่วย",
         "pause_event": "เหตุการณ์หยุด",
-        "resume_event": "เหตุการณ์เริ่มต่อ"
+        "resume_event": "เหตุการณ์เริ่มต่อ",
+        "case_cancel": "ยกเลิกเคส"
       },
       "target": {
         "case": "เคส {{caseId}}"

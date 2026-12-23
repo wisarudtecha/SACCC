@@ -9,7 +9,7 @@ import {
     type SlaPauseStepInfo,
     type SlaStepWindow
 } from "./slaPauseAccounting";
-import { readCaseSlaEvents, readPauseResumeEvents, readSopUnitSlaEvents } from "./slaPauseResume";
+import { readPauseResumeEvents } from "./slaPauseResume";
 
 export interface ProgressSteps {
     id: string;
@@ -132,13 +132,13 @@ export const mapSopToSimpleProgress = (sopData: CaseSop): ProgressSteps[] => {
 };
 
 /**
- * The case's SOP steps, with pause/resume accounting attached to each step.
+ * The SOP steps, with pause/resume accounting attached to each step.
  *
- * `options.unitId` marks the payload as a `SOPUnit` (already that unit's SOP, so
- * its events are scoped by `unitId`); without it the payload is treated as
- * `SOPCase` and only case-level events (no `unitId`) are applied — the unit
- * events it also carries belong to other scopes and must never move the case's
- * times. `nowMs` exists for deterministic tests; production omits it.
+ * The payload's own `pauseResume` list IS the flag history for this record
+ * (`SOPCase` = case flag history incl. unit actions; `SOPUnit` = backend-scoped
+ * to that unit) — no unit-id filtering (real rows carry no `unitId`, and a unit
+ * action still sets the case flag). `nowMs` exists for deterministic tests;
+ * production omits it.
  *
  * Pause arithmetic (the backend does not deduct paused time) lives in
  * `slaPauseAccounting.ts`; this function only builds the windows from the
@@ -148,7 +148,7 @@ export const mapSopToSimpleProgress = (sopData: CaseSop): ProgressSteps[] => {
 export const mapSopToOrderedProgress = (
     sopData: CaseSop,
     language: string,
-    options?: { unitId?: string | null; nowMs?: number }
+    options?: { nowMs?: number }
 ): ProgressSteps[] => {
     if (!sopData?.sop || !sopData?.currentStage) {
         return [];
@@ -280,14 +280,12 @@ export const mapSopToOrderedProgress = (
 const attachStepPauses = (
     steps: ProgressSteps[],
     sopData: CaseSop,
-    options?: { unitId?: string | null; nowMs?: number }
+    options?: { nowMs?: number }
 ): ProgressSteps[] => {
     const nowMs = options?.nowMs ?? Date.now();
-    const events = readPauseResumeEvents(sopData.pauseResume);
-    const scopedEvents = options?.unitId
-        ? readSopUnitSlaEvents(events, options.unitId)
-        : readCaseSlaEvents(events);
-    const intervals = toPauseIntervals(scopedEvents);
+    // Whole list on purpose: it is already the flag history for this payload's
+    // record (see `mapSopToOrderedProgress`); no unit-id filtering.
+    const intervals = toPauseIntervals(readPauseResumeEvents(sopData.pauseResume));
 
     const windows: SlaStepWindow[] = steps.map((step, index) => {
         const enterMs = toEpochMs(step.timeline?.completedAt);

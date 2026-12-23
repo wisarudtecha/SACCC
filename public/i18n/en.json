@@ -5237,7 +5237,8 @@
         "customer_reply": "Customer reply",
         "unit_event": "Unit event",
         "pause_event": "Pause event",
-        "resume_event": "Resume event"
+        "resume_event": "Resume event",
+        "case_cancel": "Case cancelled"
       },
       "target": {
         "case": "case {{caseId}}"

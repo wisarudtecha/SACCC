@@ -3789,3 +3789,21 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
               elementFromPoint(SuperTopbar centre) -> modal backdrop
               elementFromPoint(Overdue pill centre) -> inside modal
   ```
+
+### A field named in an earlier clarification may not exist in the real payload — verify rows, and scope by endpoint
+- **Date:** 2026-12-23
+- **Mistake:** The SLA pause/resume code filtered `pauseResume` rows by `unitId` (case = rows without `unitId`, unit = rows whose `unitId` matches), per an earlier answer that "unit events carry `unitId`". Real staging rows (25 rows across 3 cases, SOPCase and SOPUnit) have **no `unitId` field at all**: a unit-scoped action is only marked by `unitStatus != null` (a STATUS code), and `SOPCase.pauseResume` includes unit actions because backend rules say Pause/Resume Unit also set the case flag. Result: the picker's strict unit filter returned `[]` always on real data — paused units never showed their paused state and could not be resumed from the picker. A future `unitId` would meanwhile make the case filter drop unit actions that still move the case flag.
+- **Root Cause:** A contract detail was assumed from a prose answer and used as a filter key without checking real API rows. Also scoping a per-unit view from the case payload is impossible when rows do not identify a unit (owner is the actor, not the unit; `unitStatus` is a status code).
+- **Correct Behavior:** Scope by ENDPOINT, not by a field: each payload's own `pauseResume` list is that record's flag history (`SOPCase` = case flag, every action incl. unit actions; `SOPUnit` = backend-scoped to that unit, includes case-wide + own rows). Apply the WHOLE list everywhere. A per-unit view that only has SOPCase (assignment picker) must load that unit's `SOPUnit` (stable lazy query, refetch after toggle, don't render a stateful control until loaded) — never derive per-unit state from SOPCase.
+- **Prevention Rule:** Before writing a filter on a field (or relying on it for scoping), print one real row and check the key exists (`Object.keys`). Prefer backend-scoped endpoints; when a view needs another scope, fetch that scope's endpoint. If rows turn out to be unlabelled, do not invent a discriminator (e.g. `unitStatus` is not an id).
+- **Related mock lesson:** RTK Query's `useLazyGetSopUnitQuery` returns a STABLE trigger. A test mock that returned a fresh function per render made an effect (which depends on the trigger) cancel and re-run infinitely, so the fetched SOP never landed and all SLA picker tests failed with "button not found". Hoist the lazy mock trigger into `vi.hoisted(() => ...)` (and include `.unwrap()` on the returned promise).
+- **Example:**
+  ```ts
+  // WRONG — real rows have no unitId
+  events.filter((e) => !e.unitId)                        // "case" drops unit-action rows (which set the case flag)
+  events.filter((e) => e.unitId === officer.unitId)      // picker → [] on real data
+
+  // RIGHT — the payload's list is already the record's history
+  readPauseResumeEvents(sopData.pauseResume)             // SOPCase: case flag history; SOPUnit: this unit's history
+  // picker: useLazyGetSopUnitQuery per assigned unit, whole response.data.pauseResume
+  ```

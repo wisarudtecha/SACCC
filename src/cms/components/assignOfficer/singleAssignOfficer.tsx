@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { ScrollArea } from "@/core/components/ui/scorllarea/scroll-area"
 import { unitStatusConfig } from "@/cms/components/ui/status/status"
 import { Area, mergeArea } from "@/cms/store/api/area"
-import { useGetUnitQuery } from "@/cms/store/api/dispatch"
+import { useGetUnitQuery, useLazyGetSopUnitQuery } from "@/cms/store/api/dispatch"
 import { useGetUsersQuery } from "@/core/store/api/userApi"
 import type { UserProfile } from "@/core/types/user"
 import { buildUserInfoIndex } from "@/cms/components/case/createCase/map/staff/casePanelModel"
@@ -24,8 +24,7 @@ import {
   canToggleSlaOnCase,
   formatSlaToggleToast,
   readPauseResumeEvents,
-  readSlaPaused,
-  readUnitSlaEvents
+  readSlaPaused
 } from "@/cms/components/case/slaPauseResume"
 import { summarizeWindowPauses, toPauseIntervals } from "@/cms/components/case/slaPauseAccounting"
 import { formatTimeDifference } from "@/cms/utils/sla"
@@ -495,9 +494,15 @@ export default function AssignOfficerModal({
   // --- SLA pause / resume (assigned rows only) --------------------------------
   // One hook owns the request + refresh; a local toast container makes the
   // picker self-contained whatever host renders it (CaseDetailView, CasePanel).
+  const [sopRefreshTick, setSopRefreshTick] = useState(0)
+  const [unitSopByUnitId, setUnitSopByUnitId] = useState<Record<string, CaseSop>>({})
+  const [getSopUnit] = useLazyGetSopUnitQuery()
   const { pendingKey: slaPendingKey, toggle: slaToggle } = useCaseSlaPauseResume({
     caseId,
-    onChanged: onSlaChanged
+    onChanged: async () => {
+      await onSlaChanged?.()
+      setSopRefreshTick((tick) => tick + 1)
+    }
   })
   const { toasts: slaToasts, addToast: addSlaToast, removeToast: removeSlaToast } = useToast()
   const slaTranslateRef = useRef(t)
@@ -511,6 +516,45 @@ export default function AssignOfficerModal({
     const toast = formatSlaToggleToast(result, slaTranslateRef.current, officerIdentity(officer).label)
     slaAddToastRef.current(toast.type, toast.message)
   }, [slaToggle, officerIdentity])
+
+  // Per-unit flag history for the assigned rows. `SOPCase.pauseResume` is the
+  // CASE flag history (every action updates it, and real rows carry no unitId),
+  // so the picker reads each assigned unit's own SOPUnit list instead — that
+  // list is already backend-scoped (case-wide rows + this unit's rows).
+  const assignedSopKey = useMemo(
+    () => sopUnitLists.map((unit) => unit.unitId).sort().join("|"),
+    [sopUnitLists]
+  )
+  useEffect(() => {
+    if (!open || !caseId || assignedSopKey === "") {
+      setUnitSopByUnitId((previous) => (Object.keys(previous).length === 0 ? previous : {}))
+      return
+    }
+    let isCurrent = true
+    const load = async () => {
+      const entries = await Promise.all(
+        assignedSopKey.split("|").map(async (unitId): Promise<[string, CaseSop] | null> => {
+          try {
+            const response = await getSopUnit({ caseId, unitId }).unwrap()
+            return response?.data ? [unitId, response.data] : null
+          } catch (error) {
+            console.error(`Failed to load the SOP of unit ${unitId} for the picker`, error)
+            return null
+          }
+        })
+      )
+      if (!isCurrent) return
+      const next: Record<string, CaseSop> = {}
+      for (const entry of entries) {
+        if (entry) next[entry[0]] = entry[1]
+      }
+      setUnitSopByUnitId(next)
+    }
+    void load()
+    return () => {
+      isCurrent = false
+    }
+  }, [open, caseId, assignedSopKey, sopRefreshTick, getSopUnit])
 
   // --- Per-officer signals (workload, assigned cases, ETA/TTL) ---------------
   // Workload and assigned cases now arrive EMBEDDED in the roster response
@@ -871,8 +915,11 @@ export default function AssignOfficerModal({
                         const officerPhoto = userInfoIndex.get(officer.username)?.photo
                           ?? (officer.photo?.trim() || null)
                         // SLA pause state of THIS unit on THIS case (only assigned rows have any).
-                        const slaUnitEvents = slaAllowed && isAssignedToCase
-                          ? readUnitSlaEvents(readPauseResumeEvents(caseData?.pauseResume), officer.unitId)
+                        // From the unit's own SOPUnit payload (the case payload is the case flag
+                        // history and its rows do not identify a unit).
+                        const unitSop = unitSopByUnitId[officer.unitId]
+                        const slaUnitEvents = slaAllowed && isAssignedToCase && unitSop
+                          ? readPauseResumeEvents(unitSop.pauseResume)
                           : []
                         const slaUnitPaused = readSlaPaused(slaUnitEvents)
                         const slaNowMs = Date.now()
@@ -934,7 +981,7 @@ export default function AssignOfficerModal({
                             </div>
                             {slaAllowed && (
                               <div className="w-44 shrink-0 px-2 flex flex-col items-center justify-center gap-1">
-                                {isAssignedToCase && (
+                                {isAssignedToCase && unitSop && (
                                   <>
                                     {slaUnitPaused && slaSummary.pausedMs < 1000 && (
                                       <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">

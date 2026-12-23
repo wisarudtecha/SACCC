@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogHeader } from "@/core/components/ui/dialog/dialog"
 import { useGetUserByUserNameForCaseInfoQuery } from "@/core/store/api/userApi"
 import { mapSopToOrderedProgress, type SlaPauseControls } from "./sopStepTranForm"
-import { readPauseResumeEvents, readSlaPauseState, readSopUnitSlaEvents } from "./slaPauseResume"
+import { readPauseResumeEvents, readSlaPauseState } from "./slaPauseResume"
 import { useMemo } from "react"
 import { DialogTitle } from "@radix-ui/react-dialog"
 import ProgressStepPreviewUnit from "./activityTimeline/officerActivityTimeline"
@@ -33,14 +33,14 @@ export default function OfficerDataModal({
     const { t, language } = useTranslation();
     const permissions = usePermissions();
     const progressSteps = useMemo(() => {
-        // `officer.Sop` is the unit's own SOP (SOPUnit): pass the unit so its
-        // pause/resume events are scoped to this unit's windows.
-        return mapSopToOrderedProgress(officer.Sop, language, { unitId: officer.unit.unitId });
+        // `officer.Sop` is the unit's own SOP (SOPUnit): its pauseResume list is
+        // already backend-scoped to this unit's flag history.
+        return mapSopToOrderedProgress(officer.Sop, language);
     }, [officer]);
-    // The unit's own pause/resume scope (SOPUnit list; the contract labels its rows).
+    // SOPUnit.pauseResume is the unit's own flag history (case-wide rows + its rows).
     const slaPauseState = useMemo(() => {
         const events = readPauseResumeEvents(officer.Sop?.pauseResume);
-        return readSlaPauseState(readSopUnitSlaEvents(events, officer.unit.unitId));
+        return readSlaPauseState(events);
     }, [officer]);
     const deptComStn = useMemo(() =>
         JSON.parse(localStorage.getItem("DeptCommandStations") ?? "[]") as DepartmentCommandStationDataMerged[], []

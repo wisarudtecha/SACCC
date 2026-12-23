@@ -5133,7 +5133,8 @@
         "customer_reply": "客户回复",
         "unit_event": "单位事件",
         "pause_event": "暂停事件",
-        "resume_event": "恢复事件"
+        "resume_event": "恢复事件",
+        "case_cancel": "案件已取消"
       },
       "target": {
         "case": "案件 {{caseId}}"

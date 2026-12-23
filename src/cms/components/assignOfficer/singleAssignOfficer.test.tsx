@@ -87,12 +87,33 @@ const OFFICER = {
   skillLists: [],
 } as unknown as Unit;
 
-const slaState = vi.hoisted(() => ({
-  pauseCalls: [] as unknown[],
-  resumeCalls: [] as unknown[],
-  pauseResult: { status: "0", msg: "success", data: null } as unknown,
-  resumeResult: { status: "0", msg: "success", data: null } as unknown,
-}));
+const slaState = vi.hoisted(() => {
+  const state: {
+    pauseCalls: unknown[];
+    resumeCalls: unknown[];
+    pauseResult: unknown;
+    resumeResult: unknown;
+    // Per-unit SOP payloads the picker's lazy SOPUnit query returns (by unitId).
+    sopByUnit: Record<string, unknown>;
+    // Stable trigger (RTK lazy triggers are stable; a new function each render
+    // would re-run the picker's effect and cancel its own load).
+    getSopUnit: (params: { caseId: string; unitId: string }) => unknown;
+  } = {
+    pauseCalls: [],
+    resumeCalls: [],
+    pauseResult: { status: "0", msg: "success", data: null },
+    resumeResult: { status: "0", msg: "success", data: null },
+    sopByUnit: {},
+    getSopUnit: () => undefined,
+  };
+  state.getSopUnit = (params) => {
+    const response = { data: state.sopByUnit[params.unitId] ?? null };
+    const promise = Promise.resolve(response) as Promise<typeof response> & { unwrap: () => Promise<typeof response> };
+    promise.unwrap = () => Promise.resolve(response);
+    return promise;
+  };
+  return state;
+});
 
 vi.mock("@/cms/store/api/dispatch", () => ({
   useGetUnitQuery: () => ({
@@ -114,6 +135,9 @@ vi.mock("@/cms/store/api/dispatch", () => ({
       return { unwrap: () => Promise.resolve(slaState.resumeResult) };
     },
   ],
+  // The picker now reads each assigned unit's own SOPUnit list for its flag history
+  // (real SOPCase.pauseResume rows carry no unitId; it is the CASE flag history).
+  useLazyGetSopUnitQuery: () => [slaState.getSopUnit],
 }));
 
 // The roster carries no person name, so the modal resolves each row's username
@@ -202,6 +226,7 @@ beforeEach(() => {
   slaState.resumeCalls.length = 0;
   slaState.pauseResult = { status: "0", msg: "success", data: null };
   slaState.resumeResult = { status: "0", msg: "success", data: null };
+  slaState.sopByUnit = {};
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -322,14 +347,20 @@ describe("AssignOfficerModal — the org's assignment mode (Plan 2)", () => {
 
 describe("AssignOfficerModal — SLA pause / resume on assigned rows", () => {
   const SLA_HEADER = "case.assign_officer_modal.sla";
+  // Real staging row shape: NO unitId; a unit action has unitStatus non-null.
   const PAUSED_UNIT_EVENT = {
     type: "pause",
-    owner: "apiwat.jane",
+    owner: "watee.tha",
     source: "pause-event",
     timestamp: 1_797_915_847,
     caseStatus: "S003",
     unitStatus: "S003",
-    unitId: "unit-1",
+  };
+  const RESUME_UNIT_EVENT = {
+    ...PAUSED_UNIT_EVENT,
+    type: "resume",
+    source: "resume-event",
+    timestamp: 1_797_915_999,
   };
 
   const withPauses = (pauseResume: unknown[]) => ({
@@ -339,19 +370,29 @@ describe("AssignOfficerModal — SLA pause / resume on assigned rows", () => {
     pauseResume,
   }) as never;
 
+  const flushSopLoad = async () => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  };
+
   it("shows no SLA header or button when the host does not allow it", async () => {
-    await mount({ sopUnitLists: [{ unitId: "unit-1" }], caseData: withPauses([PAUSED_UNIT_EVENT]) });
+    await mount({ sopUnitLists: [{ unitId: "unit-1" }], caseData: withPauses([]) });
 
     expect(pageText()).not.toContain(SLA_HEADER);
     expect(pageText()).not.toContain("case.sla.action.");
   });
 
-  it("assigned row shows the paused badge + Resume for its own unit, and the header names the column", async () => {
+  it("assigned row shows paused chip + Resume from its own SOPUnit list (not the case history), header names the column", async () => {
+    // Backend: Pause/Resume Unit also sets the CASE flag; each unit's own list is SOPUnit.
+    // The picker must read the unit's SOPUnit payload (case rows carry no unitId).
+    slaState.sopByUnit["unit-1"] = { pauseResume: [PAUSED_UNIT_EVENT] };
     await mount({
       canManageSla: true,
       sopUnitLists: [{ unitId: "unit-1" }],
-      caseData: withPauses([PAUSED_UNIT_EVENT]),
+      caseData: withPauses([]),
     });
+    await flushSopLoad();
 
     const text = pageText();
     expect(text).toContain(SLA_HEADER);
@@ -363,15 +404,15 @@ describe("AssignOfficerModal — SLA pause / resume on assigned rows", () => {
     expect(text).toContain("case.sla.paused_duration");
   });
 
-  it("a case-level pause and another unit's pause never mark this unit paused", async () => {
+  it("a paused CASE history alone does not mark the unit paused — the picker reads that unit's SOPUnit list", async () => {
+    slaState.sopByUnit["unit-1"] = { pauseResume: [PAUSED_UNIT_EVENT, RESUME_UNIT_EVENT] };
     await mount({
       canManageSla: true,
       sopUnitLists: [{ unitId: "unit-1" }],
-      caseData: withPauses([
-        { ...PAUSED_UNIT_EVENT, unitId: null },
-        { ...PAUSED_UNIT_EVENT, unitId: "unit-2" },
-      ]),
+      // Case flag history says paused, but this unit's own list ends with resume.
+      caseData: withPauses([PAUSED_UNIT_EVENT]),
     });
+    await flushSopLoad();
 
     const text = pageText();
     expect(text).toContain(SLA_HEADER);
@@ -391,14 +432,45 @@ describe("AssignOfficerModal — SLA pause / resume on assigned rows", () => {
     expect(pageText()).not.toContain("case.sla.status.paused");
   });
 
+  it("paused unit's Resume sends resume-event { caseId, unitId } via the resume mutation", async () => {
+    slaState.sopByUnit["unit-1"] = { pauseResume: [PAUSED_UNIT_EVENT] };
+    await mount({
+      canManageSla: true,
+      sopUnitLists: [{ unitId: "unit-1" }],
+      caseData: withPauses([]),
+      onSlaChanged: vi.fn(async () => {}),
+    });
+    await flushSopLoad();
+
+    const trigger = Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => button.textContent === "case.sla.action.resume");
+    expect(trigger).toBeTruthy();
+    await act(async () => {
+      trigger!.click();
+    });
+    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
+      .filter((button) => button.textContent === "case.sla.action.resume")
+      .pop();
+    expect(confirm).toBeTruthy();
+    await act(async () => {
+      confirm!.click();
+      await Promise.resolve();
+    });
+
+    expect(slaState.resumeCalls).toEqual([{ caseId: "case-1", unitId: "unit-1" }]);
+    expect(slaState.pauseCalls).toEqual([]);
+  });
+
   it("confirming Pause SLA sends { caseId, unitId } and awaits the host refresh", async () => {
     const onSlaChanged = vi.fn(async () => {});
+    slaState.sopByUnit["unit-1"] = { pauseResume: [] };
     await mount({
       canManageSla: true,
       sopUnitLists: [{ unitId: "unit-1" }],
       caseData: withPauses([]),
       onSlaChanged,
     });
+    await flushSopLoad();
 
     const trigger = Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
       .find((button) => button.textContent === "case.sla.action.pause");

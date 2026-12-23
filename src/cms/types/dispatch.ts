@@ -118,15 +118,19 @@ export type SlaPauseResumeAction = "pause" | "resume";
 /**
  * One pause / resume SLA entry from `SOPCase.pauseResume` / `SOPUnit.pauseResume`.
  *
- * What is VERIFIED: the mutation input (`CaseSlaEventInput { caseId: String!, unitId: String }`,
- * staged schema introspected 2026-12-23) and that the SOP `data` field is the opaque `JSON`
- * scalar — so this response shape cannot be introspected and is the contract agreed with the
- * backend (the sample in `src/cms/mocks/caseUnitPauseResumeCURL.sh`):
- * - `timestamp` is Unix SECONDS (`1797915847` ≈ 2026-12-22), not milliseconds;
- * - `SOPCase.pauseResume` carries EVERY event of the case — unit-scoped events carry
- *   `unitId`, case-level events have it absent/null; a case-level pause cascade emits
- *   unit events with `unitId`;
+ * What is VERIFIED (staging, 2026-12-23): the mutation input
+ * (`CaseSlaEventInput { caseId: String!, unitId: String }`) by introspection, and the real
+ * `pauseResume` payload by authenticated reads on staging cases:
+ * - `timestamp` is Unix SECONDS (`1797915847` ≈ 2026-12-22);
+ * - rows carry NO `unitId`. Real rows are `{ type, owner?, source?, timestamp, caseStatus?,
+ *   unitStatus? }` — older rows can even be `{ type, timestamp }` only. A unit-scoped row is
+ *   marked by `unitStatus != null` and still names no unit, so a scope is never derived by
+ *   filtering on a unit id: `SOPCase.pauseResume` is the case flag's whole history and
+ *   `SOPUnit.pauseResume` is already filtered by the backend to that unit's history;
+ * - `source` values observed: `customer-reply`, `unit-event`, `pause-event`, `resume-event`,
+ *   `case-cancel`;
  * - `type` is `"pause" | "resume"` today; an unknown value is kept and rendered raw.
+ * `unitId` is kept on the type only as an optional future field; nothing filters on it.
  */
 export interface SlaPauseResumeEvent {
     type: string;
@@ -136,6 +140,7 @@ export interface SlaPauseResumeEvent {
     timestamp: number;
     caseStatus: string | null;
     unitStatus: string | null;
+    /** Not present in the real staging payload (kept optional for forward compatibility only). */
     unitId?: string | null;
 }
 

@@ -4,19 +4,30 @@
 // network or a DOM. The parts that touch the SOP's time arithmetic live in
 // `slaPauseAccounting.ts`; this file owns:
 //   * reading `pauseResume` rows (tolerant, never loses a valid row),
-//   * scoping events to a case (no `unitId`) or one unit (`unitId` match),
-//   * deriving "paused now" from the NEWEST event (no separate backend flag),
+//   * deriving "paused now" from the NEWEST row of a scope's own list,
 //   * building the mutation payload (`{caseId}` for case scope — the `unitId`
 //     KEY must be absent, and `{caseId, unitId}` for unit scope),
 //   * reading the mutation verdict (an HTTP-style status such as "401" is
 //     `"unknown"` to `readEnvelopeStatus`, so it is promoted to failed here),
 //   * formatting (event time from SECOND-unix, source / status labels, toasts).
 //
-// Contract facts (2026-12-23): `CaseSlaEvent.PauseCaseSlaEvent` /
-// `ResumeCaseSlaEvent(input: CaseSlaEventInput!)` verified by staging
-// introspection; `SOPCase.pauseResume` carries every event of the case, unit
-// events carry `unitId`; `timestamp` is Unix SECONDS; the backend does NOT move
-// paused time out of its durations — the frontend does (slaPauseAccounting).
+// Contract facts (verified against staging on 2026-12-23):
+//   * `CaseSlaEvent.PauseCaseSlaEvent` / `ResumeCaseSlaEvent(input:
+//     CaseSlaEventInput!)`, input `{caseId: String!, unitId: String}`;
+//   * `pauseResume` rows carry NO `unitId` in the real payload. A row is
+//     `{type, owner?, source?, timestamp, caseStatus?, unitStatus?}`; a unit
+//     action has `unitStatus != null` yet still names no unit;
+//   * each payload's list is already the flag history of THAT record:
+//     - backend rules: Pause/Resume Case set the case flag + all units; Pause/
+//       Resume Unit ALSO set the CASE flag + only the acting unit; customer
+//       reply = Pause Case; unit workflow = Resume Unit; close/cancel = Resume
+//       Case. So every action appears in `SOPCase.pauseResume` (the case flag
+//       history) and `SOPUnit.pauseResume` is backend-scoped to that unit
+//       (case-wide rows + its own unit rows, other units' rows excluded);
+//   * therefore NEVER filter rows by a `unitId` field — there is none, and a
+//     unit action still changes the case flag;
+//   * `timestamp` is Unix SECONDS; the backend does NOT move paused time out of
+//     its durations — the frontend does (slaPauseAccounting).
 import type {
     CaseSlaEventInput,
     CaseSop,
@@ -49,7 +60,8 @@ export const SLA_EVENT_SOURCE_KEYS: Readonly<Record<string, string>> = {
     "customer-reply": "case.sla.source.customer_reply",
     "unit-event": "case.sla.source.unit_event",
     "pause-event": "case.sla.source.pause_event",
-    "resume-event": "case.sla.source.resume_event"
+    "resume-event": "case.sla.source.resume_event",
+    "case-cancel": "case.sla.source.case_cancel"
 };
 
 export type SlaScope = { unitId?: string | null };
@@ -123,35 +135,12 @@ export function readPauseResumeEvents(value: unknown): SlaPauseResumeEvent[] {
     return events;
 }
 
-/** Case-level events only: rows with no `unitId`. */
-export function readCaseSlaEvents(events: readonly SlaPauseResumeEvent[]): SlaPauseResumeEvent[] {
-    return events.filter((event) => !nonEmptyString(event.unitId));
-}
-
-/** Strict unit scope — rows whose `unitId` equals this unit. Used on `SOPCase` data (incl. the picker). */
-export function readUnitSlaEvents(
-    events: readonly SlaPauseResumeEvent[],
-    unitId: string
-): SlaPauseResumeEvent[] {
-    const wanted = unitId.trim();
-    if (!wanted) {
-        return [];
-    }
-    return events.filter((event) => nonEmptyString(event.unitId) === wanted);
-}
-
-/**
- * For a `SOPUnit` payload: the list is already that unit's own SOP. When rows
- * carry a `unitId` (the contract) keep only this unit's; when none does, the
- * whole list belongs to the unit (never discard it).
- */
-export function readSopUnitSlaEvents(
-    events: readonly SlaPauseResumeEvent[],
-    unitId: string
-): SlaPauseResumeEvent[] {
-    const labelled = events.some((event) => nonEmptyString(event.unitId) !== null);
-    return labelled ? readUnitSlaEvents(events, unitId) : [...events];
-}
+// NOTE: there is deliberately no scope filter here. Every scope's payload is
+// already the flag history the backend publishes for that record (see the
+// header): `SOPCase.pauseResume` = the CASE flag history, `SOPUnit.pauseResume`
+// = backend-filtered to that unit. Real rows carry no `unitId` (verified), and a
+// unit action still sets the case flag, so filtering by `unitId` would both
+// match nothing and drop rows that legitimately move the case flag.
 
 /**
  * The newest event by `timestamp`. Equal timestamps go to the LATER element of

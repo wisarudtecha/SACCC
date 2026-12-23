@@ -54,11 +54,9 @@ import { useCaseSlaPauseResume } from "./useCaseSlaPauseResume"
 import {
     canToggleSlaOnCase,
     formatSlaToggleToast,
-    readCaseSlaEvents,
     readPauseResumeEvents,
     readSlaPaused,
     readSlaPauseState,
-    readSopUnitSlaEvents,
     SLA_PAUSE_PERMISSION,
     type SlaScope
 } from "./slaPauseResume"
@@ -196,7 +194,9 @@ const OfficerItem = memo(({
     // paused, the chip shows the SAME "Paused N" chip as the SOP (button-sized so
     // it matches the other buttons on this row) instead of the plain "SLA paused".
     const unitSla = useMemo(() => {
-        const events = readSopUnitSlaEvents(readPauseResumeEvents(officer.Sop?.pauseResume), officer.unit.unitId)
+        // `officer.Sop` is the SOPUnit payload: its own pauseResume list is the
+        // backend-scoped unit flag history (includes case-wide rows).
+        const events = readPauseResumeEvents(officer.Sop?.pauseResume)
         const nowMs = Date.now()
         const summary = summarizeWindowPauses(toPauseIntervals(events), { startMs: null, endMs: nowMs, nowMs })
         return { paused: readSlaPaused(events), summary }
@@ -589,8 +589,10 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
         [toggleSla]
     );
 
+    // SOPCase.pauseResume is the CASE flag history (every case/unit action updates
+    // the case flag per the backend process) — newest row decides, no unit-id filter.
     const slaCasePauseState = useMemo(
-        () => readSlaPauseState(readCaseSlaEvents(readPauseResumeEvents(sopData?.data?.pauseResume))),
+        () => readSlaPauseState(readPauseResumeEvents(sopData?.data?.pauseResume)),
         [sopData?.data?.pauseResume]
     );
     const slaCaseTargetLabel = t("case.sla.target.case", {

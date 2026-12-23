@@ -11,14 +11,11 @@ import {
     formatSlaToggleToast,
     latestSlaEvent,
     nextSlaAction,
-    readCaseSlaEvents,
     readPauseResumeEvents,
     readSlaFailureMessage,
     readSlaMutationOutcome,
     readSlaPaused,
     readSlaPauseState,
-    readSopUnitSlaEvents,
-    readUnitSlaEvents,
     resolveSlaEventSource,
     resolveSlaStatusLabel,
     slaScopeKey,
@@ -77,31 +74,32 @@ describe("readPauseResumeEvents", () => {
     });
 });
 
-describe("event scoping", () => {
-    const events = [
-        event({ timestamp: 1, unitId: null }),                 // case level
-        event({ timestamp: 2, unitId: "UNIT-001", type: "resume" }),
-        event({ timestamp: 3, unitId: "UNIT-002", type: "pause" }),
-        event({ timestamp: 4, unitId: "UNIT-001", type: "pause" })
+describe("event scope = the payload's own list (no unitId filter)", () => {
+    // Backend rules (2026-12-23): Pause/Resume Case -> case flag + all units;
+    // Pause/Resume Unit -> case flag + acting unit only; customer reply = Pause
+    // Case; unit workflow = Resume Unit; close/cancel = Resume Case. Real rows
+    // carry NO `unitId` (a unit row only has `unitStatus != null`), so neither a
+    // case payload nor a unit payload is filtered by a unit id here.
+    const realRows = [
+        event({ timestamp: 1, unitStatus: null }),                              // case-wide Pause Case
+        event({ timestamp: 2, unitStatus: "S003", type: "resume" }),            // unit action (Resume Unit)
+        event({ timestamp: 3, unitStatus: null, type: "pause" }),               // case-wide customer-reply
+        event({ timestamp: 4, unitStatus: "S004", type: "resume" })             // unit action / workflow
     ];
 
-    it("case level = rows with no unitId", () => {
-        expect(readCaseSlaEvents(events).map((e) => e.timestamp)).toEqual([1]);
+    it("readPauseResumeEvents keeps every row — including unit-scoped rows with no unitId", () => {
+        expect(readPauseResumeEvents(realRows).map((e) => e.timestamp)).toEqual([1, 2, 3, 4]);
+        expect(readPauseResumeEvents(realRows).some((e) => "unitId" in e && e.unitId !== null)).toBe(false);
     });
 
-    it("unit level = strict unitId match", () => {
-        expect(readUnitSlaEvents(events, "UNIT-001").map((e) => e.timestamp)).toEqual([2, 4]);
-        expect(readUnitSlaEvents(events, "UNIT-999")).toEqual([]);
-        expect(readUnitSlaEvents(events, "  ")).toEqual([]);
+    it("the newest row of the list decides the flag (a unit action also sets the case flag)", () => {
+        expect(readSlaPaused(readPauseResumeEvents(realRows))).toBe(false); // last is resume (unit action)
+        expect(readSlaPaused(readPauseResumeEvents(realRows.slice(0, 3)))).toBe(true); // last is pause
     });
 
-    it("SOPUnit list with labelled rows is filtered to that unit", () => {
-        expect(readSopUnitSlaEvents(events, "UNIT-002").map((e) => e.timestamp)).toEqual([3]);
-    });
-
-    it("SOPUnit list without any unitId is already that unit's list — kept whole", () => {
-        const unlabelled = [event({ timestamp: 5, unitId: undefined }), event({ timestamp: 6, unitId: undefined })];
-        expect(readSopUnitSlaEvents(unlabelled, "UNIT-001").map((e) => e.timestamp)).toEqual([5, 6]);
+    it("rows that still carry a unitId are NOT filtered out (no scope inference from fields)", () => {
+        const hypothetical = [event({ timestamp: 5, unitId: "UNIT-001", unitStatus: "S003" })];
+        expect(readPauseResumeEvents(hypothetical)).toHaveLength(1);
     });
 });
 
@@ -263,8 +261,9 @@ describe("labels", () => {
 
     it("maps the four known sources and shows an unknown source raw", () => {
         expect(Object.keys(SLA_EVENT_SOURCE_KEYS)).toEqual([
-            "customer-reply", "unit-event", "pause-event", "resume-event"
+            "customer-reply", "unit-event", "pause-event", "resume-event", "case-cancel"
         ]);
+        expect(resolveSlaEventSource("case-cancel", t)).toBe("[case.sla.source.case_cancel]");
         expect(resolveSlaEventSource("customer-reply", t)).toBe("[case.sla.source.customer_reply]");
         expect(resolveSlaEventSource("Pause-Event", t)).toBe("[case.sla.source.pause_event]");
         expect(resolveSlaEventSource("sla-webhook", t)).toBe("sla-webhook");
