@@ -3757,3 +3757,35 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   <div className="absolute top-1 left-0 w-0 z-20 flex flex-col items-center">...</div>
   // vertical connector stack: absolute inset-0 flex flex-col items-center justify-center
   ```
+
+### A `z-index` on a `position: fixed` child does not escape its ancestor's stacking context
+- **Date:** 2026-12-23
+- **Mistake:** After removing `translate` (so the SLA confirmation modal was viewport-sized), it was
+  still covered by the sticky SuperTopbar and by the red "Overdue"/"เกินกำหนด" pill. The modal's
+  own computed z-index was 99999, but its parent was the stepper's overlay stack
+  (`absolute ... z-20`) — a stacking context — so the whole modal painted at level 20: below the
+  SuperTopbar (`z-9999`) and below the next step's overlay stack (same `z-20`, later in DOM).
+- **Root Cause:** `z-index` only competes among siblings inside the SAME stacking context. Any
+  ancestor with a z-index (or transform/translate/filter/contain) seals its descendants. Raising the
+  modal's z-index further cannot help; it has to leave that ancestor.
+- **Correct Behavior:** `SlaPauseToggleButton` portals `ConfirmationModal` to `document.body` inside
+  `<div class="relative z-[200000] pointer-events-auto">` — above the SuperTopbar (9999) and Radix
+  dialogs (100000) — WHEN NOT inside `[role="dialog"]`. Inside a Radix dialog (OfficerDataModal,
+  assignment picker) it stays inline: the dialog already is a high stacking context and portaling
+  out would land the modal under the dialog's `aria-hidden` / body pointer-events lock and outside
+  its focus trap. Detection at click time: `rootRef.current?.closest('[role="dialog"]')`.
+- **Prevention Rule:** Before "fixing" a covered dialog by raising its z-index, walk up to the first
+  ancestor that creates a stacking context (`z-index !== auto`, `transform/translate`, `filter`,
+  `opacity < 1`, `contain`, `isolation`). Either portal the dialog to body (and, inside Radix modals,
+  keep it inline for aria/focus) or remove the ancestor's context. Verify with
+  `elementFromPoint` at the covering element's centre + full-rect measurement in the REAL app, not
+  just a harness: the reported bug here only appeared with the real SuperTopbar and the real Overdue
+  pill from the next SOP step.
+- **Example (staging E2E, token supplied by requester, never written to disk):**
+  ```text
+  before fix: .modal z=99999 but parent class "... z-20 ..."  -> header z-9999 & second overlay stack on top
+  after fix : modal parent <div class="relative z-[200000] pointer-events-auto"> on body
+              .modal rect [0,0,1920,889], card [736,357,448,176]
+              elementFromPoint(SuperTopbar centre) -> modal backdrop
+              elementFromPoint(Overdue pill centre) -> inside modal
+  ```

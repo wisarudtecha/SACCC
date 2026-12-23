@@ -70,24 +70,30 @@ describe("SlaPauseToggleButton", () => {
         expect(onConfirm).not.toHaveBeenCalled();
 
         await click(buttons()[0]);
-        expect(container.textContent).toContain("case.sla.confirm.pause_title(D1)");
-        expect(container.textContent).toContain("case.sla.confirm.pause_detail(D1)");
-        const dialog = container.querySelector(".modal");
+        const dialog = document.querySelector(".modal");
         expect(dialog).not.toBeNull();
+        // Outside a Radix dialog the modal is PORTALED to body inside its own
+        // high stacking context (above the SuperTopbar z-9999 and above the
+        // stepper overlay stacks' z-20, whose Overdue badge used to cover it).
+        expect(container.querySelector(".modal")).toBeNull();
+        const portalRoot = dialog?.parentElement;
+        expect(portalRoot?.parentElement).toBe(document.body);
+        expect(portalRoot?.className).toContain("z-[200000]");
+        expect(document.body.textContent).toContain("case.sla.confirm.pause_title(D1)");
+        expect(document.body.textContent).toContain("case.sla.confirm.pause_detail(D1)");
         // Regression (2026-12-23): a translated ancestor is the containing block for
-        // `position: fixed`, which shrank this dialog to the overlay stack's tiny
-        // box. The stepper stacks must never carry a transform/translate class.
+        // `position: fixed`, which shrank this dialog to the overlay stack's tiny box.
         expect(dialog?.closest('[class*="translate"]')).toBeNull();
         expect(dialog?.closest('[class*="transform"]')).toBeNull();
 
         // the dialog's confirm button is rendered after the trigger button
-        const confirm = Array.from(container.querySelectorAll("button"))
+        const confirm = Array.from(dialog?.querySelectorAll("button") ?? [])
             .filter((button) => button.textContent === "case.sla.action.pause")
             .pop();
         expect(confirm).toBeTruthy();
         await click(confirm!);
         expect(onConfirm).toHaveBeenCalledWith("pause");
-        expect(container.querySelector(".modal")).toBeNull();
+        expect(document.querySelector(".modal")).toBeNull();
     });
 
     it("paused: shows Resume SLA and confirms 'resume'", async () => {
@@ -96,14 +102,35 @@ describe("SlaPauseToggleButton", () => {
 
         expect(container.textContent).toBe("case.sla.action.resume");
         await click(buttons()[0]);
-        expect(container.textContent).toContain("case.sla.confirm.resume_title(UNIT-001)");
-        const confirm = Array.from(container.querySelectorAll("button"))
+        const dialog = document.querySelector(".modal");
+        expect(dialog).not.toBeNull();
+        expect(dialog?.textContent).toContain("case.sla.confirm.resume_title(UNIT-001)");
+        const confirm = Array.from(dialog?.querySelectorAll("button") ?? [])
             .filter((button) => button.textContent === "case.sla.action.resume")
             .pop();
         expect(confirm).toBeTruthy();
         await click(confirm!);
 
         expect(onConfirm).toHaveBeenCalledWith("resume");
+    });
+
+    it("inside a Radix-style role=dialog the dialog stays INLINE (no portal)", async () => {
+        const onConfirm = vi.fn();
+        await mount(
+            <div role="dialog">
+                <SlaPauseToggleButton paused={false} pending={false} targetLabel="D1" onConfirm={onConfirm} />
+            </div>
+        );
+
+        await click(buttons()[0]);
+        const dialog = container.querySelector(".modal");
+        expect(dialog).not.toBeNull();
+        // Inline keeps the confirm dialog inside the Radix dialog's aria tree and
+        // focus trap (portaling out would land it under aria-hidden/pointer lock).
+        expect(container.contains(dialog)).toBe(true);
+        expect(dialog?.closest('[role="dialog"]')).not.toBeNull();
+        expect(dialog?.closest('[class*="z-[200000]"]')).toBeNull();
+        expect(dialog?.closest('[class*="translate"]')).toBeNull();
     });
 
     it("pending disables the button and shows the pending label", async () => {
@@ -113,7 +140,7 @@ describe("SlaPauseToggleButton", () => {
         expect(container.textContent).toContain("case.sla.pending");
         expect(buttons()[0].disabled).toBe(true);
         await click(buttons()[0]);
-        expect(container.textContent).not.toContain("case.sla.confirm.pause_title");
+        expect(document.body.textContent).not.toContain("case.sla.confirm.pause_title");
     });
 });
 
@@ -373,11 +400,15 @@ describe("case SOP stepper (Option D)", () => {
             .find((button) => button.textContent === "case.sla.action.resume");
         expect(trigger).toBeTruthy();
         await click(trigger!);
-        const dialog = container.querySelector(".modal");
+        const dialog = document.querySelector(".modal");
         expect(dialog).not.toBeNull();
+        // Portaled to body in a z-[200000] stacking context (above SuperTopbar and
+        // the neighbouring step's Overdue badge), with no translate ancestor.
+        expect(container.querySelector(".modal")).toBeNull();
+        expect(dialog?.parentElement?.className).toContain("z-[200000]");
         expect(dialog?.closest('[class*="translate"]')).toBeNull();
         expect(dialog?.closest('[class*="transform"]')).toBeNull();
-        expect(container.textContent).toContain("case.sla.confirm.resume_title(D1)");
+        expect(document.body.textContent).toContain("case.sla.confirm.resume_title(D1)");
     });
 });
 
@@ -431,10 +462,12 @@ describe("unit SOP stepper (Option D, overlay on the line)", () => {
             .find((button) => button.textContent === "case.sla.action.resume");
         expect(trigger).toBeTruthy();
         await click(trigger!);
-        const dialog = container.querySelector(".modal");
+        const dialog = document.querySelector(".modal");
         expect(dialog).not.toBeNull();
+        expect(container.querySelector(".modal")).toBeNull();
+        expect(dialog?.parentElement?.className).toContain("z-[200000]");
         expect(dialog?.closest('[class*="translate"]')).toBeNull();
         expect(dialog?.closest('[class*="transform"]')).toBeNull();
-        expect(container.textContent).toContain("case.sla.confirm.resume_title(UNIT-001)");
+        expect(document.body.textContent).toContain("case.sla.confirm.resume_title(UNIT-001)");
     });
 });
