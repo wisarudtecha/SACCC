@@ -5678,7 +5678,9 @@
       "case": "案件",
       "date": "日期",
       "description": "说明",
-      "body": "邮件内容"
+      "body": "邮件内容",
+      "expand": "展开",
+      "collapse": "收起"
     },
     "status": {
       "pending": "等待发送",

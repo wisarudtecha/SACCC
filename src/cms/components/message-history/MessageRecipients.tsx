@@ -21,9 +21,16 @@ export interface MessageRecipientsProps {
   value: string;
   /** Visually emphasises the party this folder is about (From in Inbox, To in Sent). */
   emphasize?: boolean;
+  /** Inline control rendered right after the value (e.g. the disclosure arrow on the To row). */
+  trailing?: React.ReactNode;
 }
 
-const MessageRecipients: React.FC<MessageRecipientsProps> = ({ labelKey, value, emphasize = false }) => {
+const MessageRecipients: React.FC<MessageRecipientsProps> = ({
+  labelKey,
+  value,
+  emphasize = false,
+  trailing
+}) => {
   const { t } = useTranslation();
   const shown = displayOrDash(value);
 
@@ -39,6 +46,7 @@ const MessageRecipients: React.FC<MessageRecipientsProps> = ({ labelKey, value, 
         }`}
       >
         {shown}
+        {trailing && <span className="ms-1 inline-flex align-middle">{trailing}</span>}
       </span>
     </div>
   );

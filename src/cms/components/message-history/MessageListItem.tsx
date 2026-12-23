@@ -9,6 +9,7 @@
 //   - Sent: the first recipient leads, with a "+N" count for the rest.
 // A status badge appears for Sent only: the Inbound status has no confirmed meaning.
 import React from "react";
+import { Mail } from "lucide-react";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import type { CaseMessageHistoryItem, MessageFolder } from "@/cms/types/caseMessage";
 import {
@@ -41,6 +42,7 @@ const MessageListItem: React.FC<MessageListItemProps> = ({ item, folder, selecte
   const caseId = displayOrDash(item.caseId);
   // "email" today; an unknown channel renders itself, and a blank one renders nothing.
   const channelLabel = readChannelLabel(item.channel, t);
+  const isEmailChannel = item.channel.trim().toLowerCase() === "email";
 
   // The accessible name spells out what the row says, so a screen reader hears a whole row
   // rather than a bare sender. It must include the STATUS and the CHANNEL: `aria-label` replaces
@@ -71,7 +73,18 @@ const MessageListItem: React.FC<MessageListItemProps> = ({ item, folder, selecte
         }`}
       >
         <span className="flex items-start justify-between gap-2">
-          <span className="min-w-0 truncate font-semibold text-gray-900 dark:text-white">{party}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            {isEmailChannel && (
+              <Mail
+                data-testid="message-list-channel-icon"
+                className="h-3.5 w-3.5 shrink-0 text-gray-400 dark:text-gray-500"
+                aria-hidden="true"
+              />
+            )}
+            <span className="min-w-0 truncate text-sm font-semibold text-gray-900 dark:text-white">
+              {party}
+            </span>
+          </span>
           <span className="flex shrink-0 items-center gap-1">
             {extraRecipients > 0 && (
               <span
@@ -85,10 +98,10 @@ const MessageListItem: React.FC<MessageListItemProps> = ({ item, folder, selecte
           </span>
         </span>
 
-        <span className="min-w-0 truncate text-sm text-gray-700 dark:text-gray-200">{subject}</span>
+        <span className="min-w-0 truncate text-xs text-gray-500 dark:text-gray-400">{subject}</span>
 
         <span className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-          {channelLabel !== "" && (
+          {channelLabel !== "" && !isEmailChannel && (
             <>
               <span className="rounded-full bg-gray-100 px-1.5 py-0.5 dark:bg-white/10">
                 {channelLabel}

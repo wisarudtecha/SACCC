@@ -115,8 +115,14 @@ const MessageHistoryWorkspace: React.FC<MessageHistoryWorkspaceProps> = ({
 
   const paneCap = layout === "modal" ? "max-h-[calc(85vh-10rem)]" : "max-h-[70vh]";
 
+  // The list pane owns a full height of its own (not the detail pane's) so the pagination footer
+  // is pinned to its bottom even when there are only a few rows. The detail pane stays content-sized
+  // and capped, so the two panes remain independent. In the dialog the height leaves room for the
+  // dialog chrome (padding, header, tabs, gaps and the footer padding) inside its `85vh` box.
+  const listPaneHeight = layout === "modal" ? "h-[calc(85vh-13rem)]" : "h-[70vh]";
+
   const listPaneClasses =
-    `flex ${paneCap} min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 dark:border-gray-800`;
+    `flex ${listPaneHeight} min-h-0 flex-col overflow-hidden rounded-lg border border-gray-200 dark:border-gray-800`;
 
   const detailPaneClasses =
     `${paneCap} min-h-0 min-w-0 overflow-y-auto overscroll-contain rounded-lg border border-gray-200 dark:border-gray-800`;

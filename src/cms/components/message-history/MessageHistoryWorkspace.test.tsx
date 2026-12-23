@@ -506,13 +506,97 @@ describe("detail", () => {
     if (!pane) {
       throw new Error("no detail pane rendered");
     }
-    // From, To, CC, BCC, Case, Date and Description share one label column.
+    // From, To, CC, BCC and Description share one label column; Case and Date have no label.
     const labels = Array.from(
       pane.querySelectorAll<HTMLElement>(".flex.gap-2.text-sm > span:first-child")
     );
-    expect(labels.length).toBeGreaterThanOrEqual(7);
+    expect(labels.length).toBeGreaterThanOrEqual(5);
     const widths = new Set(labels.map(label => label.className.match(/\bw-\d+\b/)?.[0] ?? ""));
     expect([...widths]).toEqual(["w-24"]);
+  });
+
+  it("shows From and To by default, keeps Date at top right, and collapses CC, BCC and Description", async () => {
+    hookResult = makeResult({
+      items: [message()],
+      selectedId: "5a94eaf9-b796-46c8-b66b-d1fbfa26a54c",
+      detail: message({
+        description: "SMTP detail",
+        data: {
+          ...message().data,
+          cc: ["cc@x.y"],
+          bcc: ["bcc@x.y"]
+        }
+      }),
+      detailState: "ready"
+    });
+    await render();
+
+    // Visible by default: the two parties, the subject, the case link and Date.
+    expect(text()).toContain("message_history.detail.from");
+    expect(text()).toContain("message_history.detail.to");
+
+    // Date is in the info block's summary row alongside From, rendered as text without a label.
+    const date = one<HTMLElement>("[data-testid='message-detail-date']");
+    expect(date).not.toBeNull();
+    expect(date?.textContent?.trim()).not.toBe("");
+    const summaryRow = one<HTMLElement>("[data-testid='message-detail-summary-row']");
+    expect(summaryRow?.contains(date as Node)).toBe(true);
+    expect(summaryRow?.textContent).toContain("message_history.detail.from");
+    expect(summaryRow?.textContent).not.toContain("message_history.detail.date");
+
+    // The extra rows are hidden behind the icon-only disclosure.
+    const extra = one<HTMLElement>("[data-testid='message-detail-extra']");
+    expect(extra).not.toBeNull();
+    expect(extra?.hidden).toBe(true);
+    expect(extra?.contains(date as Node)).toBe(false);
+    const toggle = one<HTMLButtonElement>("[data-testid='message-detail-toggle']");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle?.getAttribute("aria-label")).toBe("message_history.detail.expand");
+    expect(toggle?.textContent).toBe("");
+    expect(toggle?.querySelector("svg")).not.toBeNull();
+    // The arrow sits on the To row, right after the last address.
+    const toRow = toggle?.closest(".flex.gap-2.text-sm");
+    expect(toRow?.textContent).toContain("message_history.detail.to");
+
+    await click(toggle as Element);
+
+    expect(extra?.hidden).toBe(false);
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+    expect(toggle?.getAttribute("aria-label")).toBe("message_history.detail.collapse");
+    expect(toggle?.textContent).toBe("");
+  });
+
+  it("emphasises the Subject label, puts the email icon before it, and inlines status and case id", async () => {
+    hookResult = makeResult({
+      folder: "sent",
+      items: [message({ status: 1 })],
+      selectedId: "5a94eaf9-b796-46c8-b66b-d1fbfa26a54c",
+      detail: message({ status: 1 }),
+      detailState: "ready"
+    });
+    await render();
+
+    const header = one<HTMLElement>("[data-testid='message-detail-pane'] header");
+    expect(header).not.toBeNull();
+    // The mail icon replaces the Email label.
+    const icon = header?.querySelector("[data-testid='message-detail-channel-icon']");
+    expect(icon?.getAttribute("aria-label")).toBe("message_history.channel.email");
+    // Label is bold, the actual subject value is normal weight.
+    const subjectLabel = Array.from(header?.querySelectorAll("span") ?? []).find(span =>
+      (span.textContent ?? "").trim() === "message_history.detail.subject:"
+    );
+    expect(subjectLabel?.className).toContain("font-semibold");
+    const subjectValue = Array.from(header?.querySelectorAll("span") ?? []).find(span =>
+      (span.textContent ?? "").includes("Re: Accident + D261217-00002")
+    );
+    expect(subjectValue?.className).toContain("font-normal");
+    // Status and case id are inline after the subject, inside the heading.
+    const heading = header?.querySelector("h3");
+    expect(heading?.textContent).toContain("message_history.status.sent");
+    expect(heading?.textContent).toContain("D261217-00002");
+    expect(heading?.querySelector("a")).not.toBeNull();
+    // The info block has a visible light-grey background in light mode.
+    expect(one("[data-testid='message-detail-info']")?.className).toContain("bg-gray-100");
   });
 
   it("shows the detail loading state", async () => {
@@ -575,15 +659,24 @@ describe("independent panes", () => {
     await render("", "page");
     const grid = one("[data-testid='message-list-pane']")?.parentElement;
     expect(grid?.className).toContain("md:items-start");
-    // Each pane caps itself and scrolls inside its own bound.
-    expect(one("[data-testid='message-list-pane']")?.className).toContain("max-h-[70vh]");
+    // The list owns a fixed height so its pagination footer stays at the bottom even with few rows;
+    // the detail stays content-sized and capped.
+    expect(one("[data-testid='message-list-pane']")?.className).toContain("h-[70vh]");
     expect(one("[data-testid='message-detail-pane']")?.className).toContain("max-h-[70vh]");
+  });
+
+  it("keeps the pagination pinned to the bottom of a full-height list pane with few rows", async () => {
+    hookResult = makeResult({ items: [message()], totalFiltered: 31, totalPage: 4 });
+    await render("", "page");
+    const pane = one<HTMLElement>("[data-testid='message-list-pane']");
+    expect(pane?.className).toContain("h-[70vh]");
+    expect(pane?.lastElementChild?.tagName).toBe("NAV");
   });
 
   it("keeps the two panes' heights independent inside the dialog too", async () => {
     // The screenshot showed the list box as tall as the detail box with a large empty area under a
     // single row: `h-full` + `items-stretch` made one height out of two. Each pane now sizes to its
-    // own content and caps itself against the dialog's height.
+    // own content and caps itself, and the list keeps its own fixed height for the footer.
     hookResult = makeResult({ items: [message()] });
     await render("D261217-00002", "modal");
     const grid = one("[data-testid='message-list-pane']")?.parentElement;
@@ -592,10 +685,10 @@ describe("independent panes", () => {
 
     const listPane = one("[data-testid='message-list-pane']")?.className ?? "";
     const detailPane = one("[data-testid='message-detail-pane']")?.className ?? "";
-    for (const pane of [listPane, detailPane]) {
-      expect(pane).toContain("max-h-[calc(85vh-10rem)]");
-      expect(pane).not.toContain("h-full");
-    }
+    expect(listPane).toContain("h-[calc(85vh-13rem)]");
+    expect(listPane).not.toContain("h-full");
+    expect(detailPane).toContain("max-h-[calc(85vh-10rem)]");
+    expect(detailPane).not.toContain("h-full");
   });
 
   it("stops each pane's scroll from chaining to the page behind the dialog", async () => {
@@ -628,10 +721,14 @@ describe("independent panes", () => {
 });
 
 describe("channel", () => {
-  it("shows the channel on every list row", async () => {
+  it("shows an email icon on every list row instead of the Email label", async () => {
     hookResult = makeResult({ items: [message({ channel: "email" })] });
     await render();
-    expect(text()).toContain("message_history.channel.email");
+    const row = one<HTMLButtonElement>("[role='list'] li button");
+    expect(row?.querySelector('[data-testid="message-list-channel-icon"]')).not.toBeNull();
+    // The visible label is gone; assistive tech still hears the channel through the row name.
+    expect(row?.textContent ?? "").not.toContain("message_history.channel.email");
+    expect(row?.getAttribute("aria-label")).toContain("message_history.channel.email");
   });
 
   it("shows the raw channel when the catalog has no key for it", async () => {
@@ -640,9 +737,10 @@ describe("channel", () => {
     await render();
     expect(text()).toContain("sms");
     expect(text()).not.toContain("message_history.channel.sms");
+    expect(one("[data-testid='message-list-channel-icon']")).toBeNull();
   });
 
-  it("shows the channel in the detail", async () => {
+  it("shows the channel as an email icon in the detail", async () => {
     hookResult = makeResult({
       items: [message({ id: "m-1", channel: "email" })],
       selectedId: "m-1",
@@ -650,7 +748,9 @@ describe("channel", () => {
       detailState: "ready"
     });
     await render();
-    expect(one("[data-testid='message-detail-pane']")?.textContent).toContain(
+    const icon = one<HTMLElement>("[data-testid='message-detail-channel-icon']");
+    expect(icon?.getAttribute("aria-label")).toBe("message_history.channel.email");
+    expect(one("[data-testid='message-detail-pane']")?.textContent).not.toContain(
       "message_history.channel.email"
     );
   });
