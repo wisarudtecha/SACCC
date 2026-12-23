@@ -64,6 +64,9 @@ import {
 } from "./slaPauseResume"
 import type { SlaPauseControls } from "./sopStepTranForm"
 import { SlaPauseToggleButton } from "./SlaPauseToggleButton"
+import { SlaPauseBreakdown } from "./SlaPauseBreakdown"
+import { summarizeWindowPauses, toPauseIntervals } from "./slaPauseAccounting"
+import { formatTimeDifference } from "@/cms/utils/sla"
 import { stripDisplayOnlyCaseFields } from "@/cms/utils/caseUpdatePayload"
 import TextAreaWithCounter from "@/core/components/form/input/TextAreaWithCounter"
 import { UnitWithSop, Unit, CaseSopUnit, CaseSop, CancelCase, CancelUnit, type SlaPauseResumeAction } from "@/cms/types/dispatch"
@@ -189,11 +192,17 @@ const OfficerItem = memo(({
         unitId: officer.unit.unitId
     })
     // The chip carries only a compact state + button; the unit's full SOP (with
-    // the Option D pause labels and breakdown) lives in OfficerDataModal.
-    const unitSlaPaused = useMemo(() => {
-        const events = readPauseResumeEvents(officer.Sop?.pauseResume)
-        return readSlaPaused(readSopUnitSlaEvents(events, officer.unit.unitId))
+    // the Option D pause labels and breakdown) lives in OfficerDataModal. When
+    // paused, the chip shows the SAME "Paused N" chip as the SOP (button-sized so
+    // it matches the other buttons on this row) instead of the plain "SLA paused".
+    const unitSla = useMemo(() => {
+        const events = readSopUnitSlaEvents(readPauseResumeEvents(officer.Sop?.pauseResume), officer.unit.unitId)
+        const nowMs = Date.now()
+        const summary = summarizeWindowPauses(toPauseIntervals(events), { startMs: null, endMs: nowMs, nowMs })
+        return { paused: readSlaPaused(events), summary }
     }, [officer])
+    const showPausedChip = unitSla.paused && unitSla.summary.pausedMs >= 1000
+    const showPausedBadge = unitSla.paused && !showPausedChip
 
     return (
         <div
@@ -206,7 +215,16 @@ const OfficerItem = memo(({
                     <span className="ml-2 cursor-pointer" onClick={handleOfficerClick}>
                         {identity.label}
                     </span>
-                    {unitSlaPaused && (
+                    {showPausedChip && (
+                        <span className="ml-2 inline-flex">
+                            <SlaPauseBreakdown
+                                size="xxs"
+                                label={t("case.sla.paused_duration", { duration: formatTimeDifference(unitSla.summary.pausedMs, language) })}
+                                intervals={unitSla.summary.intervals}
+                            />
+                        </span>
+                    )}
+                    {showPausedBadge && (
                         <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
                             <span aria-hidden="true">⏸</span>
                             {t("case.sla.status.paused")}
@@ -214,7 +232,7 @@ const OfficerItem = memo(({
                     )}
                 </div>
                 {permissions.hasPermission("case.assign") &&
-                    <div className="flex items-end justify-end">
+                    <div className="flex items-center justify-end">
                         <Button
                             onClick={async () => {
                                 if (hasAction) {
@@ -233,7 +251,7 @@ const OfficerItem = memo(({
                         {canManageSla && onSlaToggle && (
                             <span className="ml-1">
                                 <SlaPauseToggleButton
-                                    paused={unitSlaPaused}
+                                    paused={unitSla.paused}
                                     pending={Boolean(slaPending)}
                                     targetLabel={identity.label}
                                     size="xxs"

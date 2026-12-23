@@ -20,6 +20,7 @@ import { SlaPauseBreakdown } from "./SlaPauseBreakdown";
 import { SlaPauseToggleButton } from "./SlaPauseToggleButton";
 import { SlaPauseCurrentStepControl, SlaPauseDeductedLabel } from "./SlaPauseStepParts";
 import ProgressStepPreview from "./activityTimeline/caseActivityTimeline";
+import ProgressStepPreviewUnit from "./activityTimeline/officerActivityTimeline";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -104,6 +105,18 @@ describe("SlaPauseBreakdown", () => {
     it("renders nothing when there are no intervals", async () => {
         await mount(<SlaPauseBreakdown label="Paused 2m" intervals={[]} />);
         expect(container.innerHTML).toBe("");
+    });
+
+    it("matches the Button height classes when given a button size (xxs), compact by default", async () => {
+        await mount(<SlaPauseBreakdown size="xxs" label="Paused 2m" intervals={intervals()} />);
+        const sized = buttons()[0].className;
+        // Same padding + font size as `<Button size="xxs">` (28px tall); ring, not
+        // border, so the box height equals the adjacent buttons on that row.
+        expect(sized).toContain("px-3 py-1.5 text-xs");
+        expect(sized).not.toContain("border");
+
+        await mount(<SlaPauseBreakdown label="Paused 2m" intervals={intervals()} />);
+        expect(buttons()[0].className).toContain("text-[10.5px]");
     });
 
     it("lists the intervals only after a click, with an open interval labelled, and closes on Escape / outside click", async () => {
@@ -193,6 +206,28 @@ describe("SlaPauseStepParts", () => {
         expect(buttons()[0].textContent).toBe("case.sla.action.resume");
     });
 
+    it("SlaPauseCurrentStepControl: showPausedBadge=false hides the duplicate badge but keeps owner line + button", async () => {
+        await mount(
+            <SlaPauseCurrentStepControl
+                showPausedBadge={false}
+                controls={{
+                    canManage: true,
+                    pending: false,
+                    paused: true,
+                    pausedOwner: "apiwat.jane",
+                    pausedSinceMs: 1_797_915_847_000,
+                    targetLabel: "D1",
+                    onToggle: vi.fn()
+                }}
+            />
+        );
+
+        const text = container.textContent ?? "";
+        expect(text).not.toContain("case.sla.status.paused");
+        expect(text).toContain("case.sla.paused_since(apiwat.jane|");
+        expect(buttons()[0].textContent).toBe("case.sla.action.resume");
+    });
+
     it("SlaPauseCurrentStepControl: no permission → badge only, no button; absent controls → nothing", async () => {
         await mount(
             <SlaPauseCurrentStepControl
@@ -270,5 +305,96 @@ describe("case SOP stepper (Option D)", () => {
         expect(container.textContent).not.toContain("case.sla.status.paused");
         // the completed step's paused label is still shown (history display stays)
         expect(container.textContent).toContain("case.sla.paused_duration(2m)");
+    });
+
+    it("when the current step shows its own Paused chip, the plain 'SLA paused' badge is not repeated", async () => {
+        const currentWithPause: ProgressSteps[] = [
+            { id: "1", title: "รับเรื่อง", completed: true, timeline: { completedAt: "2026-12-22T07:00:00.000Z" } },
+            {
+                id: "2",
+                title: "รับทราบ",
+                completed: false,
+                current: true,
+                sla: 10,
+                timeline: { completedAt: "2026-12-22T07:10:00.000Z" },
+                pause: {
+                    own: {
+                        pausedMs: 2 * MIN,
+                        closedMs: 2 * MIN,
+                        openStartedAtMs: null,
+                        intervals: [{ startMs: 1_797_915_847_000, endMs: 1_797_915_847_000 + 2 * MIN, owner: "u", source: "pause-event" }]
+                    },
+                    elapsed: { pausedMs: 0, closedMs: 0, openStartedAtMs: null, intervals: [] },
+                    effectiveDurationSeconds: 10
+                }
+            },
+            { id: "3", title: "ปิดงาน", completed: false, nextStage: true, sla: 5 }
+        ];
+        await mount(
+            <ProgressStepPreview
+                progressSteps={currentWithPause}
+                slaControls={{
+                    canManage: true,
+                    pending: false,
+                    paused: true,
+                    pausedOwner: "apiwat.jane",
+                    pausedSinceMs: 1_797_915_847_000,
+                    targetLabel: "D1",
+                    onToggle: vi.fn()
+                }}
+            />
+        );
+
+        const text = container.textContent ?? "";
+        expect(text).toContain("case.sla.paused_duration(2m)");
+        expect(text).not.toContain("case.sla.status.paused");
+        expect(text).toContain("case.sla.action.resume");
+    });
+});
+
+describe("unit SOP stepper (Option D, overlay on the line)", () => {
+    it("renders the paused chip + Resume as overlays and hides the duplicate badge", async () => {
+        const unitSteps: ProgressSteps[] = [
+            { id: "1", title: "รับแจ้ง", completed: true, timeline: { completedAt: "2026-12-22T07:00:00.000Z" } },
+            {
+                id: "2",
+                title: "ตอบรับ",
+                completed: false,
+                current: true,
+                sla: 10,
+                timeline: { completedAt: "2026-12-22T07:10:00.000Z" },
+                pause: {
+                    own: {
+                        pausedMs: 2 * MIN,
+                        closedMs: 2 * MIN,
+                        openStartedAtMs: null,
+                        intervals: [{ startMs: 1_797_915_847_000, endMs: 1_797_915_847_000 + 2 * MIN, owner: "u", source: "pause-event" }]
+                    },
+                    elapsed: { pausedMs: 0, closedMs: 0, openStartedAtMs: null, intervals: [] },
+                    effectiveDurationSeconds: 10
+                }
+            },
+            { id: "3", title: "ถึงที่เกิดเหตุ", completed: false, nextStage: true, sla: 5 }
+        ];
+        await mount(
+            <ProgressStepPreviewUnit
+                progressSteps={unitSteps}
+                sliceIndex={false}
+                slaControls={{
+                    canManage: true,
+                    pending: false,
+                    paused: true,
+                    pausedOwner: "apiwat.rod",
+                    pausedSinceMs: 1_797_915_847_000,
+                    targetLabel: "UNIT-001",
+                    onToggle: vi.fn()
+                }}
+            />
+        );
+
+        const text = container.textContent ?? "";
+        expect(text).toContain("case.sla.paused_duration(2m)");
+        expect(text).not.toContain("case.sla.status.paused");
+        expect(text).toContain("case.sla.action.resume");
     });
 });

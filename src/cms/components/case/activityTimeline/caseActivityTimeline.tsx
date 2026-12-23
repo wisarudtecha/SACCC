@@ -8,7 +8,7 @@ import {
 import { CompactCountdownTimer } from "@/cms/components/countDownSla/countDownSla";
 import { formatDate } from "@/core/utils/crud";
 import { StepCircle, TimeBadge } from "@/cms/components/Sla/Sla";
-import { SlaPauseCurrentStepControl, SlaPauseDeductedLabel } from "../SlaPauseStepParts";
+import { SlaPauseCurrentStepControl, SlaPauseDeductedLabel, hasVisiblePausedDuration } from "../SlaPauseStepParts";
 
 const formatAdjustedDate = (date: string | Date) =>
     formatDate(
@@ -31,11 +31,19 @@ const ProgressStepPreview: React.FC<ProgressStepPreviewProps> = ({
     const currentStepIndex = progressSteps.findIndex((s) => s.current);
     const currentStep =
         currentStepIndex >= 0 ? progressSteps[currentStepIndex] : null;
+    // The desktop stepper keeps every title on the SAME baseline: when any step
+    // carries a paused chip / pause control overlay, the band under the line is
+    // reserved for all steps (otherwise each step's text starts at a different
+    // height and the row looks ragged).
+    const desktopReservesOverlayBand = progressSteps.some((step) =>
+        hasVisiblePausedDuration(step) ||
+        Boolean(step.current && slaControls && (slaControls.paused || slaControls.canManage))
+    );
     
     return (
         <div className="mb-4 sm:mb-6 w-full">
             {/* Mobile Layout */}
-            <div className="block sm:hidden space-y-3">
+            <div className="block sm:hidden">
                 {progressSteps.map((step, index) => {
                     const isLastStep = index === progressSteps.length - 1;
                     const violated = isSlaViolated(step);
@@ -44,10 +52,12 @@ const ProgressStepPreview: React.FC<ProgressStepPreviewProps> = ({
                     return (
                         <div
                             key={step.id}
-                            className="flex items-start space-x-3 relative"
+                            className={`flex items-start space-x-3 relative ${isLastStep ? "" : "pb-3"}`}
                         >
+                            {/* Stretches to the row bottom so the line reaches the next circle
+                                (was a fixed h-13 that broke as soon as the row grew). */}
                             {!isLastStep && (
-                                <div className="absolute left-4 top-8 w-0.5 h-13 bg-gray-300 dark:bg-gray-600 z-0" />
+                                <div className="absolute left-4 top-8 bottom-0 w-0.5 bg-gray-300 dark:bg-gray-600 z-0" />
                             )}
 
                             <StepCircle
@@ -110,7 +120,12 @@ const ProgressStepPreview: React.FC<ProgressStepPreviewProps> = ({
                                 </div>
                                 {step.current && (
                                     <div className="mt-1">
-                                        <SlaPauseCurrentStepControl controls={slaControls} size="xs" align="start" />
+                                        <SlaPauseCurrentStepControl
+                                            controls={slaControls}
+                                            size="xs"
+                                            align="start"
+                                            showPausedBadge={!hasVisiblePausedDuration(step)}
+                                        />
                                     </div>
                                 )}
                             </div>
@@ -134,6 +149,22 @@ const ProgressStepPreview: React.FC<ProgressStepPreviewProps> = ({
                         (step.completed && nextStep?.completed) ||
                         (step.completed && nextStep?.current) ||
                         step.current;
+                    // Everything the step adds to the timeline lives as a single stack
+                    // ON the line (same place as the Overdue / elapsed badges); the text
+                    // block moves down when that stack is tall so nothing overlaps.
+                    const hasPausedChip = hasVisiblePausedDuration(step);
+                    const hasCurrentControl = Boolean(
+                        step.current && slaControls && (slaControls.paused || slaControls.canManage)
+                    );
+                    const hasPauseOverlay = hasPausedChip || hasCurrentControl;
+                    const hasTimeBadge =
+                        index > 0 &&
+                        Boolean(progressSteps[index - 1]) &&
+                        Boolean(step.timeline?.completedAt) &&
+                        !step.nextStage;
+                    const hasCountdown = Boolean(step.nextStage && currentStep?.timeline?.completedAt && step.sla);
+                    const hasLineOverlay = hasTimeBadge || hasCountdown || hasPauseOverlay;
+                    const textTopClass = desktopReservesOverlayBand ? "mt-24" : "mt-6";
 
                     return (
                         <div
@@ -173,23 +204,17 @@ const ProgressStepPreview: React.FC<ProgressStepPreviewProps> = ({
                                 previousStep={previousStep}
                             />
 
-                            {index > 0 &&
-                                progressSteps[index - 1] &&
-                                step.timeline?.completedAt &&
-                                !step.nextStage && (
-                                    <div className="absolute top-1 left-0 transform -translate-x-1/2 z-20">
+                            {hasLineOverlay && (
+                                <div className="absolute top-1 left-0 z-20 flex -translate-x-1/2 flex-col items-center gap-1">
+                                    {hasTimeBadge && (
                                         <TimeBadge
                                             from={progressSteps[index - 1]}
                                             to={step}
                                             violated={violated}
                                         />
-                                    </div>
-                                )}
+                                    )}
 
-                            {step.nextStage &&
-                                currentStep?.timeline?.completedAt &&
-                                (
-                                    <div className="absolute top-1 left-0 transform -translate-x-1/2 z-20">
+                                    {hasCountdown && currentStep?.timeline?.completedAt && (
                                         <CompactCountdownTimer
                                             createdAt={currentStep.timeline.completedAt}
                                             sla={step.sla}
@@ -197,10 +222,23 @@ const ProgressStepPreview: React.FC<ProgressStepPreviewProps> = ({
                                             pausedBeforeMs={currentStep.pause?.own.closedMs ?? 0}
                                             pauseStartedAtMs={currentStep.pause?.own.openStartedAtMs ?? null}
                                         />
-                                    </div>
-                                )}
+                                    )}
 
-                            <div className="text-center px-1 md:px-2 mt-6">
+                                    {/* Paused chip + Pause/Resume overlay the line (like
+                                        Overdue); the "SLA paused" badge is hidden when the
+                                        paused chip is shown. */}
+                                    <SlaPauseDeductedLabel step={step} />
+                                    {step.current && (
+                                        <SlaPauseCurrentStepControl
+                                            controls={slaControls}
+                                            size="xs"
+                                            showPausedBadge={!hasPausedChip}
+                                        />
+                                    )}
+                                </div>
+                            )}
+
+                            <div className={`text-center px-1 md:px-2 ${textTopClass}`}>
                                 <div
                                     className={`text-xs md:text-sm font-medium mb-1 leading-tight ${step.completed || step.current
                                         ? "text-blue-600 dark:text-blue-400"
@@ -224,14 +262,6 @@ const ProgressStepPreview: React.FC<ProgressStepPreviewProps> = ({
                                         {formatDueDate(currentStep.timeline.completedAt, step.sla, currentStep.pause?.own.pausedMs ?? 0)}
                                     </div>
                                 ) : null}
-                                <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
-                                    <SlaPauseDeductedLabel step={step} />
-                                </div>
-                                {step.current && (
-                                    <div className="mt-1">
-                                        <SlaPauseCurrentStepControl controls={slaControls} size="xs" />
-                                    </div>
-                                )}
                             </div>
                         </div>
                     );

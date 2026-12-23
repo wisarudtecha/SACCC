@@ -5,7 +5,7 @@ import { getTimeDifference, isSlaViolated, ProgressStepPreviewProps } from '../s
 import { CompactCountdownTimer } from '@/cms/components/countDownSla/countDownSla';
 import { formatDate } from '@/core/utils/crud';
 import { formatDuration } from '@/cms/components/Sla/formatSlaDuration';
-import { SlaPauseCurrentStepControl, SlaPauseDeductedLabel } from "../SlaPauseStepParts";
+import { SlaPauseCurrentStepControl, SlaPauseDeductedLabel, hasVisiblePausedDuration } from "../SlaPauseStepParts";
 
 
 const ProgressStepPreviewUnit: React.FC<ProgressStepPreviewProps> = ({ progressSteps ,sliceIndex=true, slaControls }) => {
@@ -52,9 +52,16 @@ const ProgressStepPreviewUnit: React.FC<ProgressStepPreviewProps> = ({ progressS
                         (step.completed && nextStep?.completed) ||
                         (step.completed && nextStep?.current) ||
                         (step.current);
-                        
+                    // On-line overlays: the "Paused {duration}" chip makes the plain
+                    // "SLA paused" badge redundant; the line grows to fit its overlays.
+                    const hasPausedChip = hasVisiblePausedDuration(step);
+                    const hasCurrentControl = Boolean(
+                        step.current && slaControls && (slaControls.paused || slaControls.canManage)
+                    );
+                    const overlayTall = hasCurrentControl || hasPausedChip;
+
                     return (
-                        <div key={step.id} className=" space-x-5 flex items-start relative min-h-[100px]">
+                        <div key={step.id} className=" space-x-5 flex items-stretch relative min-h-[100px]">
                             {/* Left side - SLA Information */}
                             <div className="w-30 flex flex-col items-end relative">
 
@@ -116,41 +123,38 @@ const ProgressStepPreviewUnit: React.FC<ProgressStepPreviewProps> = ({ progressS
                                     )}
                                 </div>
 
-                                {/* Connecting Line */}
+                                {/* Connecting Line — stretches with the row so it never breaks;
+                                    every badge is an overlay centered ON the line (like Overdue). */}
                                 {!isLastStep && (
-                                    <div className="relative w-0.5 h-20 flex items-center justify-center">
+                                    <div className={`relative w-0.5 flex-1 flex items-center justify-center ${overlayTall ? "min-h-[170px]" : "min-h-20"}`}>
                                         <div className={`
                                             w-full h-full
                                             ${step.current ? 'bg-gray-300 dark:bg-gray-600' :
                                                 shouldShowActiveLine ? 'bg-blue-500' : 'bg-gray-300 dark:bg-gray-600'}
                                         `} />
 
-                                        {/* Time Difference Badge */}
-                                        {index < filteredSteps.length - 1 && filteredSteps[index + 1]?.timeline?.completedAt && !filteredSteps[index + 1]?.nextStage && (
-                                            <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-20">
-                                                {(() => {
-                                                    const nextStepViolated = isSlaViolated(filteredSteps[index + 1]);
-                                                    const timeDiff = getTimeDifference(step, filteredSteps[index + 1]);
-                                                    return timeDiff && (
-                                                        <div className={`
-                                                            ${!nextStepViolated
-                                                                ? "bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-300"
-                                                                : "bg-red-100 dark:bg-red-900 border-red-500 text-red-500 dark:text-red-300"
-                                                            } px-2 py-1 rounded text-xs font-medium whitespace-nowrap shadow-sm
-                                                        `}>
-                                                            {timeDiff}
-                                                        </div>
-                                                    );
-                                                })()}
-                                            </div>
-                                        )}
+                                        <div className="absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-1">
+                                            {/* Time Difference Badge */}
+                                            {index < filteredSteps.length - 1 && filteredSteps[index + 1]?.timeline?.completedAt && !filteredSteps[index + 1]?.nextStage && (() => {
+                                                const nextStepViolated = isSlaViolated(filteredSteps[index + 1]);
+                                                const timeDiff = getTimeDifference(step, filteredSteps[index + 1]);
+                                                return timeDiff ? (
+                                                    <div className={`
+                                                        ${!nextStepViolated
+                                                            ? "bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-300"
+                                                            : "bg-red-100 dark:bg-red-900 border-red-500 text-red-500 dark:text-red-300"
+                                                        } px-2 py-1 rounded text-xs font-medium whitespace-nowrap shadow-sm
+                                                    `}>
+                                                        {timeDiff}
+                                                    </div>
+                                                ) : null;
+                                            })()}
 
-                                        {/* Countdown Timer for Next Step */}
-                                        {index < filteredSteps.length - 1 &&
-                                            filteredSteps[index + 1]?.nextStage &&
-                                            currentStep?.timeline?.completedAt &&
-                                            filteredSteps[index + 1]?.sla ?
-                                            <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-20">
+                                            {/* Countdown Timer for Next Step */}
+                                            {index < filteredSteps.length - 1 &&
+                                                filteredSteps[index + 1]?.nextStage &&
+                                                currentStep?.timeline?.completedAt &&
+                                                filteredSteps[index + 1]?.sla ?
                                                 <CompactCountdownTimer
                                                     createdAt={currentStep?.timeline?.completedAt}
                                                     sla={filteredSteps[index + 1].sla}
@@ -159,9 +163,32 @@ const ProgressStepPreviewUnit: React.FC<ProgressStepPreviewProps> = ({ progressS
                                                     pausedBeforeMs={currentStep?.pause?.own.closedMs ?? 0}
                                                     pauseStartedAtMs={currentStep?.pause?.own.openStartedAtMs ?? null}
                                                 />
-                                            </div>
-                                            : null
-                                        }
+                                                : null
+                                            }
+
+                                            {/* Paused chip + Pause/Resume live ON the line; the plain
+                                                "SLA paused" badge is dropped when the paused chip shows. */}
+                                            <SlaPauseDeductedLabel step={step} />
+                                            {step.current && (
+                                                <SlaPauseCurrentStepControl
+                                                    controls={slaControls}
+                                                    size="xs"
+                                                    showPausedBadge={!hasPausedChip}
+                                                />
+                                            )}
+                                        </div>
+                                    </div>
+                                )}
+                                {isLastStep && (hasPausedChip || hasCurrentControl) && (
+                                    <div className="mt-2 z-20 flex flex-col items-center gap-1">
+                                        <SlaPauseDeductedLabel step={step} />
+                                        {step.current && (
+                                            <SlaPauseCurrentStepControl
+                                                controls={slaControls}
+                                                size="xs"
+                                                showPausedBadge={!hasPausedChip}
+                                            />
+                                        )}
                                     </div>
                                 )}
                             </div>
@@ -202,15 +229,6 @@ const ProgressStepPreviewUnit: React.FC<ProgressStepPreviewProps> = ({ progressS
                                         )}
                                     </div>
                                 ) : null}
-
-                                <div className="mt-1 flex flex-wrap items-center gap-1">
-                                    <SlaPauseDeductedLabel step={step} />
-                                </div>
-                                {step.current && (
-                                    <div className="mt-2">
-                                        <SlaPauseCurrentStepControl controls={slaControls} size="xs" align="start" />
-                                    </div>
-                                )}
                             </div>
                         </div>
                     );

@@ -355,7 +355,8 @@ describe("AssignOfficerModal — SLA pause / resume on assigned rows", () => {
 
     const text = pageText();
     expect(text).toContain(SLA_HEADER);
-    expect(text).toContain("case.sla.status.paused");
+    // The paused-duration chip replaces the plain "SLA paused" badge.
+    expect(text).not.toContain("case.sla.status.paused");
     expect(text).toContain("case.sla.action.resume");
     // This file's `t` mock echoes the key only (the interpolated copy is asserted
     // by the catalog coverage test and the Option D UI test).

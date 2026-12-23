@@ -3690,3 +3690,37 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   readEnvelopeStatus("failure")      // "unknown" (not in FAILURE_TOKENS)
   readEnvelopeStatus("failed")       // "failure"
   ```
+
+### A fixed-height connector line cannot survive extra row content — overlay on the line and let it stretch
+- **Date:** 2026-12-23
+- **Mistake:** The first Option D pass put the paused chip + Pause/Resume button into the SOP step's
+  text column and added a second "SLA paused" badge beside the "Paused 4d 20h" chip. The vertical
+  unit stepper's row grew from the right column while the connector stayed `h-20`, so the line
+  stopped before the next circle (same for the mobile case stepper's `h-13`). On the desktop
+  stepper the step titles sat at different heights; the chip also duplicated the state.
+- **Root Cause:** A fixed-height absolutely-positioned connector assumes the row is never taller
+  than circle + line; any content added in another column invalidates that. The title top margin
+  was varied per step (mt-6/mt-14/mt-24) instead of one band. Two labels ("Paused N" and
+  "SLA paused") described the same state.
+- **Correct Behavior:** connectors stretch (`flex-1 min-h-*` with the row `items-stretch`; mobile
+  `top-8 bottom-0` + row `pb-3` instead of `space-y`); paused chip + controls render as one centered
+  stack overlaying the connector (like Overdue/TimeBadge); the plain "SLA paused" badge is dropped
+  when the chip is visible; desktop step titles share one top margin when any overlay band exists;
+  the chip's paused chip copies the Button size classes (`ring-1` not `border`) so its measured
+  height equals the row's buttons (28px for xxs).
+- **Prevention Rule:** Before adding content inside a stepper row, read whether the connector has
+  a fixed height; make it stretch first. Put row-state markers on the connector as one overlay
+  stack and never render two labels for the same state. Verify layout by measured rects
+  (connector bottom == next circle top; all step titles share one top) in a real browser — jsdom
+  cannot see any of it.
+- **Example:**
+  ```tsx
+  // WRONG - fixed line + per-step margin + duplicate badge
+  <div className="h-20 ..." /> ... mt-6 vs mt-24 ...
+  <span>Paused 4d 20h</span> <span>SLA paused</span>
+
+  // RIGHT - stretch the line, overlay one stack, reserve one margin band for all titles
+  <div className="flex-1 min-h-20 ... self-stretch"> ...overlay stack... </div>
+  {!hasPausedChip && <SlaPauseToggleButton ... />}
+  const textTopClass = desktopReservesOverlayBand ? "mt-24" : "mt-6";
+  ```

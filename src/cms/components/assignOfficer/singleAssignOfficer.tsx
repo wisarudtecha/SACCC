@@ -936,7 +936,7 @@ export default function AssignOfficerModal({
                               <div className="w-44 shrink-0 px-2 flex flex-col items-center justify-center gap-1">
                                 {isAssignedToCase && (
                                   <>
-                                    {slaUnitPaused && (
+                                    {slaUnitPaused && slaSummary.pausedMs < 1000 && (
                                       <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
                                         <span aria-hidden="true">⏸</span>
                                         {t("case.sla.status.paused")}

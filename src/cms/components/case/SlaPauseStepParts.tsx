@@ -16,10 +16,15 @@ import type { ProgressSteps, SlaPauseControls } from "./sopStepTranForm";
 /** Sub-second pauses would render "Paused 0s"; below 1s there is nothing to say. */
 const MIN_VISIBLE_PAUSE_MS = 1000;
 
+/** True when the step renders its own "Paused {duration}" chip. */
+export function hasVisiblePausedDuration(step: ProgressSteps): boolean {
+    return (step.pause?.own.pausedMs ?? 0) >= MIN_VISIBLE_PAUSE_MS;
+}
+
 export function SlaPauseDeductedLabel({ step }: { step: ProgressSteps }) {
     const { t, language } = useTranslation();
     const pausedMs = step.pause?.own.pausedMs ?? 0;
-    if (pausedMs < MIN_VISIBLE_PAUSE_MS) {
+    if (!hasVisiblePausedDuration(step)) {
         return null;
     }
     const duration = formatTimeDifference(pausedMs, language);
@@ -35,12 +40,18 @@ export interface SlaPauseCurrentStepControlProps {
     controls?: SlaPauseControls;
     size?: "xxs" | "xs" | "sm";
     align?: "start" | "center";
+    /**
+     * When the step already shows its "Paused {duration}" chip, the plain
+     * "SLA paused" badge is redundant — the host passes false then.
+     */
+    showPausedBadge?: boolean;
 }
 
 export function SlaPauseCurrentStepControl({
     controls,
     size = "xs",
-    align = "center"
+    align = "center",
+    showPausedBadge = true
 }: SlaPauseCurrentStepControlProps) {
     const { t, language } = useTranslation();
     if (!controls) {
@@ -54,14 +65,14 @@ export function SlaPauseCurrentStepControl({
 
     return (
         <div className={`flex flex-col gap-1 ${alignClass}`}>
-            {controls.paused && (
+            {controls.paused && showPausedBadge && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
                     <span aria-hidden="true">⏸</span>
                     {t("case.sla.status.paused")}
                 </span>
             )}
             {controls.paused && owner !== "" && since !== "" && (
-                <span className="text-[10px] text-amber-700 dark:text-amber-300">
+                <span className="whitespace-nowrap text-[10px] text-amber-700 dark:text-amber-300">
                     {t("case.sla.paused_since", { owner, time: since })}
                 </span>
             )}

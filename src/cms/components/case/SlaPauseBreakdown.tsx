@@ -11,13 +11,28 @@ import { formatTimeDifference } from "@/cms/utils/sla";
 import type { SlaPauseInterval } from "./slaPauseAccounting";
 import { formatSlaEventTime, resolveSlaEventSource } from "./slaPauseResume";
 
+export type SlaPauseBreakdownSize = "compact" | "xxs" | "xs" | "sm";
+
 export interface SlaPauseBreakdownProps {
     /** Already-localised label, e.g. `t("case.sla.paused_duration", { duration })`. */
     label: string;
     intervals: readonly SlaPauseInterval[];
+    /**
+     * Trigger height. `xxs|xs|sm` copy the Button padding/text classes so an inline
+     * chip is the SAME HEIGHT as the buttons on its row (28/36/44 px). `compact`
+     * is the original small chip used inside the SOP steppers.
+     */
+    size?: SlaPauseBreakdownSize;
 }
 
-export function SlaPauseBreakdown({ label, intervals }: SlaPauseBreakdownProps) {
+const SIZE_CLASSES: Record<SlaPauseBreakdownSize, string> = {
+    compact: "px-1.5 py-0.5 text-[10.5px]",
+    xxs: "px-3 py-1.5 text-xs",
+    xs: "px-3 py-2.5 text-xs",
+    sm: "px-4 py-3 text-sm"
+};
+
+export function SlaPauseBreakdown({ label, intervals, size = "compact" }: SlaPauseBreakdownProps) {
     const { t, language } = useTranslation();
     const [isOpen, setIsOpen] = useState(false);
     const panelId = useId();
@@ -56,7 +71,7 @@ export function SlaPauseBreakdown({ label, intervals }: SlaPauseBreakdownProps) 
                 aria-expanded={isOpen}
                 aria-controls={panelId}
                 onClick={() => setIsOpen((previous) => !previous)}
-                className="inline-flex items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10.5px] font-medium text-amber-800 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200"
+                className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg font-medium ring-1 ring-inset ring-amber-300 bg-amber-50 text-amber-800 transition hover:bg-amber-100 dark:ring-amber-700 dark:bg-amber-900/30 dark:text-amber-200 ${SIZE_CLASSES[size]}`}
             >
                 <span aria-hidden="true">⏸</span>
                 {label}

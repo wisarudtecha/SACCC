@@ -448,3 +448,15 @@ Still open (needs an authenticated staging call in Task 0's Step 2–3 when a se
 
 - The authenticated staging E2E (real `pauseResume` payload, pause → re-read → cascade to units, second case untouched): no authenticated session/token was available in this session and staging QA lacks the CaseSlaEvent types. Every such assertion in Task 0 Step 2–3 / Task 10 Step 3 remains unrun; the code paths are unit-tested with the agreed contract and synthetic data.
 - `OverviewTab` / `CaseDetailView` / `OfficerDataModal` are compile-checked and covered through their pure rules + shared components, but no component test mounts those page-level components (none existed before).
+
+### Follow-up fixes from review (2026-12-23, after the first commit)
+
+1. **Duplicate paused state removed:** when a step (or officer chip) shows the "Paused {duration}" chip, the plain "SLA paused" badge is no longer rendered (`showPausedBadge={!hasVisiblePausedDuration(step)}`; `SlaPauseDeductedLabel` now exports `hasVisiblePausedDuration`). Picker row deduped the same way.
+2. **Assigned Officer chip:** when paused, the chip shows the "Paused {duration}" breakdown chip (same component, `size="xxs"`) in place of "SLA paused"; `SlaPauseBreakdown` gained `size` whose `xxs|xs|sm` classes copy Button's padding/text (`ring-1`, not `border`) — measured equal height to the row's buttons (28px).
+3. **Timeline connectors never break; Pause/Resume overlay the line:**
+   - Unit vertical stepper: connector `flex-1 min-h-20` (+ `min-h-[170px]` when carrying the paused chip/controls) inside an `items-stretch` row; TimeBadge, countdown, paused chip, paused-by line and Pause/Resume button render as ONE centered overlay stack on the line (same place as Overdue). Measured: connectors [434,514] [546,716] [748,918] meet circles [402,434] [514,546] [716,748] [918,950].
+   - Case mobile vertical stepper: connector `top-8 bottom-0` with row `pb-3` (was fixed `h-13` + `space-y-3`); measured continuous.
+   - Case desktop horizontal stepper: overlays (TimeBadge, countdown, paused chip, controls) share one stack at the step's line junction; when any overlay band exists all step titles use one top margin (`mt-24`), measured equal title tops.
+4. **OverviewTab is read-only:** all SLA controls wiring (hook, toasts, handlers, `slaControls` prop) removed from `OverviewTab.tsx`; the pause-aware step data (paused chips, deducted durations) still renders there because it comes from the mapping.
+
+Verification after the fixes: `npx tsc -b` exit 0; whole `pnpm test` → 215 files / **2493 tests passed**; visual harness measured heights/rects and screenshots saved: `docs/screen-capture/sla-pause-fix-2026-12-23.png`, `...-chip-2026-12-23.png`, `...-mobile-2026-12-23.png`.
