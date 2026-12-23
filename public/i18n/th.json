@@ -5209,6 +5209,44 @@
     "sub_function": "ฟังก์ชันย่อย"
   },
   "case": {
+    "sla": {
+      "title": "หยุด–เริ่ม SLA",
+      "status": {
+        "paused": "หยุด SLA ชั่วคราว"
+      },
+      "paused_since": "หยุดโดย {{owner}} · {{time}}",
+      "action": {
+        "pause": "หยุด SLA",
+        "resume": "เริ่ม SLA ต่อ"
+      },
+      "confirm": {
+        "pause_title": "หยุด SLA สำหรับ {{target}}?",
+        "pause_detail": "นาฬิกา SLA จะหยุดจนกว่าจะเริ่มต่อ และเวลาที่หยุดจะไม่ถูกนับรวม",
+        "resume_title": "เริ่ม SLA ต่อสำหรับ {{target}}?",
+        "resume_detail": "นาฬิกา SLA จะเดินต่อจากเวลาที่เหลืออยู่"
+      },
+      "paused_duration": "หยุด {{duration}}",
+      "breakdown": {
+        "title": "ช่วงที่หยุด SLA",
+        "open_end": "ยังไม่เริ่มต่อ"
+      },
+      "source": {
+        "customer_reply": "ลูกค้าตอบกลับ",
+        "unit_event": "เหตุการณ์หน่วย",
+        "pause_event": "เหตุการณ์หยุด",
+        "resume_event": "เหตุการณ์เริ่มต่อ"
+      },
+      "target": {
+        "case": "เคส {{caseId}}"
+      },
+      "toast": {
+        "pause_success": "หยุด SLA ของ {{target}} แล้ว",
+        "resume_success": "เริ่ม SLA ต่อของ {{target}} แล้ว",
+        "pause_fail": "หยุด SLA ของ {{target}} ไม่สำเร็จ",
+        "resume_fail": "เริ่ม SLA ต่อของ {{target}} ไม่สำเร็จ"
+      },
+      "pending": "กำลังดำเนินการ…"
+    },
     "display": {
       "audit": "บันทึกเจ้าหน้าที่",
       "case_information": "รายละเอียดเคส",
@@ -5521,6 +5559,7 @@
       "apply_filter": "เพิ่มตัวกรอง"
     },
     "assign_officer_modal": {
+      "sla": "SLA",
       "assignment_mode": {
         "pic_auto": "ประเภทย่อยนี้ตั้งให้ระบบเลือกผู้รับผิดชอบ (PIC) อัตโนมัติ",
         "pic_manual": "ประเภทย่อยนี้ให้กำหนดผู้รับผิดชอบ (PIC) ด้วยตนเอง",

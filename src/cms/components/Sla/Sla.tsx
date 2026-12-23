@@ -198,7 +198,9 @@ export const StepCircle: React.FC<{
 
         const startTime = new Date(previousStep.timeline.completedAt).getTime();
         const endTime = new Date(step.timeline.completedAt).getTime();
-        const actualDurationMs = endTime - startTime;
+        // [previous.entry, step.entry] is `step.pause.elapsed`'s window; paused
+        // time inside it is excluded (the backend does not deduct it).
+        const actualDurationMs = Math.max(0, endTime - startTime - (step.pause?.elapsed.pausedMs ?? 0));
         const actualDurationMinutes = actualDurationMs / (1000 * 60);
         const slaDurationMinutes = step.sla;
 

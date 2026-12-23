@@ -1,0 +1,274 @@
+// Option D UI pieces: the toggle button + confirmation, the paused-interval
+// breakdown popover, and how the case stepper mounts them on the current step.
+//
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { SlaPauseInterval } from "./slaPauseAccounting";
+import type { ProgressSteps } from "./sopStepTranForm";
+
+vi.mock("@/core/hooks/useTranslation", () => ({
+    useTranslation: () => ({
+        t: (key: string, params?: Record<string, string | number>) =>
+            params ? `${key}(${Object.values(params).join("|")})` : key,
+        language: "en"
+    })
+}));
+
+import { SlaPauseBreakdown } from "./SlaPauseBreakdown";
+import { SlaPauseToggleButton } from "./SlaPauseToggleButton";
+import { SlaPauseCurrentStepControl, SlaPauseDeductedLabel } from "./SlaPauseStepParts";
+import ProgressStepPreview from "./activityTimeline/caseActivityTimeline";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let container: HTMLDivElement;
+let root: Root;
+
+const mount = async (ui: React.ReactNode) => {
+    await act(async () => {
+        root.render(ui);
+    });
+};
+
+const click = async (element: Element) => {
+    await act(async () => {
+        (element as HTMLElement).click();
+    });
+};
+
+const buttons = (): HTMLButtonElement[] => [...container.querySelectorAll("button")];
+
+beforeEach(() => {
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container);
+});
+
+afterEach(async () => {
+    await act(async () => {
+        root.unmount();
+    });
+    container.remove();
+});
+
+const MIN = 60_000;
+const intervals = (): SlaPauseInterval[] => [
+    { startMs: 1_797_915_847_000, endMs: 1_797_915_967_000, owner: "apiwat.jane", source: "pause-event" },
+    { startMs: 1_797_916_000_000, endMs: null, owner: "apiwat.rod", source: "some-new-source" }
+];
+
+describe("SlaPauseToggleButton", () => {
+    it("running: shows Pause SLA and confirms before reporting 'pause'", async () => {
+        const onConfirm = vi.fn();
+        await mount(<SlaPauseToggleButton paused={false} pending={false} targetLabel="D1" onConfirm={onConfirm} />);
+
+        expect(buttons()).toHaveLength(1);
+        expect(container.textContent).toBe("case.sla.action.pause");
+        expect(onConfirm).not.toHaveBeenCalled();
+
+        await click(buttons()[0]);
+        expect(container.textContent).toContain("case.sla.confirm.pause_title(D1)");
+        expect(container.textContent).toContain("case.sla.confirm.pause_detail(D1)");
+
+        // the dialog's confirm button is rendered after the trigger button
+        await click(buttons()[buttons().length - 1]);
+        expect(onConfirm).toHaveBeenCalledWith("pause");
+    });
+
+    it("paused: shows Resume SLA and confirms 'resume'", async () => {
+        const onConfirm = vi.fn();
+        await mount(<SlaPauseToggleButton paused pending={false} targetLabel="UNIT-001" onConfirm={onConfirm} />);
+
+        expect(container.textContent).toBe("case.sla.action.resume");
+        await click(buttons()[0]);
+        expect(container.textContent).toContain("case.sla.confirm.resume_title(UNIT-001)");
+        await click(buttons()[buttons().length - 1]);
+
+        expect(onConfirm).toHaveBeenCalledWith("resume");
+    });
+
+    it("pending disables the button and shows the pending label", async () => {
+        const onConfirm = vi.fn();
+        await mount(<SlaPauseToggleButton paused={false} pending targetLabel="D1" onConfirm={onConfirm} />);
+
+        expect(container.textContent).toContain("case.sla.pending");
+        expect(buttons()[0].disabled).toBe(true);
+        await click(buttons()[0]);
+        expect(container.textContent).not.toContain("case.sla.confirm.pause_title");
+    });
+});
+
+describe("SlaPauseBreakdown", () => {
+    it("renders nothing when there are no intervals", async () => {
+        await mount(<SlaPauseBreakdown label="Paused 2m" intervals={[]} />);
+        expect(container.innerHTML).toBe("");
+    });
+
+    it("lists the intervals only after a click, with an open interval labelled, and closes on Escape / outside click", async () => {
+        await mount(<SlaPauseBreakdown label="Paused 2m" intervals={intervals()} />);
+
+        const trigger = buttons()[0];
+        expect(trigger.getAttribute("aria-expanded")).toBe("false");
+        expect(container.textContent).not.toContain("case.sla.breakdown.title");
+
+        await click(trigger);
+        expect(trigger.getAttribute("aria-expanded")).toBe("true");
+        const text = container.textContent ?? "";
+        expect(text).toContain("case.sla.breakdown.title");
+        expect(text).toContain("apiwat.jane");
+        expect(text).toContain("case.sla.source.pause_event");
+        // unknown source renders raw, never blank
+        expect(text).toContain("some-new-source");
+        // the open interval says it has not resumed yet
+        expect(text).toContain("case.sla.breakdown.open_end");
+        // closed interval shows its duration (2 minutes)
+        expect(text).toContain("2m");
+
+        await act(async () => {
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+        });
+        expect(container.textContent).not.toContain("case.sla.breakdown.title");
+
+        await click(trigger);
+        expect(container.textContent).toContain("case.sla.breakdown.title");
+        await act(async () => {
+            document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+        });
+        expect(container.textContent).not.toContain("case.sla.breakdown.title");
+    });
+});
+
+describe("SlaPauseStepParts", () => {
+    const stepWithPause = (pausedMs: number, extra: Partial<ProgressSteps> = {}): ProgressSteps => ({
+        id: "1",
+        title: "รับทราบ",
+        completed: true,
+        pause: {
+            own: {
+                pausedMs,
+                closedMs: pausedMs,
+                openStartedAtMs: null,
+                intervals: pausedMs > 0
+                    ? [{ startMs: 1_797_915_847_000, endMs: 1_797_915_847_000 + pausedMs, owner: "u", source: "pause-event" }]
+                    : []
+            },
+            elapsed: { pausedMs: 0, closedMs: 0, openStartedAtMs: null, intervals: [] },
+            effectiveDurationSeconds: 10
+        },
+        ...extra
+    });
+
+    it("SlaPauseDeductedLabel shows the paused label above 1s and hides sub-second noise", async () => {
+        await mount(<SlaPauseDeductedLabel step={stepWithPause(2 * MIN)} />);
+        expect(container.textContent).toContain("case.sla.paused_duration(2m)");
+        expect(buttons()).toHaveLength(1); // it is the breakdown trigger
+
+        await mount(<SlaPauseDeductedLabel step={stepWithPause(500)} />);
+        expect(container.innerHTML).toBe("");
+    });
+
+    it("SlaPauseCurrentStepControl: paused shows the badge, owner+time and Resume when allowed", async () => {
+        const onToggle = vi.fn();
+        await mount(
+            <SlaPauseCurrentStepControl
+                size="xs"
+                align="start"
+                controls={{
+                    canManage: true,
+                    pending: false,
+                    paused: true,
+                    pausedOwner: "apiwat.jane",
+                    pausedSinceMs: 1_797_915_847_000,
+                    targetLabel: "D1",
+                    onToggle
+                }}
+            />
+        );
+
+        const text = container.textContent ?? "";
+        expect(text).toContain("case.sla.status.paused");
+        expect(text).toContain("case.sla.paused_since(apiwat.jane|");
+        expect(buttons()[0].textContent).toBe("case.sla.action.resume");
+    });
+
+    it("SlaPauseCurrentStepControl: no permission → badge only, no button; absent controls → nothing", async () => {
+        await mount(
+            <SlaPauseCurrentStepControl
+                controls={{
+                    canManage: false,
+                    pending: false,
+                    paused: true,
+                    pausedOwner: "apiwat.jane",
+                    pausedSinceMs: 1_797_915_847_000,
+                    targetLabel: "D1",
+                    onToggle: vi.fn()
+                }}
+            />
+        );
+        expect(container.textContent).toContain("case.sla.status.paused");
+        expect(buttons()).toHaveLength(0);
+
+        await mount(<SlaPauseCurrentStepControl controls={undefined} />);
+        expect(container.innerHTML).toBe("");
+    });
+});
+
+describe("case SOP stepper (Option D)", () => {
+    const steps = (): ProgressSteps[] => [
+        {
+            id: "1",
+            title: "รับเรื่อง",
+            completed: true,
+            timeline: { completedAt: "2026-12-22T07:00:00.000Z" },
+            pause: {
+                own: {
+                    pausedMs: 2 * MIN,
+                    closedMs: 2 * MIN,
+                    openStartedAtMs: null,
+                    intervals: [{ startMs: 1_797_915_847_000, endMs: 1_797_915_847_000 + 2 * MIN, owner: "u", source: "pause-event" }]
+                },
+                elapsed: { pausedMs: 0, closedMs: 0, openStartedAtMs: null, intervals: [] },
+                effectiveDurationSeconds: 10
+            }
+        },
+        { id: "2", title: "รับทราบ", completed: false, current: true, sla: 10, timeline: { completedAt: "2026-12-22T07:10:00.000Z" } },
+        { id: "3", title: "ปิดงาน", completed: false, nextStage: true, sla: 5 }
+    ];
+
+    it("mounts the paused badge + Resume on the current step only, and the deducted label on a paused step", async () => {
+        const onToggle = vi.fn();
+        await mount(
+            <ProgressStepPreview
+                progressSteps={steps()}
+                slaControls={{
+                    canManage: true,
+                    pending: false,
+                    paused: true,
+                    pausedOwner: "apiwat.jane",
+                    pausedSinceMs: 1_797_915_847_000,
+                    targetLabel: "D1",
+                    onToggle
+                }}
+            />
+        );
+
+        const text = container.textContent ?? "";
+        expect(text).toContain("case.sla.status.paused");
+        expect(text).toContain("case.sla.paused_duration(2m)");
+        // only the current step carries the toggle button
+        const toggles = buttons().filter((b) => b.textContent === "case.sla.action.resume");
+        expect(toggles.length).toBeGreaterThan(0);
+        // no pause button on a completed step; the breakdown button is the only other one
+        expect(buttons().filter((b) => b.textContent === "case.sla.action.pause")).toHaveLength(0);
+    });
+
+    it("without slaControls the steppers render no pause/resume button (read-only SOP)", async () => {
+        await mount(<ProgressStepPreview progressSteps={steps()} />);
+        expect(container.textContent).not.toContain("case.sla.action.pause");
+        expect(container.textContent).not.toContain("case.sla.status.paused");
+        // the completed step's paused label is still shown (history display stays)
+        expect(container.textContent).toContain("case.sla.paused_duration(2m)");
+    });
+});

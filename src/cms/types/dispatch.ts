@@ -113,6 +113,42 @@ interface SlaTimelineEntry {
 }
 
 
+export type SlaPauseResumeAction = "pause" | "resume";
+
+/**
+ * One pause / resume SLA entry from `SOPCase.pauseResume` / `SOPUnit.pauseResume`.
+ *
+ * What is VERIFIED: the mutation input (`CaseSlaEventInput { caseId: String!, unitId: String }`,
+ * staged schema introspected 2026-12-23) and that the SOP `data` field is the opaque `JSON`
+ * scalar — so this response shape cannot be introspected and is the contract agreed with the
+ * backend (the sample in `src/cms/mocks/caseUnitPauseResumeCURL.sh`):
+ * - `timestamp` is Unix SECONDS (`1797915847` ≈ 2026-12-22), not milliseconds;
+ * - `SOPCase.pauseResume` carries EVERY event of the case — unit-scoped events carry
+ *   `unitId`, case-level events have it absent/null; a case-level pause cascade emits
+ *   unit events with `unitId`;
+ * - `type` is `"pause" | "resume"` today; an unknown value is kept and rendered raw.
+ */
+export interface SlaPauseResumeEvent {
+    type: string;
+    owner: string | null;
+    source: string | null;
+    /** Unix SECONDS. Convert with `× 1000` in ONE place. */
+    timestamp: number;
+    caseStatus: string | null;
+    unitStatus: string | null;
+    unitId?: string | null;
+}
+
+/**
+ * Input of `CaseSlaEvent.PauseCaseSlaEvent` / `CaseSlaEvent.ResumeCaseSlaEvent`
+ * (verified by introspection on staging, 2026-12-23).
+ * A case-scoped action omits `unitId`; a unit-scoped action requires it.
+ */
+export interface CaseSlaEventInput {
+    caseId: string;
+    unitId?: string;
+}
+
 export interface CaseSop {
     id: string;
     orgId: string;
@@ -167,6 +203,12 @@ export interface CaseSop {
     unitLists: CaseSopUnit[];
     formAnswer: FormFieldWithNode;
     slaTimelines: SlaTimelineEntry[];
+    /**
+     * Pause / resume history added by the SLA pause feature. Optional on purpose:
+     * payloads from before the backend field exists (and mocks) omit it — that
+     * means "no pause history", never an error.
+     */
+    pauseResume?: SlaPauseResumeEvent[] | null;
     deviceMetaData: DeviceMetaData;
     attachments: Attachment[];
     scheduleFlag:boolean;

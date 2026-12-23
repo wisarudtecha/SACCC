@@ -29,6 +29,7 @@ import { CommentModal } from "../comment/commentModal";
 import { formatDate } from "@/core/utils/crud";
 import { usePermissions } from "@/core/hooks/usePermissions";
 import { CaseSop } from "@/cms/types/dispatch";
+import type { SlaPauseControls } from "./sopStepTranForm";
 import { usePostUploadFileMutationMutation } from "@/core/store/api/file";
 import { ToastContainer } from "@/core/components/crud/ToastContainer";
 import { useToast } from "@/core/hooks/useToast";
@@ -50,6 +51,8 @@ interface CaseCardProps {
     showAttachButton?: boolean;
     /** Mention deep-link target: auto-opens comments and scrolls to it. */
     highlightCommentId?: string;
+    /** SLA pause / resume controls for the SOP stepper; absent = read-only. */
+    slaControls?: SlaPauseControls;
 }
 
 export const CaseCard: React.FC<CaseCardProps> = ({
@@ -63,6 +66,7 @@ export const CaseCard: React.FC<CaseCardProps> = ({
     showCommentButton = true,
     showAttachButton = true,
     highlightCommentId,
+    slaControls,
 }) => {
     const [showComment, setShowComment] = useState<boolean>(false);
     const [isModalOpen, setIsModalOpen] = useState<boolean>(false); // **NEW**: Modal state
@@ -217,7 +221,7 @@ export const CaseCard: React.FC<CaseCardProps> = ({
                 </div>
             </div>
             {permissions.hasPermission("case.view_timeline") && caseData.caseVersion === "draft" ? undefined :
-                <ProgressStepPreview progressSteps={stepsToDisplay} />
+                <ProgressStepPreview progressSteps={stepsToDisplay} slaControls={slaControls} />
             }
 
             {/* START: Responsive Button Grid Container */}

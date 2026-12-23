@@ -1,7 +1,15 @@
-import { CaseSop } from "@/cms/types/dispatch";
+import { CaseSop, type SlaPauseResumeAction } from "@/cms/types/dispatch";
 import { CaseStatusInterface, delayStatus } from "../ui/status/status";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import type { OrderHistory } from "@/cms/types/order";
+import {
+    attributeStepPauses,
+    toEpochMs,
+    toPauseIntervals,
+    type SlaPauseStepInfo,
+    type SlaStepWindow
+} from "./slaPauseAccounting";
+import { readCaseSlaEvents, readPauseResumeEvents, readSopUnitSlaEvents } from "./slaPauseResume";
 
 export interface ProgressSteps {
     id: string;
@@ -20,11 +28,41 @@ export interface ProgressSteps {
     };
     pic?: string[];
     statusId?: string;
+    /**
+     * Pause / resume accounting for this row, attached by
+     * `mapSopToOrderedProgress`. Optional: `mapSopToSimpleProgress` and
+     * `mapHistoryToOrderedProgress` produce steps without it (treated as zero
+     * pause everywhere).
+     */
+    pause?: SlaPauseStepInfo;
+}
+
+/**
+ * SLA pause / resume controls handed to a SOP stepper by its host.
+ * Optional everywhere: absent = read-only SOP (history/badges still render from
+ * the mapped steps' `pause` info).
+ */
+export interface SlaPauseControls {
+    /** `permission case.assign && canToggleSlaOnCase(sop)` — decided by the host. */
+    canManage: boolean;
+    /** This scope's request is in flight. */
+    pending: boolean;
+    paused: boolean;
+    /** `owner` of the newest pause event (shown on the current step while paused). */
+    pausedOwner?: string | null;
+    /** Epoch ms of the newest pause event (shown as the paused-since time). */
+    pausedSinceMs?: number | null;
+    /** Already-localised target text for the confirmation dialog. */
+    targetLabel: string;
+    /** Called with the action to send (host owns the mutation + toast). */
+    onToggle: (next: SlaPauseResumeAction) => void;
 }
 
 export interface ProgressStepPreviewProps {
     progressSteps: ProgressSteps[];
     sliceIndex?: boolean;
+    /** SLA pause / resume controls from the host; absent = no buttons. */
+    slaControls?: SlaPauseControls;
 }
 interface ProgressLane {
     id: string;
@@ -93,7 +131,25 @@ export const mapSopToSimpleProgress = (sopData: CaseSop): ProgressSteps[] => {
     });
 };
 
-export const mapSopToOrderedProgress = (sopData: CaseSop, language: string): ProgressSteps[] => {
+/**
+ * The case's SOP steps, with pause/resume accounting attached to each step.
+ *
+ * `options.unitId` marks the payload as a `SOPUnit` (already that unit's SOP, so
+ * its events are scoped by `unitId`); without it the payload is treated as
+ * `SOPCase` and only case-level events (no `unitId`) are applied — the unit
+ * events it also carries belong to other scopes and must never move the case's
+ * times. `nowMs` exists for deterministic tests; production omits it.
+ *
+ * Pause arithmetic (the backend does not deduct paused time) lives in
+ * `slaPauseAccounting.ts`; this function only builds the windows from the
+ * mapped steps' entry times (`slaTimelines[].createdAt`, which is when the
+ * status was entered) and attaches the result.
+ */
+export const mapSopToOrderedProgress = (
+    sopData: CaseSop,
+    language: string,
+    options?: { unitId?: string | null; nowMs?: number }
+): ProgressSteps[] => {
     if (!sopData?.sop || !sopData?.currentStage) {
         return [];
     }
@@ -167,7 +223,7 @@ export const mapSopToOrderedProgress = (sopData: CaseSop, language: string): Pro
 
     const currentIndex = orderedNodeIds.indexOf(effectiveCurrentNodeId);
 
-    return orderedNodeIds.map((nodeId, index) => {
+    const steps = orderedNodeIds.map((nodeId, index) => {
         const node = workflowNodes.find(n => n.nodeId === nodeId);
         if (!node) return null;
 
@@ -208,6 +264,58 @@ export const mapSopToOrderedProgress = (sopData: CaseSop, language: string): Pro
             } : undefined
         };
     }).filter(Boolean) as ProgressSteps[];
+
+    return attachStepPauses(steps, sopData, options);
+};
+
+/**
+ * Pause accounting → `ProgressSteps.pause` for every mapped step.
+ *
+ * Windows: a step's OWN window is `[its entry, next step's entry]` (or `now` for
+ * the current / last step with an entry) — the time spent in that step, which
+ * is what the server's `timeline.duration` measures. The `elapsed` window is
+ * `[previous entry, this entry]` — the elapsed the steppers display for a row.
+ * Both come from the same `attributeStepPauses` call so they can never disagree.
+ */
+const attachStepPauses = (
+    steps: ProgressSteps[],
+    sopData: CaseSop,
+    options?: { unitId?: string | null; nowMs?: number }
+): ProgressSteps[] => {
+    const nowMs = options?.nowMs ?? Date.now();
+    const events = readPauseResumeEvents(sopData.pauseResume);
+    const scopedEvents = options?.unitId
+        ? readSopUnitSlaEvents(events, options.unitId)
+        : readCaseSlaEvents(events);
+    const intervals = toPauseIntervals(scopedEvents);
+
+    const windows: SlaStepWindow[] = steps.map((step, index) => {
+        const enterMs = toEpochMs(step.timeline?.completedAt);
+        const nextEnterMs = index + 1 < steps.length
+            ? toEpochMs(steps[index + 1].timeline?.completedAt)
+            : null;
+        let leaveMs: number | null = null;
+        if (enterMs !== null) {
+            if (nextEnterMs !== null && nextEnterMs >= enterMs) {
+                leaveMs = nextEnterMs;
+            } else if (step.current || index === steps.length - 1) {
+                leaveMs = nowMs;
+            }
+        }
+        return { id: step.id, enterMs, leaveMs };
+    });
+
+    const serverDurationSecondsById: Record<string, number> = {};
+    for (const step of steps) {
+        const duration = step.timeline?.duration;
+        if (typeof duration === "number" && Number.isFinite(duration)) {
+            serverDurationSecondsById[step.id] = duration;
+        }
+    }
+
+    const pauses = attributeStepPauses(intervals, windows, { serverDurationSecondsById });
+
+    return steps.map((step) => ({ ...step, pause: pauses[step.id] }));
 };
 
 export const mapSopToProgressStepsWithBranching = (sopData: CaseSop, language: string): ProgressSteps[] => {
@@ -390,7 +498,11 @@ export const getTimeDifference = (fromStep: ProgressSteps, toStep: ProgressSteps
     }
     const fromTime = new Date(fromStep.timeline.completedAt).getTime();
     const toTime = new Date(toStep.timeline.completedAt).getTime();
-    const diffMs = toTime - fromTime;
+    // The elapsed measured here is `[from.entry, to.entry]`, which is exactly
+    // `to.pause.elapsed`'s window — the backend does not deduct paused time, so
+    // the frontend does (see slaPauseAccounting.ts).
+    const pausedMs = toStep.pause?.elapsed.pausedMs ?? 0;
+    const diffMs = Math.max(0, toTime - fromTime - pausedMs);
 
     if (diffMs <= 0) return '';
     const { t } = useTranslation();
@@ -421,10 +533,14 @@ export const getTimeDifference = (fromStep: ProgressSteps, toStep: ProgressSteps
 };
 
 export const isSlaViolated = (step: ProgressSteps): boolean => {
-    if (!step.sla || !step.timeline?.duration) {
+    // The server's duration INCLUDES paused time; the frontend deducts it
+    // (slaPauseAccounting). `effectiveDurationSeconds` is absent on steps that
+    // never went through `mapSopToOrderedProgress` — those keep the raw value.
+    const durationSeconds = step.pause?.effectiveDurationSeconds ?? step.timeline?.duration;
+    if (!step.sla || !durationSeconds) {
         return false;
     }
 
     const slaInSeconds = step.sla * 60;
-    return step.timeline.duration > slaInSeconds;
+    return durationSeconds > slaInSeconds;
 };

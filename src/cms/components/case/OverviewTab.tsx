@@ -1,5 +1,5 @@
 // /src/components/case/OverviewTab.tsx
-import React, { lazy, memo, Suspense, useMemo } from "react";
+import React, { lazy, memo, Suspense, useCallback, useMemo, useRef } from "react";
 import {
   Building,
   ChartColumnStacked,
@@ -22,8 +22,19 @@ import { useGetCaseSopQuery } from "@/cms/store/api/dispatch";
 import { useGetUserByUserNameQuery } from "@/core/store/api/userApi";
 import { Area } from "@/cms/store/api/area";
 import { CaseEntity } from "@/cms/types/case";
-import { CaseSop } from "@/cms/types/dispatch";
-import { mapSopToOrderedProgress } from "@/cms/components/case/sopStepTranForm";
+import { CaseSop, type SlaPauseResumeAction } from "@/cms/types/dispatch";
+import { mapSopToOrderedProgress, type SlaPauseControls } from "@/cms/components/case/sopStepTranForm";
+import { usePermissions, useToast } from "@/core/hooks";
+import { ToastContainer } from "@/core/components/crud/ToastContainer";
+import { useCaseSlaPauseResume } from "./useCaseSlaPauseResume";
+import {
+  canToggleSlaOnCase,
+  formatSlaToggleToast,
+  readCaseSlaEvents,
+  readPauseResumeEvents,
+  readSlaPauseState,
+  SLA_PAUSE_PERMISSION
+} from "./slaPauseResume";
 import { source } from "@/cms/components/case/constants/caseConstants";
 import { mergeDeptCommandStation } from "@/cms/store/api/caseApi";
 // import Badge from "@/core/components/ui/badge/Badge";
@@ -60,7 +71,7 @@ const OverviewTab: React.FC<Props> = ({ caseItem, areas, caseTitle }) => {
 
   const caseId = caseItem.caseId;
 
-  const { data: sopResponse } = useGetCaseSopQuery(
+  const { data: sopResponse, refetch: refetchSop } = useGetCaseSopQuery(
     { caseId },
     { skip: !caseId }
   );
@@ -88,8 +99,51 @@ const OverviewTab: React.FC<Props> = ({ caseItem, areas, caseTitle }) => {
     if (!sopData) {
       return [];
     }
+    // Case scope on purpose: the unit block below reuses these same case steps
+    // (business decision 2026-12-23 — OverviewTab keeps showing case-level pauses).
     return mapSopToOrderedProgress(sopData, language);
   }, [sopData, language]);
+
+  // SLA pause / resume on the SOP steppers (same components as CaseDetailView).
+  const permissions = usePermissions();
+  const { toasts, addToast, removeToast } = useToast();
+  const { pendingKey: slaPendingKey, toggle: toggleSla } = useCaseSlaPauseResume({
+    caseId,
+    onChanged: async () => {
+      await refetchSop();
+    }
+  });
+  const slaTranslateRef = useRef(t);
+  slaTranslateRef.current = t;
+  const slaAddToastRef = useRef(addToast);
+  slaAddToastRef.current = addToast;
+  const handleSlaToggle = useCallback(
+    async (next: SlaPauseResumeAction, targetLabel: string) => {
+      const result = await toggleSla({}, next);
+      if (!result.ok && result.reason === "busy") {
+        return;
+      }
+      const toast = formatSlaToggleToast(result, slaTranslateRef.current, targetLabel);
+      slaAddToastRef.current(toast.type, toast.message);
+    },
+    [toggleSla]
+  );
+  const slaPauseState = useMemo(
+    () => readSlaPauseState(readCaseSlaEvents(readPauseResumeEvents(sopData?.pauseResume))),
+    [sopData?.pauseResume]
+  );
+  const slaTargetLabel = t("case.sla.target.case", { caseId: sopData?.caseId || caseId || "" });
+  const slaControls: SlaPauseControls = {
+    canManage: permissions.hasPermission(SLA_PAUSE_PERMISSION) && canToggleSlaOnCase(sopData),
+    pending: slaPendingKey === "case",
+    paused: slaPauseState.paused,
+    pausedOwner: slaPauseState.owner,
+    pausedSinceMs: slaPauseState.sinceMs,
+    targetLabel: slaTargetLabel,
+    onToggle: (next) => {
+      void handleSlaToggle(next, slaTargetLabel);
+    }
+  };
 
   const deptStations = useMemo(() => {
     return JSON.parse(
@@ -248,7 +302,7 @@ const OverviewTab: React.FC<Props> = ({ caseItem, areas, caseTitle }) => {
     <>
       <PermissionGate module="case" action="view_timeline">
         {/* Progress Timeline and Progress Line */}
-        <ProgressStepPreview progressSteps={progressSteps} />
+        <ProgressStepPreview progressSteps={progressSteps} slaControls={slaControls} />
       </PermissionGate>
 
       {/* Content */}
@@ -506,7 +560,7 @@ const OverviewTab: React.FC<Props> = ({ caseItem, areas, caseTitle }) => {
               </div>
             </div>
             <div className="grid grid-cols-1 space-y-3">
-              <ProgressStepPreviewUnit progressSteps={progressSteps} sliceIndex={false} />
+              <ProgressStepPreviewUnit progressSteps={progressSteps} sliceIndex={false} slaControls={slaControls} />
               <ProgressSummary progressSteps={progressSteps} sliceIndex={false} />
               <AttachedFiles files={sopData?.attachments} type={"close"} />
             </div>
@@ -553,6 +607,7 @@ const OverviewTab: React.FC<Props> = ({ caseItem, areas, caseTitle }) => {
         )}
         */}
       </div>
+      {toasts.length > 0 && <ToastContainer toasts={toasts} onRemove={removeToast} />}
     </>
   );
 };

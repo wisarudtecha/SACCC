@@ -47,6 +47,7 @@ import { useToast } from "@/core/hooks";
 import { usePermissions } from "@/core/hooks/usePermissions";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import { usePiiMasker } from "@/core/hooks/useMaskedValue";
+import { SLA_PAUSE_PERMISSION } from "./slaPauseResume";
 import { formatDate } from "@/core/utils/crud";
 import { BookOpen, CheckLineIcon, ClockFading, Cpu, Edit, Ellipsis, ExternalLink, Hash, MessageCircle, Plus, Tag, X, Search } from "lucide-react";
 import React, { useState, useCallback, useEffect } from "react";
@@ -68,6 +69,7 @@ const AddAppointment: React.FC<{ caseId: string, customerId: string, caseData: C
     const [isAddCustomer, setIsAddCustomer] = useState<boolean>(false)
     const [showAssignModal, setShowAssignModal] = useState<boolean>(false)
     const { t, language } = useTranslation();
+    const permissions = usePermissions();
     const [appointment, setAppointment] = useState<AppointmentInsert>({
         appointmentDate: "",
         serviceId: "",
@@ -337,6 +339,7 @@ const AddAppointment: React.FC<{ caseId: string, customerId: string, caseData: C
                 onAssign={handleAssignOfficers}
                 assignedOfficers={assignedOfficers}
                 sopUnitLists={caseData?.unitLists || []}
+                canManageSla={permissions.hasPermission(SLA_PAUSE_PERMISSION)}
             />
         </div>
     );

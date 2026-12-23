@@ -5212,6 +5212,44 @@
     "sub_function": "Sub Function"
   },
   "case": {
+    "sla": {
+      "title": "SLA Pause / Resume",
+      "status": {
+        "paused": "SLA paused"
+      },
+      "paused_since": "Paused by {{owner}} · {{time}}",
+      "action": {
+        "pause": "Pause SLA",
+        "resume": "Resume SLA"
+      },
+      "confirm": {
+        "pause_title": "Pause SLA for {{target}}?",
+        "pause_detail": "The SLA clock stops until it is resumed. The time paused is not counted.",
+        "resume_title": "Resume SLA for {{target}}?",
+        "resume_detail": "The SLA clock continues from the remaining time."
+      },
+      "paused_duration": "Paused {{duration}}",
+      "breakdown": {
+        "title": "Paused intervals",
+        "open_end": "not resumed yet"
+      },
+      "source": {
+        "customer_reply": "Customer reply",
+        "unit_event": "Unit event",
+        "pause_event": "Pause event",
+        "resume_event": "Resume event"
+      },
+      "target": {
+        "case": "case {{caseId}}"
+      },
+      "toast": {
+        "pause_success": "SLA paused for {{target}}",
+        "resume_success": "SLA resumed for {{target}}",
+        "pause_fail": "Could not pause SLA for {{target}}",
+        "resume_fail": "Could not resume SLA for {{target}}"
+      },
+      "pending": "Updating…"
+    },
     "display": {
       "audit": "Audit",
       "case_information": "Case Informantion",
@@ -5524,6 +5562,7 @@
       "apply_filter": "Apply Filters"
     },
     "assign_officer_modal": {
+      "sla": "SLA",
       "assignment_mode": {
         "pic_auto": "This sub-type lets the system pick the officer in charge (PIC) automatically.",
         "pic_manual": "This sub-type expects you to choose the officer in charge (PIC) yourself.",

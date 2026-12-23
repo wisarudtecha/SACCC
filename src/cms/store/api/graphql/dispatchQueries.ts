@@ -51,6 +51,30 @@ const EVENT_MUTATION = {
   mutation: true
 };
 
+// ─── SLA Pause / Resume ───────────────────────────────────────────────────────
+// Verified against the staging schema by introspection on 2026-12-23:
+//   CaseSlaEvent { PauseCaseSlaEvent(input: CaseSlaEventInput!): ApiResponse
+//                   ResumeCaseSlaEvent(input: CaseSlaEventInput!): ApiResponse }
+//   CaseSlaEventInput { caseId: String!, unitId: String }
+// NOTE: kept as full literals on purpose — `scripts/validate-gql-map.mjs` reads
+// this file as TEXT, so a spread-built entry is reported as malformed and would
+// escape validation.
+const PAUSE_CASE_SLA_MUTATION = {
+  operationName: "PauseCaseSlaEvent",
+  root: "CaseSlaEvent",
+  inputType: "CaseSlaEventInput!",
+  fields: `status msg data desc`,
+  mutation: true
+};
+
+const RESUME_CASE_SLA_MUTATION = {
+  operationName: "ResumeCaseSlaEvent",
+  root: "CaseSlaEvent",
+  inputType: "CaseSlaEventInput!",
+  fields: `status msg data desc`,
+  mutation: true
+};
+
 // ─── Registration Map ─────────────────────────────────────────────────────────
 
 export const GQL_DISPATCH = {
@@ -63,4 +87,6 @@ export const GQL_DISPATCH = {
   "/dispatch/:id/SOP": SOP_CASE_QUERY,
   "/dispatch/:id/units": GET_UNIT_DISPATCH_QUERY,
   "/dispatch/:caseId/SOP/unit/:unitId": SOP_UNIT_QUERY,
+  "/case/sla/pause-event": PAUSE_CASE_SLA_MUTATION,
+  "/case/sla/resume-event": RESUME_CASE_SLA_MUTATION,
 };

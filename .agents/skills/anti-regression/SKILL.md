@@ -3667,3 +3667,26 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   // RIGHT - measure before the opening render, keep effect for scroll/resize
   onClick={() => { readPosition(); setIsOpen(true); }}
   ```
+### `readEnvelopeStatus` tokens are asymmetric: string `"-1"` is a failure, number `-1` is unknown
+- **Date:** 2026-12-23
+- **Mistake:** Writing the tests for the new SLA pause/resume outcome helper from the
+  `apiResponseStatus.ts` comment, I asserted `{status:"-1"} → ok` and `{status:"failure"} → failed`.
+  Both failed: `FAILURE_TOKENS` contains the STRING `"-1"` (a conclusive failure) and does NOT contain
+  `"failure"` (so it reads as unknown); only the NUMBER `-1` is deliberately unknown because
+  `normalizeToApiResponse` substitutes it when the server omits `status`.
+- **Root Cause:** The comment explains the number -1 case, so the string spelling was assumed to share
+  it. Two code paths sit a few lines apart (typeof number vs string token array), and the test table
+  was written from the prose instead of the branches.
+- **Correct Behavior:** `readSlaMutationOutcome` composes `readEnvelopeStatus` with a numeric >= 400
+  promotion (so `"401"` fails); tests pin `{status:"-1"} → failed`, `{status: -1} → ok`,
+  `{status:"failed"} → failed`.
+- **Prevention Rule:** Never write a shared classifier's expectations from its comment — read the
+  branch (`typeof` / token arrays) and encode string and number spellings as separate cases. A failing
+  table case is usually the comment losing to the code.
+- **Example:**
+  ```ts
+  readEnvelopeStatus(-1 as number)   // "unknown" (the omission substitute)
+  readEnvelopeStatus("-1" as string) // "failure" (a real BFF failure code)
+  readEnvelopeStatus("failure")      // "unknown" (not in FAILURE_TOKENS)
+  readEnvelopeStatus("failed")       // "failure"
+  ```

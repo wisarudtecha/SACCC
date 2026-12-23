@@ -87,6 +87,13 @@ const OFFICER = {
   skillLists: [],
 } as unknown as Unit;
 
+const slaState = vi.hoisted(() => ({
+  pauseCalls: [] as unknown[],
+  resumeCalls: [] as unknown[],
+  pauseResult: { status: "0", msg: "success", data: null } as unknown,
+  resumeResult: { status: "0", msg: "success", data: null } as unknown,
+}));
+
 vi.mock("@/cms/store/api/dispatch", () => ({
   useGetUnitQuery: () => ({
     data: { data: [OFFICER] },
@@ -94,6 +101,19 @@ vi.mock("@/cms/store/api/dispatch", () => ({
     error: undefined,
     refetch: () => {},
   }),
+  // SLA pause / resume (the picker's own hook calls these).
+  usePostPauseCaseSlaMutationMutation: () => [
+    (input: unknown) => {
+      slaState.pauseCalls.push(input);
+      return { unwrap: () => Promise.resolve(slaState.pauseResult) };
+    },
+  ],
+  usePostResumeCaseSlaMutationMutation: () => [
+    (input: unknown) => {
+      slaState.resumeCalls.push(input);
+      return { unwrap: () => Promise.resolve(slaState.resumeResult) };
+    },
+  ],
 }));
 
 // The roster carries no person name, so the modal resolves each row's username
@@ -144,7 +164,7 @@ const LOCK_SUBTITLE = "entitlement.locked.subtitle";
 let container: HTMLDivElement;
 let root: Root;
 
-function renderModal(): ReactNode {
+function renderModal(overrides: Record<string, unknown> = {}): ReactNode {
   return (
     <AssignOfficerModal
       open
@@ -153,13 +173,14 @@ function renderModal(): ReactNode {
       onAssign={() => {}}
       caseData={{ caseLat: "13.75", caseLon: "100.52", caseSTypeId: "st-alarm" } as never}
       sopUnitLists={[]}
+      {...overrides}
     />
   );
 }
 
-const mount = async () => {
+const mount = async (overrides: Record<string, unknown> = {}) => {
   await act(async () => {
-    root.render(renderModal());
+    root.render(renderModal(overrides));
   });
 };
 
@@ -177,6 +198,10 @@ beforeEach(() => {
   assignmentModeState.choice = null;
   assignmentModeState.lastEnabled = undefined;
   localStorage.clear();
+  slaState.pauseCalls.length = 0;
+  slaState.resumeCalls.length = 0;
+  slaState.pauseResult = { status: "0", msg: "success", data: null };
+  slaState.resumeResult = { status: "0", msg: "success", data: null };
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -292,5 +317,107 @@ describe("AssignOfficerModal — the org's assignment mode (Plan 2)", () => {
     await mount();
 
     expect(pageText()).not.toContain(NOTICE);
+  });
+});
+
+describe("AssignOfficerModal — SLA pause / resume on assigned rows", () => {
+  const SLA_HEADER = "case.assign_officer_modal.sla";
+  const PAUSED_UNIT_EVENT = {
+    type: "pause",
+    owner: "apiwat.jane",
+    source: "pause-event",
+    timestamp: 1_797_915_847,
+    caseStatus: "S003",
+    unitStatus: "S003",
+    unitId: "unit-1",
+  };
+
+  const withPauses = (pauseResume: unknown[]) => ({
+    caseLat: "13.75",
+    caseLon: "100.52",
+    caseSTypeId: "st-alarm",
+    pauseResume,
+  }) as never;
+
+  it("shows no SLA header or button when the host does not allow it", async () => {
+    await mount({ sopUnitLists: [{ unitId: "unit-1" }], caseData: withPauses([PAUSED_UNIT_EVENT]) });
+
+    expect(pageText()).not.toContain(SLA_HEADER);
+    expect(pageText()).not.toContain("case.sla.action.");
+  });
+
+  it("assigned row shows the paused badge + Resume for its own unit, and the header names the column", async () => {
+    await mount({
+      canManageSla: true,
+      sopUnitLists: [{ unitId: "unit-1" }],
+      caseData: withPauses([PAUSED_UNIT_EVENT]),
+    });
+
+    const text = pageText();
+    expect(text).toContain(SLA_HEADER);
+    expect(text).toContain("case.sla.status.paused");
+    expect(text).toContain("case.sla.action.resume");
+    // This file's `t` mock echoes the key only (the interpolated copy is asserted
+    // by the catalog coverage test and the Option D UI test).
+    expect(text).toContain("case.sla.paused_duration");
+  });
+
+  it("a case-level pause and another unit's pause never mark this unit paused", async () => {
+    await mount({
+      canManageSla: true,
+      sopUnitLists: [{ unitId: "unit-1" }],
+      caseData: withPauses([
+        { ...PAUSED_UNIT_EVENT, unitId: null },
+        { ...PAUSED_UNIT_EVENT, unitId: "unit-2" },
+      ]),
+    });
+
+    const text = pageText();
+    expect(text).toContain(SLA_HEADER);
+    expect(text).not.toContain("case.sla.status.paused");
+    expect(text).toContain("case.sla.action.pause");
+  });
+
+  it("an unassigned row gets no SLA control (only assigned rows can toggle)", async () => {
+    await mount({
+      canManageSla: true,
+      sopUnitLists: [],
+      caseData: withPauses([PAUSED_UNIT_EVENT]),
+    });
+
+    expect(pageText()).toContain(SLA_HEADER);
+    expect(pageText()).not.toContain("case.sla.action.");
+    expect(pageText()).not.toContain("case.sla.status.paused");
+  });
+
+  it("confirming Pause SLA sends { caseId, unitId } and awaits the host refresh", async () => {
+    const onSlaChanged = vi.fn(async () => {});
+    await mount({
+      canManageSla: true,
+      sopUnitLists: [{ unitId: "unit-1" }],
+      caseData: withPauses([]),
+      onSlaChanged,
+    });
+
+    const trigger = Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
+      .find((button) => button.textContent === "case.sla.action.pause");
+    expect(trigger).toBeTruthy();
+    await act(async () => {
+      trigger!.click();
+    });
+    expect(pageText()).toContain("case.sla.confirm.pause_title");
+    expect(pageText()).toContain("case.sla.confirm.pause_detail");
+
+    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
+      .filter((button) => button.textContent === "case.sla.action.pause")
+      .pop();
+    expect(confirm).toBeTruthy();
+    await act(async () => {
+      confirm!.click();
+      await Promise.resolve();
+    });
+
+    expect(slaState.pauseCalls).toEqual([{ caseId: "case-1", unitId: "unit-1" }]);
+    expect(onSlaChanged).toHaveBeenCalledTimes(1);
   });
 });

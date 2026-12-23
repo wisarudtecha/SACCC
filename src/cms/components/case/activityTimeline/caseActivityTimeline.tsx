@@ -8,6 +8,7 @@ import {
 import { CompactCountdownTimer } from "@/cms/components/countDownSla/countDownSla";
 import { formatDate } from "@/core/utils/crud";
 import { StepCircle, TimeBadge } from "@/cms/components/Sla/Sla";
+import { SlaPauseCurrentStepControl, SlaPauseDeductedLabel } from "../SlaPauseStepParts";
 
 const formatAdjustedDate = (date: string | Date) =>
     formatDate(
@@ -15,15 +16,16 @@ const formatAdjustedDate = (date: string | Date) =>
     );
 
 
-const formatDueDate = (date: string | Date, sla: number) =>
+const formatDueDate = (date: string | Date, sla: number, pausedMs: number = 0) =>
     formatDate(
         new Date(
-            new Date(date).getTime() + sla * 60 * 1000
+            new Date(date).getTime() + sla * 60 * 1000 + pausedMs
         ).toISOString()
     );
 
 const ProgressStepPreview: React.FC<ProgressStepPreviewProps> = ({
     progressSteps,
+    slaControls,
 }) => {
     const { t } = useTranslation();
     const currentStepIndex = progressSteps.findIndex((s) => s.current);
@@ -89,18 +91,28 @@ const ProgressStepPreview: React.FC<ProgressStepPreviewProps> = ({
                                             step.sla ? (
                                             <>
                                                 <div className="text-xs text-gray-400 dark:text-gray-500 leading-tight">
-                                                    {t("case.sop_card.due")}:{" "} {formatDueDate(currentStep.timeline.completedAt, step.sla)}
+                                                    {t("case.sop_card.due")}:{" "} {formatDueDate(currentStep.timeline.completedAt, step.sla, currentStep.pause?.own.pausedMs ?? 0)}
                                                 </div>
                                                 <CompactCountdownTimer
                                                     createdAt={currentStep.timeline.completedAt}
                                                     sla={step.sla}
                                                     size="sm"
                                                     className="px-2 py-1 rounded-md text-xs font-medium self-start"
+                                                    pausedBeforeMs={currentStep.pause?.own.closedMs ?? 0}
+                                                    pauseStartedAtMs={currentStep.pause?.own.openStartedAtMs ?? null}
                                                 />
                                             </>
                                         ) : null}
                                     </div>
                                 </div>
+                                <div className="mt-1 flex flex-wrap items-center gap-1">
+                                    <SlaPauseDeductedLabel step={step} />
+                                </div>
+                                {step.current && (
+                                    <div className="mt-1">
+                                        <SlaPauseCurrentStepControl controls={slaControls} size="xs" align="start" />
+                                    </div>
+                                )}
                             </div>
                         </div>
                     );
@@ -182,6 +194,8 @@ const ProgressStepPreview: React.FC<ProgressStepPreviewProps> = ({
                                             createdAt={currentStep.timeline.completedAt}
                                             sla={step.sla}
                                             size="sm"
+                                            pausedBeforeMs={currentStep.pause?.own.closedMs ?? 0}
+                                            pauseStartedAtMs={currentStep.pause?.own.openStartedAtMs ?? null}
                                         />
                                     </div>
                                 )}
@@ -207,9 +221,17 @@ const ProgressStepPreview: React.FC<ProgressStepPreviewProps> = ({
                                     step.sla ? (
                                     <div className="text-xs text-gray-400 dark:text-gray-500 leading-tight">
                                         {t("case.sop_card.due")}:{" "}
-                                        {formatDueDate(currentStep.timeline.completedAt, step.sla)}
+                                        {formatDueDate(currentStep.timeline.completedAt, step.sla, currentStep.pause?.own.pausedMs ?? 0)}
                                     </div>
                                 ) : null}
+                                <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
+                                    <SlaPauseDeductedLabel step={step} />
+                                </div>
+                                {step.current && (
+                                    <div className="mt-1">
+                                        <SlaPauseCurrentStepControl controls={slaControls} size="xs" />
+                                    </div>
+                                )}
                             </div>
                         </div>
                     );

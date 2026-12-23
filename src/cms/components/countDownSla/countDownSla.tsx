@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import Badge from '@/core/components/ui/badge/Badge';
 import { useTranslation } from '@/core/hooks/useTranslation';
 import { deriveSlaState, slaStateToBadgeColor } from '@/cms/utils/slaEscalation';
+import { remainingSlaMs } from "@/cms/components/case/slaPauseAccounting";
 
 interface CountdownTimerProps {
   targetTime?: number;
@@ -16,6 +17,14 @@ interface CountdownTimerProps {
    * the legacy hardcoded 3h/1h thresholds apply (backward compatible).
    */
   warningThresholdPct?: number;
+  /**
+   * SLA pause accounting (optional; absent = exact previous behaviour).
+   * `pausedBeforeMs` is the CLOSED paused time inside the measured window;
+   * `pauseStartedAtMs` is the start of an open pause in that window, which
+   * freezes the countdown at its value at that moment (no ticking through a pause).
+   */
+  pausedBeforeMs?: number;
+  pauseStartedAtMs?: number | null;
 }
 
 export const CompactCountdownTimer: React.FC<CountdownTimerProps> = ({
@@ -23,7 +32,9 @@ export const CompactCountdownTimer: React.FC<CountdownTimerProps> = ({
   className = "",
   sla,
   size = "xs",
-  warningThresholdPct
+  warningThresholdPct,
+  pausedBeforeMs,
+  pauseStartedAtMs
 }) => {
   const [timeRemaining, setTimeRemaining] = useState<{
     isOverdue: boolean;
@@ -38,7 +49,12 @@ export const CompactCountdownTimer: React.FC<CountdownTimerProps> = ({
   const { t } = useTranslation();
   const [isHovered, setIsHovered] = useState(false);
   const hasSlaData = !((sla !== undefined && (sla === null)) || !createdAt || sla === undefined);
-  const targetTime = hasSlaData ? new Date(createdAt).getTime() + (sla * 60 * 1000) : 0;
+  const startedAtMs = hasSlaData ? new Date(createdAt as string).getTime() : 0;
+  const closedPausedMs = pausedBeforeMs ?? 0;
+  const openPauseAtMs = pauseStartedAtMs ?? null;
+  const hasPauseInput = closedPausedMs > 0 || openPauseAtMs !== null;
+  // Without pause input this is exactly `startedAt + sla*M − now`; with it the
+  // remaining time excludes paused time and is frozen while a pause is open.
 
   useEffect(() => {
     if (!hasSlaData) {
@@ -46,8 +62,15 @@ export const CompactCountdownTimer: React.FC<CountdownTimerProps> = ({
       return;
     }
     const calculateTimeRemaining = () => {
-      const now = Date.now();
-      const diffMs = targetTime - now;
+      const diffMs = hasPauseInput
+        ? remainingSlaMs({
+            startMs: startedAtMs,
+            slaMinutes: sla as number,
+            closedMs: closedPausedMs,
+            pauseStartedAtMs: openPauseAtMs,
+            nowMs: Date.now()
+          })
+        : startedAtMs + ((sla as number) * 60 * 1000) - Date.now();
       const isOverdue = diffMs <= 0;
       const absoluteSeconds = Math.floor(Math.abs(diffMs) / 1000);
       const years = Math.floor(absoluteSeconds / (365 * 24 * 60 * 60));
@@ -84,7 +107,7 @@ export const CompactCountdownTimer: React.FC<CountdownTimerProps> = ({
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [targetTime, hasSlaData]);
+  }, [hasSlaData, startedAtMs, sla, closedPausedMs, openPauseAtMs, hasPauseInput]);
 
   if (!hasSlaData || !timeRemaining) {
     return null

@@ -50,9 +50,23 @@ import { readEnvelopeStatus } from "@/core/utils/apiResponseStatus"
 import { buildCloseCaseDispatches } from "./closeCaseDispatch"
 import { resolveOfficerLabel } from "@/cms/utils/officerIdentity"
 import { joinAssignedUnits, readAssignedUnits } from "./assignedUnits"
+import { useCaseSlaPauseResume } from "./useCaseSlaPauseResume"
+import {
+    canToggleSlaOnCase,
+    formatSlaToggleToast,
+    readCaseSlaEvents,
+    readPauseResumeEvents,
+    readSlaPaused,
+    readSlaPauseState,
+    readSopUnitSlaEvents,
+    SLA_PAUSE_PERMISSION,
+    type SlaScope
+} from "./slaPauseResume"
+import type { SlaPauseControls } from "./sopStepTranForm"
+import { SlaPauseToggleButton } from "./SlaPauseToggleButton"
 import { stripDisplayOnlyCaseFields } from "@/cms/utils/caseUpdatePayload"
 import TextAreaWithCounter from "@/core/components/form/input/TextAreaWithCounter"
-import { UnitWithSop, Unit, CaseSopUnit, CaseSop, CancelCase, CancelUnit } from "@/cms/types/dispatch"
+import { UnitWithSop, Unit, CaseSopUnit, CaseSop, CancelCase, CancelUnit, type SlaPauseResumeAction } from "@/cms/types/dispatch"
 import removeCaseFromLocalStore from "./caseLocalStorage.tsx/removeCaseFromLocalStore"
 // Type-only: the staff map itself stays behind CaseDisplay's lazy import.
 import type { StaffMarker } from "./createCase/map/staff/staffTypes"
@@ -133,6 +147,9 @@ const OfficerItem = memo(({
     canCancel,
     caseStatus,
     schedule,
+    canManageSla,
+    slaPending,
+    onSlaToggle,
 }: {
     officer: UnitWithSop;
     onSelectOfficer: (officer: UnitWithSop) => void;
@@ -142,6 +159,10 @@ const OfficerItem = memo(({
     canCancel: boolean,
     caseStatus: string,
     schedule: schedule
+    /** SLA pause / resume (optional: other render paths stay read-only). */
+    canManageSla?: boolean,
+    slaPending?: boolean,
+    onSlaToggle?: (officer: UnitWithSop, next: SlaPauseResumeAction) => void
 }) => {
     const [disableButton, setDisableButton] = useState<boolean>(false);
     const hasAction = officer.Sop?.nextStage?.nodeId && officer.Sop?.nextStage?.data?.data?.config?.action;
@@ -167,6 +188,12 @@ const OfficerItem = memo(({
         username: officer.unit.username,
         unitId: officer.unit.unitId
     })
+    // The chip carries only a compact state + button; the unit's full SOP (with
+    // the Option D pause labels and breakdown) lives in OfficerDataModal.
+    const unitSlaPaused = useMemo(() => {
+        const events = readPauseResumeEvents(officer.Sop?.pauseResume)
+        return readSlaPaused(readSopUnitSlaEvents(events, officer.unit.unitId))
+    }, [officer])
 
     return (
         <div
@@ -179,6 +206,12 @@ const OfficerItem = memo(({
                     <span className="ml-2 cursor-pointer" onClick={handleOfficerClick}>
                         {identity.label}
                     </span>
+                    {unitSlaPaused && (
+                        <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+                            <span aria-hidden="true">⏸</span>
+                            {t("case.sla.status.paused")}
+                        </span>
+                    )}
                 </div>
                 {permissions.hasPermission("case.assign") &&
                     <div className="flex items-end justify-end">
@@ -197,6 +230,17 @@ const OfficerItem = memo(({
                                 officer?.Sop?.nextStage?.data?.data?.config?.action === item.statusId
                             )?.[language === "th" ? "th" : "en"] || t("case.assign_officer_modal.end_of_action")}
                         </Button>
+                        {canManageSla && onSlaToggle && (
+                            <span className="ml-1">
+                                <SlaPauseToggleButton
+                                    paused={unitSlaPaused}
+                                    pending={Boolean(slaPending)}
+                                    targetLabel={identity.label}
+                                    size="xxs"
+                                    onConfirm={(next) => onSlaToggle(officer, next)}
+                                />
+                            </span>
+                        )}
                         {canCancel && <Button
                             className="ml-2"
                             title="Remove"
@@ -223,7 +267,10 @@ const AssignedOfficers = memo(({
     handleCancel,
     canCancel,
     caseStatus,
-    schedule
+    schedule,
+    canManageSla,
+    slaPendingKey,
+    onSlaToggle
 }: {
     SopUnit: UnitWithSop[] | null;
     onSelectOfficer: (officer: UnitWithSop) => void;
@@ -233,7 +280,11 @@ const AssignedOfficers = memo(({
     unitStatus: CaseStatusInterface[];
     canCancel: boolean;
     caseStatus: string;
-    schedule: schedule
+    schedule: schedule;
+    /** SLA pause / resume (optional). */
+    canManageSla?: boolean;
+    slaPendingKey?: string | null;
+    onSlaToggle?: (officer: UnitWithSop, next: SlaPauseResumeAction) => void;
 }) => {
     const { t } = useTranslation();
     if (!SopUnit?.length) return null;
@@ -256,6 +307,9 @@ const AssignedOfficers = memo(({
                     canCancel={canCancel}
                     caseStatus={caseStatus}
                     schedule={schedule}
+                    canManageSla={canManageSla}
+                    slaPending={slaPendingKey === officer.unit.unitId}
+                    onSlaToggle={onSlaToggle}
                 />
             ))}
         </div>
@@ -484,6 +538,74 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
         setRefetchTriggerUnit(prev => !prev);
         return result;
     }, [refetch]);
+
+    /**
+     * SLA pause / resume: one hook owns the payload, the per-scope pending flag
+     * and the refresh of BOTH the case SOP and every per-unit SOP (the per-unit
+     * SOPs live in state fetched by hand, so invalidating "Dispatch" alone does
+     * not refetch them). The refresh runs in `finally` for every outcome.
+     */
+    const { pendingKey: slaPendingKey, toggle: toggleSla } = useCaseSlaPauseResume({
+        caseId: initialCaseData?.caseId ?? "",
+        onChanged: async () => {
+            await refetch();
+            await triggerRefetchUnit();
+        }
+    });
+    // `t` and `addToast` are rebuilt on every render (useTranslation/useToast);
+    // holding them in refs keeps `handleSlaToggle` stable so the memoised chips
+    // do not re-render just because a parent render happened.
+    const slaTranslateRef = useRef(t);
+    slaTranslateRef.current = t;
+    const slaAddToastRef = useRef(addToast);
+    slaAddToastRef.current = addToast;
+    const handleSlaToggle = useCallback(
+        async (scope: SlaScope, next: SlaPauseResumeAction, targetLabel: string) => {
+            const result = await toggleSla(scope, next);
+            if (!result.ok && result.reason === "busy") {
+                return;
+            }
+            const toast = formatSlaToggleToast(result, slaTranslateRef.current, targetLabel);
+            slaAddToastRef.current(toast.type, toast.message);
+        },
+        [toggleSla]
+    );
+
+    const slaCasePauseState = useMemo(
+        () => readSlaPauseState(readCaseSlaEvents(readPauseResumeEvents(sopData?.data?.pauseResume))),
+        [sopData?.data?.pauseResume]
+    );
+    const slaCaseTargetLabel = t("case.sla.target.case", {
+        caseId: sopData?.data?.caseId || initialCaseData?.caseId || ""
+    });
+    const slaCanManage = permissions.hasPermission(SLA_PAUSE_PERMISSION) && canToggleSlaOnCase(sopData?.data);
+    const slaCaseControls: SlaPauseControls = {
+        canManage: slaCanManage,
+        pending: slaPendingKey === "case",
+        paused: slaCasePauseState.paused,
+        pausedOwner: slaCasePauseState.owner,
+        pausedSinceMs: slaCasePauseState.sinceMs,
+        targetLabel: slaCaseTargetLabel,
+        onToggle: (next) => {
+            void handleSlaToggle({}, next, slaCaseTargetLabel);
+        }
+    };
+    const slaUnitTargetLabel = useCallback((officer: UnitWithSop): string =>
+        resolveOfficerLabel({
+            personName: `${officer.unit.firstName ?? ""} ${officer.unit.lastName ?? ""}`.trim(),
+            username: officer.unit.username,
+            unitId: officer.unit.unitId
+        }).label, []);
+    const handleOfficerSlaToggle = useCallback(
+        (officer: UnitWithSop, next: SlaPauseResumeAction) => {
+            void handleSlaToggle(
+                { unitId: officer.unit.unitId },
+                next,
+                slaUnitTargetLabel(officer)
+            );
+        },
+        [handleSlaToggle, slaUnitTargetLabel]
+    );
 
     const [postUploadFile] = usePostUploadFileMutationMutation();
 
@@ -1559,6 +1681,7 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                                         editFormData={editFormData}
                                         setCaseData={setCaseState}
                                         highlightCommentId={highlightCommentId}
+                                        slaControls={slaCaseControls}
                                     />
                                 )}
                                 <AttachedFiles
@@ -1584,8 +1707,25 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                                         isSchedule: caseState?.requireSchedule || false
                                         , scheduleDate: caseState?.scheduleDate || ""
                                     }}
+                                    canManageSla={slaCanManage}
+                                    slaPendingKey={slaPendingKey}
+                                    onSlaToggle={handleOfficerSlaToggle}
                                 />
-                                {showOfficersData && <OfficerDataModal officer={showOfficersData} onOpenChange={() => setShowOFFicersData(null)} />}
+                                {showOfficersData && (
+                                    <OfficerDataModal
+                                        officer={showOfficersData}
+                                        onOpenChange={() => setShowOFFicersData(null)}
+                                        canManageSla={slaCanManage}
+                                        slaPending={slaPendingKey === showOfficersData.unit.unitId}
+                                        onSlaToggle={(next) => {
+                                            void handleSlaToggle(
+                                                { unitId: showOfficersData.unit.unitId },
+                                                next,
+                                                slaUnitTargetLabel(showOfficersData)
+                                            );
+                                        }}
+                                    />
+                                )}
                             </div>
                             <div className="px-4">
                                 {editFormData && caseState ? (
@@ -1745,6 +1885,11 @@ export default function CaseDetailView({ onBack, caseData, disablePageMeta = fal
                 assignedOfficers={assignedOfficers}
                 canDispatch={sopData?.data?.dispatchStage?.data ? true : false}
                 sopUnitLists={sopData?.data?.unitLists || []}
+                canManageSla={slaCanManage}
+                onSlaChanged={async () => {
+                    await refetch();
+                    await triggerRefetchUnit();
+                }}
             />
             <CaseMessageHistoryModal
                 isOpen={showMessageHistory}

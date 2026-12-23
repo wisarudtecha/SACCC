@@ -1,7 +1,7 @@
 import { ApiResponse } from "@/cms/types";
 import { baseApi } from "@/core/store/api/baseApi";
 // import { FormFieldWithNode } from "@/cms/components/interface/FormField";
-import { CaseSop, CaseSopParams, dispatchInterface, CancelCase, CancelUnit, UnitWithWorkload } from "@/cms/types/dispatch";
+import { CaseSop, CaseSopParams, dispatchInterface, CancelCase, CancelUnit, UnitWithWorkload, CaseSlaEventInput } from "@/cms/types/dispatch";
 
 // NOTE (2026-11-16) — do not reintroduce getCommands / getStations / getDepartment here.
 //
@@ -97,6 +97,32 @@ export const dispantchApi = baseApi.injectEndpoints({
             // both the unit list and the case SOP.
             invalidatesTags: ["Dispatch"],
         }),
+
+        // SLA pause / resume (skeleton of `src/cms/mocks/caseUnitPauseResumeCURL.sh`).
+        // Both GraphQL mutations share the `CaseSlaEvent` input; the scope is the
+        // BODY, not a different URL shape: `{ caseId }` pauses the case AND every
+        // unit assigned to it (server cascade), `{ caseId, unitId }` pauses that
+        // unit-on-this-case assignment only. `CaseSlaEventInput` was verified by
+        // staging introspection (2026-12-23): `caseId: String!`, `unitId: String`.
+        postPauseCaseSlaMutation: builder.mutation<ApiResponse<null>, CaseSlaEventInput>({
+            query: (params) => ({
+                url: `/case/sla/pause-event`,
+                method: "POST",
+                body: params
+            }),
+            // Both the case SOP and every per-unit SOP are read through this tag,
+            // and the GQL mapper keys live in dispatchQueries.ts ("/case/sla/…").
+            invalidatesTags: ["Dispatch"],
+        }),
+
+        postResumeCaseSlaMutation: builder.mutation<ApiResponse<null>, CaseSlaEventInput>({
+            query: (params) => ({
+                url: `/case/sla/resume-event`,
+                method: "POST",
+                body: params
+            }),
+            invalidatesTags: ["Dispatch"],
+        }),
     }),
     // Vite HMR re-runs this module without a full page reload, which calls injectEndpoints a
     // second time. Without this, RTK Query keeps the definitions registered by the previous
@@ -114,7 +140,9 @@ export const {
     useGetSopUnitQuery,
     useLazyGetSopUnitQuery,
     usePostCancelCaseMutationMutation,
-    usePostCancelUnitMutationMutation
+    usePostCancelUnitMutationMutation,
+    usePostPauseCaseSlaMutationMutation,
+    usePostResumeCaseSlaMutationMutation
 } = dispantchApi;
 
 

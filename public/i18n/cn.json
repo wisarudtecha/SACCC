@@ -5108,6 +5108,44 @@
     "sub_function": "子功能"
   },
   "case": {
+    "sla": {
+      "title": "SLA 暂停/恢复",
+      "status": {
+        "paused": "SLA 已暂停"
+      },
+      "paused_since": "由 {{owner}} 暂停 · {{time}}",
+      "action": {
+        "pause": "暂停 SLA",
+        "resume": "恢复 SLA"
+      },
+      "confirm": {
+        "pause_title": "暂停 {{target}} 的 SLA？",
+        "pause_detail": "SLA 计时将暂停，直至恢复；暂停时间不计入。",
+        "resume_title": "恢复 {{target}} 的 SLA？",
+        "resume_detail": "SLA 计时将从剩余时间继续。"
+      },
+      "paused_duration": "暂停 {{duration}}",
+      "breakdown": {
+        "title": "暂停时间段",
+        "open_end": "尚未恢复"
+      },
+      "source": {
+        "customer_reply": "客户回复",
+        "unit_event": "单位事件",
+        "pause_event": "暂停事件",
+        "resume_event": "恢复事件"
+      },
+      "target": {
+        "case": "案件 {{caseId}}"
+      },
+      "toast": {
+        "pause_success": "已暂停 {{target}} 的 SLA",
+        "resume_success": "已恢复 {{target}} 的 SLA",
+        "pause_fail": "无法暂停 {{target}} 的 SLA",
+        "resume_fail": "无法恢复 {{target}} 的 SLA"
+      },
+      "pending": "更新中…"
+    },
     "display": {
       "case_information": "案例信息",
       "no": "否",
@@ -5383,6 +5421,7 @@
       "apply_filter": "应用筛选"
     },
     "assign_officer_modal": {
+      "sla": "SLA",
       "assignment_mode": {
         "pic_auto": "该子类型由系统自动选择负责人（PIC）。",
         "pic_manual": "该子类型需要您自行指定负责人（PIC）。",

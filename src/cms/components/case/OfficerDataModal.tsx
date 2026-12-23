@@ -1,6 +1,7 @@
 import { Dialog, DialogContent, DialogHeader } from "@/core/components/ui/dialog/dialog"
 import { useGetUserByUserNameForCaseInfoQuery } from "@/core/store/api/userApi"
-import { mapSopToOrderedProgress } from "./sopStepTranForm"
+import { mapSopToOrderedProgress, type SlaPauseControls } from "./sopStepTranForm"
+import { readPauseResumeEvents, readSlaPauseState, readSopUnitSlaEvents } from "./slaPauseResume"
 import { useMemo } from "react"
 import { DialogTitle } from "@radix-ui/react-dialog"
 import ProgressStepPreviewUnit from "./activityTimeline/officerActivityTimeline"
@@ -9,23 +10,37 @@ import { DepartmentCommandStationDataMerged, mergeDeptCommandStation } from "@/c
 import { User, Phone, Tag, Building, CheckCircle } from "lucide-react"
 import { usePermissions } from "@/core/hooks/usePermissions"
 import ProgressSummary from "./activityTimeline/sumaryUnitProgress"
-import { UnitWithSop } from "@/cms/types/dispatch"
+import { UnitWithSop, type SlaPauseResumeAction } from "@/cms/types/dispatch"
 
 interface OfficerDataModal {
     officer: UnitWithSop
     onOpenChange: () => void
+    /** SLA pause / resume wiring from the host (optional: read-only without it). */
+    canManageSla?: boolean
+    slaPending?: boolean
+    onSlaToggle?: (next: SlaPauseResumeAction) => void
 }
 
 export default function OfficerDataModal({
     officer,
     onOpenChange,
+    canManageSla = false,
+    slaPending = false,
+    onSlaToggle,
 }: OfficerDataModal) {
     const { data: userData, isLoading } = useGetUserByUserNameForCaseInfoQuery({ username: officer.unit.username })
     const { data: assigneeData, isLoading: isLoadingAssignee } = useGetUserByUserNameForCaseInfoQuery({ username: officer.unit.createdBy })
     const { t, language } = useTranslation();
     const permissions = usePermissions();
     const progressSteps = useMemo(() => {
-        return mapSopToOrderedProgress(officer.Sop, language);
+        // `officer.Sop` is the unit's own SOP (SOPUnit): pass the unit so its
+        // pause/resume events are scoped to this unit's windows.
+        return mapSopToOrderedProgress(officer.Sop, language, { unitId: officer.unit.unitId });
+    }, [officer]);
+    // The unit's own pause/resume scope (SOPUnit list; the contract labels its rows).
+    const slaPauseState = useMemo(() => {
+        const events = readPauseResumeEvents(officer.Sop?.pauseResume);
+        return readSlaPauseState(readSopUnitSlaEvents(events, officer.unit.unitId));
     }, [officer]);
     const deptComStn = useMemo(() =>
         JSON.parse(localStorage.getItem("DeptCommandStations") ?? "[]") as DepartmentCommandStationDataMerged[], []
@@ -56,6 +71,19 @@ export default function OfficerDataModal({
             </Dialog>
         )
     }
+
+    const slaTargetLabel = `${userData?.data?.firstName ?? ""} ${userData?.data?.lastName ?? ""}`.trim()
+        || officer.unit.username
+        || officer.unit.unitId;
+    const slaControls: SlaPauseControls = {
+        canManage: canManageSla,
+        pending: slaPending,
+        paused: slaPauseState.paused,
+        pausedOwner: slaPauseState.owner,
+        pausedSinceMs: slaPauseState.sinceMs,
+        targetLabel: slaTargetLabel,
+        onToggle: (next) => onSlaToggle?.(next)
+    };
 
     return (
         <Dialog open={!!officer} onOpenChange={onOpenChange}>
@@ -315,7 +343,7 @@ export default function OfficerDataModal({
                     {permissions.hasPermission("case.view_timeline") && (
                         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 bg-gray-50 dark:bg-gray-900 rounded-lg p-6">
                             <div className="lg:col-span-2">
-                                <ProgressStepPreviewUnit progressSteps={progressSteps} />
+                                <ProgressStepPreviewUnit progressSteps={progressSteps} slaControls={slaControls} />
                             </div>
                             <div className="lg:col-span-1">
                                 <ProgressSummary progressSteps={progressSteps} />

@@ -28,16 +28,22 @@ export default function ProgressSummary({ progressSteps, sliceIndex = true }: Pr
             index != 0 ? acc + (step.sla || 0) : acc, 0);
         let totalDuration = 0;
         filteredSteps.forEach(step => {
-            if (step.timeline?.duration) {
-                totalDuration += step.timeline.duration * 1000;
+            // The server duration INCLUDES paused time; the frontend deduction is
+            // carried on `step.pause.effectiveDurationSeconds` (slaPauseAccounting).
+            const durationSeconds = step.pause?.effectiveDurationSeconds ?? step.timeline?.duration;
+            if (durationSeconds) {
+                totalDuration += durationSeconds * 1000;
             } else if (step.current && step.nextStage && step.timeline?.completedAt) {
+                // Pre-existing expression, deliberately untouched here (its semantics
+                // are out of this change's scope). It does not measure a pause window.
                 const startTime = new Date(step.timeline.completedAt).getTime();
                 totalDuration += Date.now() + startTime;
             } else if (step.nextStage && !step.completed) {
+                // Time spent in the current step so far, minus what it was paused for.
                 const prevStep = filteredSteps.find(s => s.current);
                 if (prevStep?.timeline?.completedAt) {
                     const startTime = new Date(prevStep.timeline.completedAt).getTime();
-                    totalDuration += Date.now() - startTime;
+                    totalDuration += Math.max(0, Date.now() - startTime - (prevStep.pause?.own.pausedMs ?? 0));
                 }
             }
         });

@@ -14,7 +14,21 @@ import { useGetUsersQuery } from "@/core/store/api/userApi"
 import type { UserProfile } from "@/core/types/user"
 import { buildUserInfoIndex } from "@/cms/components/case/createCase/map/staff/casePanelModel"
 import { resolveOfficerLabel } from "@/cms/utils/officerIdentity"
-import { Unit, CaseSop } from "@/cms/types/dispatch"
+import { Unit, CaseSop, type SlaPauseResumeAction } from "@/cms/types/dispatch"
+import { useToast } from "@/core/hooks/useToast"
+import { ToastContainer } from "@/core/components/crud/ToastContainer"
+import { useCaseSlaPauseResume } from "@/cms/components/case/useCaseSlaPauseResume"
+import { SlaPauseToggleButton } from "@/cms/components/case/SlaPauseToggleButton"
+import { SlaPauseBreakdown } from "@/cms/components/case/SlaPauseBreakdown"
+import {
+  canToggleSlaOnCase,
+  formatSlaToggleToast,
+  readPauseResumeEvents,
+  readSlaPaused,
+  readUnitSlaEvents
+} from "@/cms/components/case/slaPauseResume"
+import { summarizeWindowPauses, toPauseIntervals } from "@/cms/components/case/slaPauseAccounting"
+import { formatTimeDifference } from "@/cms/utils/sla"
 import { UnitStatus } from "@/cms/types/unit"
 import { AvatarFallback } from "@/core/components/ui/avatar/Avatarv2"
 import { useTranslation } from "@/core/hooks/useTranslation"
@@ -317,6 +331,14 @@ interface AssignOfficerModalProps {
   canDispatch?: boolean
   caseData: CaseSop | undefined
   sopUnitLists?: Array<{ unitId: string }>
+  /**
+   * SLA pause / resume on rows that are already assigned to this case.
+   * Passed as a prop (not read from the permission context here) so this modal
+   * keeps working in hosts/tests that do not mount an auth provider.
+   */
+  canManageSla?: boolean
+  /** Re-read the host's SOP after a pause/resume; the hook calls it in `finally`. */
+  onSlaChanged?: () => void | Promise<void>
 }
 
 type SortableColumns = keyof Omit<Unit, "id">
@@ -330,6 +352,8 @@ export default function AssignOfficerModal({
   assignedOfficers = [],
   canDispatch = true,
   sopUnitLists = [],
+  canManageSla = false,
+  onSlaChanged,
 }: AssignOfficerModalProps) {
   const [searchTerm, setSearchTerm] = useState("")
   // A case can hold several officers at once, so selection is a list of unitIds.
@@ -467,6 +491,26 @@ export default function AssignOfficerModal({
   }, [open, isLoadingUnits, rosterOfficers, assignedUnitIds])
 
   const { t, language } = useTranslation();
+
+  // --- SLA pause / resume (assigned rows only) --------------------------------
+  // One hook owns the request + refresh; a local toast container makes the
+  // picker self-contained whatever host renders it (CaseDetailView, CasePanel).
+  const { pendingKey: slaPendingKey, toggle: slaToggle } = useCaseSlaPauseResume({
+    caseId,
+    onChanged: onSlaChanged
+  })
+  const { toasts: slaToasts, addToast: addSlaToast, removeToast: removeSlaToast } = useToast()
+  const slaTranslateRef = useRef(t)
+  slaTranslateRef.current = t
+  const slaAddToastRef = useRef(addSlaToast)
+  slaAddToastRef.current = addSlaToast
+  const slaAllowed = Boolean(canManageSla) && canToggleSlaOnCase(caseData)
+  const handleSlaToggle = useCallback(async (officer: Unit, next: SlaPauseResumeAction) => {
+    const result = await slaToggle({ unitId: officer.unitId }, next)
+    if (!result.ok && result.reason === "busy") return
+    const toast = formatSlaToggleToast(result, slaTranslateRef.current, officerIdentity(officer).label)
+    slaAddToastRef.current(toast.type, toast.message)
+  }, [slaToggle, officerIdentity])
 
   // --- Per-officer signals (workload, assigned cases, ETA/TTL) ---------------
   // Workload and assigned cases now arrive EMBEDDED in the roster response
@@ -798,6 +842,11 @@ export default function AssignOfficerModal({
                       </div>
                     ))}
                   </div>
+                  {slaAllowed && (
+                    <div className="py-5 px-2 w-44 shrink-0 flex items-center justify-center">
+                      {t("case.assign_officer_modal.sla")}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -821,6 +870,17 @@ export default function AssignOfficerModal({
                         const identity = officerIdentity(officer)
                         const officerPhoto = userInfoIndex.get(officer.username)?.photo
                           ?? (officer.photo?.trim() || null)
+                        // SLA pause state of THIS unit on THIS case (only assigned rows have any).
+                        const slaUnitEvents = slaAllowed && isAssignedToCase
+                          ? readUnitSlaEvents(readPauseResumeEvents(caseData?.pauseResume), officer.unitId)
+                          : []
+                        const slaUnitPaused = readSlaPaused(slaUnitEvents)
+                        const slaNowMs = Date.now()
+                        const slaSummary = summarizeWindowPauses(toPauseIntervals(slaUnitEvents), {
+                          startMs: null,
+                          endMs: slaNowMs,
+                          nowMs: slaNowMs
+                        })
                         return (
                           <div
                             key={officer.unitId}
@@ -872,6 +932,33 @@ export default function AssignOfficerModal({
                                 </div>
                               ))}
                             </div>
+                            {slaAllowed && (
+                              <div className="w-44 shrink-0 px-2 flex flex-col items-center justify-center gap-1">
+                                {isAssignedToCase && (
+                                  <>
+                                    {slaUnitPaused && (
+                                      <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-200">
+                                        <span aria-hidden="true">⏸</span>
+                                        {t("case.sla.status.paused")}
+                                      </span>
+                                    )}
+                                    <SlaPauseToggleButton
+                                      paused={slaUnitPaused}
+                                      pending={slaPendingKey === officer.unitId}
+                                      targetLabel={identity.label}
+                                      size="xxs"
+                                      onConfirm={(next) => { void handleSlaToggle(officer, next) }}
+                                    />
+                                    {slaSummary.pausedMs >= 1000 && (
+                                      <SlaPauseBreakdown
+                                        label={t("case.sla.paused_duration", { duration: formatTimeDifference(slaSummary.pausedMs, language) })}
+                                        intervals={slaSummary.intervals}
+                                      />
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            )}
                           </div>
                         )
                       })
@@ -926,6 +1013,7 @@ export default function AssignOfficerModal({
             {t("case.assign_officer_modal.assign_button")} ({selectedOfficerIds.length})
           </Button>}
         </DialogFooter>
+        {slaToasts.length > 0 && <ToastContainer toasts={slaToasts} onRemove={removeSlaToast} />}
       </DialogContent>
     </Dialog>
   )

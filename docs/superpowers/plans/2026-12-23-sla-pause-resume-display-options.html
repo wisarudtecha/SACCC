@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>SLA Pause / Resume — SOP display options</title>
+<style>
+  :root{
+    --bg:#f1f5f9; --card:#ffffff; --line:#e2e8f0; --ink:#1e293b; --muted:#64748b;
+    --blue:#2563eb; --blue-soft:#dbeafe; --amber:#b45309; --amber-soft:#fef3c7;
+    --amber-line:#f59e0b; --green:#15803d; --green-soft:#dcfce7; --gray-soft:#f8fafc;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Leelawadee UI","Tahoma",sans-serif;font-size:14px;line-height:1.45}
+  .page{max-width:1480px;margin:0 auto;padding:28px 32px 40px}
+  header.top{margin-bottom:22px}
+  header.top h1{font-size:24px;margin:0 0 4px}
+  header.top .sub{margin:0;color:var(--muted);font-size:13px}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--muted)}
+  .legend b{color:var(--ink)}
+  .option{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 20px 16px;margin-bottom:22px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+  .opt-head{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px}
+  .letter{width:34px;height:34px;border-radius:10px;background:var(--blue);color:#fff;font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+  .opt-head h2{font-size:17px;margin:1px 0 4px}
+  .opt-head p{margin:0;color:var(--muted);font-size:13px}
+  .effort{margin-left:auto;flex:0 0 auto;font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--gray-soft);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+  .mock-grid{display:grid;grid-template-columns:1.55fr 1fr;gap:16px;align-items:start}
+  .mock{border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+  .mock .mock-label{font-size:11px;letter-spacing:.02em;text-transform:uppercase;color:var(--muted);background:var(--gray-soft);border-bottom:1px solid var(--line);padding:6px 12px;display:flex;justify-content:space-between}
+  .mock .body{padding:14px 16px}
+  .case-title{font-weight:600;font-size:15px;color:#0f172a}
+  .case-meta{font-size:12px;color:var(--muted);margin-top:2px}
+  .case-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+  .pill{display:inline-flex;align-items:center;gap:4px;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid transparent;white-space:nowrap}
+  .pill.gray{background:var(--gray-soft);border-color:var(--line);color:var(--muted)}
+  .pill.blue{background:var(--blue-soft);color:var(--blue)}
+  .pill.amber{background:var(--amber-soft);color:var(--amber);border-color:#fcd34d}
+  .pill.green{background:var(--green-soft);color:var(--green)}
+  .btn{display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:7px;font-size:12px;font-weight:600;border:1px solid var(--blue);background:var(--blue);color:#fff;white-space:nowrap}
+  .btn.ghost{background:#fff;color:var(--blue)}
+  .btn.sm{padding:2px 7px;font-size:11px}
+  .btn.amber{background:#fff;color:var(--amber);border-color:var(--amber-line)}
+  .steps{display:flex;align-items:flex-start;justify-content:space-between;position:relative;margin-top:12px;padding:0 4px}
+  .steps .line{position:absolute;top:13px;left:22px;right:22px;height:2px;background:var(--line);z-index:0}
+  .step{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;align-items:center;text-align:center;padding:0 4px;min-width:0}
+  .dot{width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid var(--line);color:#94a3b8;font-size:12px;display:flex;align-items:center;justify-content:center;font-weight:700}
+  .step.done .dot{border-color:var(--blue);color:var(--blue)}
+  .step.cur .dot{border-color:var(--blue);color:var(--blue);fill:var(--blue-soft)}
+  .step.paused .dot{border-color:var(--amber-line);color:var(--amber);background:var(--amber-soft)}
+  .step .t{font-size:12px;font-weight:600;margin-top:6px;color:var(--muted)}
+  .step.done .t,.step.cur .t,.step.paused .t{color:var(--blue)}
+  .step.paused .t{color:var(--amber)}
+  .step .tm{font-size:10.5px;color:#94a3b8;margin-top:1px}
+  .step .extra{margin-top:5px;display:flex;flex-direction:column;align-items:center;gap:4px}
+  .step .state{font-size:10.5px;color:var(--amber);background:var(--amber-soft);border:1px solid #fcd34d;border-radius:6px;padding:2px 6px;line-height:1.3}
+  .markers{display:inline-flex;gap:3px;margin-top:2px}
+  .markers span{font-size:10px;border:1px solid var(--line);border-radius:999px;padding:0 5px;background:var(--gray-soft);color:var(--muted);font-weight:600}
+  .markers span.p{color:var(--amber);border-color:#fcd34d;background:var(--amber-soft)}
+  .note-box{margin-top:12px;border:1px dashed #cbd5e1;border-radius:10px;padding:8px 11px;background:var(--gray-soft);font-size:11.5px;color:#475569}
+  .note-box b{color:var(--ink)}
+  .popover{border:1px solid #cbd5e1;border-radius:10px;background:#fff;box-shadow:0 8px 18px rgba(15,23,42,.12);padding:8px 10px;margin-top:8px;font-size:11.5px}
+  .popover .ph{font-size:10.5px;text-transform:uppercase;letter-spacing:.03em;color:var(--muted);margin-bottom:4px}
+  .ev{display:flex;gap:6px;align-items:baseline;padding:2.5px 0;border-top:1px solid #f1f5f9}
+  .ev:first-of-type{border-top:0}
+  .ev .ic{width:16px;text-align:center;flex:0 0 auto}
+  .ev .ic.p{color:var(--amber)}
+  .ev .ic.r{color:var(--green)}
+  .ev .who{font-weight:600;color:var(--ink)}
+  .ev .rest{color:var(--muted)}
+  .statusbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--line);background:var(--gray-soft);border-radius:10px;padding:7px 10px;margin-bottom:4px;font-size:12px}
+  .statusbar .who{color:var(--ink);font-weight:600}
+  .statusbar .when{color:var(--muted)}
+  .statusbar .right{margin-left:auto;display:flex;gap:6px;align-items:center}
+  .inset-history{margin-top:10px;border:1px solid var(--line);border-left:3px solid var(--blue);border-radius:8px;background:#fff;padding:8px 10px}
+  .inset-history .hh{font-size:11px;font-weight:700;color:var(--ink);margin-bottom:4px;display:flex;justify-content:space-between}
+  .inset-history .hh span{font-weight:500;color:var(--muted)}
+  /* vertical unit step */
+  .unit-steps{display:flex;flex-direction:column;gap:0}
+  .ustep{display:flex;gap:10px;position:relative;padding-bottom:16px}
+  .ustep:last-child{padding-bottom:0}
+  .ustep .rail{position:absolute;left:12px;top:26px;bottom:0;width:2px;background:var(--line)}
+  .ustep:last-child .rail{display:none}
+  .ustep.done .rail{background:var(--blue)}
+  .ustep .udot{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);background:#fff;display:flex;align-items:center;justify-content:center;flex:0 0 auto;position:relative;z-index:1;font-size:12px;color:#94a3b8}
+  .ustep.done .udot{border-color:var(--blue);color:var(--blue)}
+  .ustep.cur .udot{border-color:var(--blue);color:var(--blue)}
+  .ustep.paused .udot{border-color:var(--amber-line);background:var(--amber-soft);color:var(--amber)}
+  .ustep .utext{flex:1;min-width:0;padding-top:1px}
+  .ustep .ut{font-size:12.5px;font-weight:600;color:var(--muted)}
+  .ustep.done .ut,.ustep.cur .ut{color:var(--blue)}
+  .ustep.paused .ut{color:var(--amber)}
+  .ustep .um{font-size:11px;color:#94a3b8;margin-top:1px}
+  .ustep .uleft{width:74px;flex:0 0 auto;text-align:right;font-size:10.5px;color:var(--muted);padding-top:3px;line-height:1.35}
+  .ustep .uleft .paused-txt{color:var(--amber);font-weight:600}
+  ul.notes{margin:12px 0 0;padding:0 0 0 18px;font-size:12.5px;color:#334155}
+  ul.notes li{margin:3px 0}
+  ul.notes b{color:var(--ink)}
+  footer.foot{margin-top:6px;font-size:12px;color:var(--muted)}
+  .kbd{display:inline-block;border:1px solid var(--line);border-radius:4px;padding:0 4px;font-size:10.5px;background:#fff;color:var(--muted)}
+  .small{font-size:11px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="top">
+  <h1>SLA Pause / Resume — แนวทางการแสดงร่วมกับ SOP</h1>
+  <p class="sub">ข้อเสนอ 4 แบบให้ Business เลือก · 23 ธ.ค. 2026 · หน้าจอจำลอง (mock) — ข้อมูล/ชื่อเป็นตัวอย่าง ยังไม่ implement</p>
+  <div class="legend">
+    <span><b>⏸</b> pause</span>
+    <span><b>▶</b> resume</span>
+    <span><b>[ปุ่ม]</b> Pause SLA / Resume SLA</span>
+    <span>ทุกแบบใช้กฎเดียวกัน: สถานะจาก event ล่าสุด · ส่ง payload <b>{caseId}</b> (ระดับเคส) หรือ <b>{caseId, unitId}</b> (ระดับ unit) เท่านั้น · chip officer และคอลัมน์ใน assignment picker ใช้ป้ายสถานะ + ปุ่มแบบย่อเหมือนกันทุกแบบ (บริบทนั้นไม่มี SOP)</span>
+  </div>
+</header>
+
+<!-- ══════════════ A ══════════════ -->
+<section class="option" id="opt-a">
+  <div class="opt-head">
+    <span class="letter">A</span>
+    <div>
+      <h2>ป้ายเหตุการณ์ติดที่ขั้นของ SOP (Step-anchored markers)</h2>
+      <p>เหตุการณ์ pause/resume ถูกจัดกลุ่มตามสถานะของขั้นที่เกิด แล้วแสดงเป็นป้ายเล็ก ๆ ใต้ขั้นนั้น ๆ — กดที่ป้ายจึงเห็นรายการของขั้นนั้น</p>
+    </div>
+    <span class="effort">แก้ปานกลาง</span>
+  </div>
+  <div class="mock-grid">
+    <div class="mock">
+      <div class="mock-label"><span>Case SOP — การ์ดด้านบน</span><span>ProgressStepPreview (แนวนอน)</span></div>
+      <div class="body">
+        <div class="case-bar">
+          <div>
+            <div class="case-title">เหตุเดือดร้อนทั่วไป · D261222-00007</div>
+            <div class="case-meta">สร้าง 22 ธ.ค. 14:00 · โดย apiwat.rod</div>
+          </div>
+          <span class="pill amber">⏸ หยุด SLA ชั่วคราว</span>
+        </div>
+        <div class="steps">
+          <div class="line"></div>
+          <div class="step done"><div class="dot">✓</div><div class="t">รับเรื่อง</div><div class="tm">14:00</div></div>
+          <div class="step done"><div class="dot">✓</div><div class="t">มอบหมาย</div><div class="tm">14:02</div><div class="markers"><span class="p">⏸1</span></div></div>
+          <div class="step paused">
+            <div class="dot">⏸</div><div class="t">รับทราบ</div><div class="tm">14:05</div>
+            <div class="extra">
+              <span class="state">หยุดโดย apiwat.jane · 14:10</span>
+              <span class="btn sm">▶ เริ่ม SLA ต่อ</span>
+              <div class="markers"><span class="p">⏸2</span><span>▶1</span></div>
+            </div>
+          </div>
+          <div class="step"><div class="dot">4</div><div class="t">ดำเนินการ</div></div>
+          <div class="step"><div class="dot">5</div><div class="t">ปิดงาน</div></div>
+        </div>
+        <div class="note-box"><b>คลิกป้าย ⏸2 ▶1 ใต้ขั้น "รับทราบ" →</b> เปิดรายการเฉพาะขั้นนั้น (popover) ไม่มีบล็อกประวัติแยกจาก SOP</div>
+        <div class="popover">
+          <div class="ph">ประวัติ pause / resume · ขั้น "รับทราบ"</div>
+          <div class="ev"><span class="ic r">▶</span><span><span class="who">apiwat.rod</span> <span class="rest">· 14:20 · resume-event · สถานะเคส รับทราบ</span></span></div>
+          <div class="ev"><span class="ic p">⏸</span><span><span class="who">apiwat.jane</span> <span class="rest">· 14:10 · customer-reply · สถานะเคส รับทราบ</span></span></div>
+          <div class="ev"><span class="ic p">⏸</span><span><span class="who">apiwat.rod</span> <span class="rest">· 14:06 · pause-event · สถานะเคส รับทราบ</span></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="mock">
+      <div class="mock-label"><span>Unit SOP — OfficerDataModal</span><span>ProgressStepPreviewUnit (แนวตั้ง)</span></div>
+      <div class="body">
+        <div class="case-bar">
+          <div class="case-title" style="font-size:13px">สมชาย ใจดี (UNIT-001)</div>
+          <span class="pill amber">⏸ หยุด SLA</span>
+        </div>
+        <div class="unit-steps">
+          <div class="ustep done"><div class="rail"></div><div class="udot">✓</div>
+            <div class="uleft">SLA 5 นาที<br>ใช้ 4 นาที<div class="markers" style="justify-content:flex-end"><span class="p">⏸1</span></div></div>
+            <div class="utext"><div class="ut">รับแจ้ง</div><div class="um">14:00</div></div></div>
+          <div class="ustep paused"><div class="rail"></div><div class="udot">⏸</div>
+            <div class="uleft"><span class="paused-txt">หยุด SLA</span><br>โดย apiwat.jane<br>14:10</div>
+            <div class="utext"><div class="ut">ตอบรับ</div><div class="um">14:05</div>
+              <span class="btn sm" style="margin-top:4px">▶ เริ่ม SLA ต่อ</span>
+              <div class="markers" style="margin-top:4px"><span class="p">⏸2</span><span>▶1</span></div></div></div>
+          <div class="ustep"><div class="rail"></div><div class="udot">3</div>
+            <div class="utext"><div class="ut">เดินทาง</div></div></div>
+          <div class="ustep"><div class="udot">4</div>
+            <div class="utext"><div class="ut">ถึงที่เกิดเหตุ</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li><b>ปุ่ม:</b> อยู่ที่ขั้นปัจจุบันของ SOP (ทั้ง case และ unit) — ขั้นที่ paused แสดงป้าย "หยุดโดย …" + ปุ่ม Resume แทน countdown</li>
+    <li><b>ประวัติ:</b> ต่อขั้น เปิดผ่านป้าย ⏸/▶ ใต้ขั้น (popover) · ขั้นที่ไม่ปรากฏ (delay/ถูกตัด) รวมเป็นป้าย "อื่น ๆ" ท้ายเส้น</li>
+    <li><b>+SOP:</b> รู้ทันทีว่าเหตุการณ์เกิดที่ขั้นไหน · <b>−:</b> ต้องเพิ่ม <span class="kbd">statusId</span> ในขั้นที่ map แล้ว · แนวนอนค่อนข้างแน่น · มองข้ามขั้นไม่เห็นลำดับรวม</li>
+  </ul>
+</section>
+
+<!-- ══════════════ B ══════════════ -->
+<section class="option" id="opt-b">
+  <div class="opt-head">
+    <span class="letter">B</span>
+    <div>
+      <h2>แถบสถานะบนสุดของ SOP + ประวัติพับเก็บได้ใน SOP เดียวกัน</h2>
+      <p>เพิ่มแถวสถานะหนึ่งบรรทัดที่หัว SOP (มีปุ่ม Pause/Resume อยู่ขวา) และรายการเหตุการณ์แบบพับ/ขยายอยู่ใต้เส้น SOP — ยังอยู่ในโมดูล SOP ไม่ใช่ section แยกด้านล่างการ์ด</p>
+    </div>
+    <span class="effort">แก้น้อย</span>
+  </div>
+  <div class="mock-grid">
+    <div class="mock">
+      <div class="mock-label"><span>Case SOP — การ์ดด้านบน</span><span>ProgressStepPreview (แนวนอน)</span></div>
+      <div class="body">
+        <div class="statusbar">
+          <span class="pill amber">⏸ หยุด SLA ชั่วคราว</span>
+          <span>โดย <span class="who">apiwat.jane</span> · <span class="when">14:10</span></span>
+          <span class="pill gray">ประวัติ (3) ▾</span>
+          <span class="right"><span class="btn sm">▶ เริ่ม SLA ต่อ</span></span>
+        </div>
+        <div class="steps">
+          <div class="line"></div>
+          <div class="step done"><div class="dot">✓</div><div class="t">รับเรื่อง</div><div class="tm">14:00</div></div>
+          <div class="step done"><div class="dot">✓</div><div class="t">มอบหมาย</div><div class="tm">14:02</div></div>
+          <div class="step cur"><div class="dot">●</div><div class="t">รับทราบ</div><div class="tm">14:05</div></div>
+          <div class="step"><div class="dot">4</div><div class="t">ดำเนินการ</div></div>
+          <div class="step"><div class="dot">5</div><div class="t">ปิดงาน</div></div>
+        </div>
+        <div class="inset-history">
+          <div class="hh">ประวัติหยุด / เริ่ม SLA <span>ขยายใน SOP นี้ (ค่าเริ่มต้นยุบ)</span></div>
+          <div class="ev"><span class="ic r">▶</span><span><span class="who">apiwat.rod</span> <span class="rest">· 14:20 · resume-event · สถานะเคส 14:20 (S003)</span></span></div>
+          <div class="ev"><span class="ic p">⏸</span><span><span class="who">apiwat.jane</span> <span class="rest">· 14:10 · customer-reply · สถานะเคส 14:10 (S003)</span></span></div>
+          <div class="ev"><span class="ic p">⏸</span><span><span class="who">apiwat.rod</span> <span class="rest">· 14:06 · pause-event · สถานะเคส 14:06 (S003)</span></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="mock">
+      <div class="mock-label"><span>Unit SOP — OfficerDataModal</span><span>ProgressStepPreviewUnit (แนวตั้ง)</span></div>
+      <div class="body">
+        <div class="case-bar"><div class="case-title" style="font-size:13px">สมชาย ใจดี (UNIT-001)</div></div>
+        <div class="statusbar">
+          <span class="pill amber">⏸ หยุด SLA</span>
+          <span>โดย <span class="who">apiwat.jane</span> · <span class="when">14:10</span></span>
+          <span class="pill gray">ประวัติ (2) ▾</span>
+          <span class="right"><span class="btn sm">▶ เริ่ม SLA ต่อ</span></span>
+        </div>
+        <div class="unit-steps">
+          <div class="ustep done"><div class="rail"></div><div class="udot">✓</div>
+            <div class="uleft">SLA 5 นาที<br>ใช้ 4 นาที</div>
+            <div class="utext"><div class="ut">รับแจ้ง</div><div class="um">14:00</div></div></div>
+          <div class="ustep cur"><div class="rail"></div><div class="udot">●</div>
+            <div class="uleft">กำลังดำเนินการ</div>
+            <div class="utext"><div class="ut">ตอบรับ</div><div class="um">14:05</div></div></div>
+          <div class="ustep"><div class="rail"></div><div class="udot">3</div>
+            <div class="utext"><div class="ut">เดินทาง</div></div></div>
+          <div class="ustep"><div class="udot">4</div>
+            <div class="utext"><div class="ut">ถึงที่เกิดเหตุ</div></div></div>
+        </div>
+        <div class="inset-history">
+          <div class="hh">ประวัติหยุด / เริ่ม SLA <span>ของ unit นี้</span></div>
+          <div class="ev"><span class="ic p">⏸</span><span><span class="who">apiwat.jane</span> <span class="rest">· 14:10 · customer-reply · สถานะ unit (S003)</span></span></div>
+          <div class="ev"><span class="ic r">▶</span><span><span class="who">responder2</span> <span class="rest">· 14:02 · unit-event · สถานะ unit (S003)</span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li><b>ปุ่ม:</b> ขวาของแถบสถานะบน SOP · <b>ประวัติ:</b> ขยายจากปุ่ม "ประวัติ (n)" ในโมดูล SOP (ลำดับใหม่→เก่า)</li>
+    <li><b>+SOP:</b> ทำงานง่ายกับทั้ง SOP เคสและ unit · ไม่ต้อง map event กับขั้น · <b>−:</b> ยังเป็น "รายการ" อยู่ดี (แค่ย้ายเข้ามาอยู่ใน SOP) — เสี่ยงต่อข้อค้านของ Business · ไม่บอกว่าเหตุการณ์เกิดที่ขั้นไหน</li>
+  </ul>
+</section>
+
+<!-- ══════════════ C ══════════════ -->
+<section class="option" id="opt-c">
+  <div class="opt-head">
+    <span class="letter">C</span>
+    <div>
+      <h2>SOP อย่างเดียว: ขั้นปัจจุบันแสดงสถานะหยุด + ป้ายจำนวน → กดดูประวัติเป็น popover</h2>
+      <p>ไม่แสดงรายการสอนะใด ๆ โดยค่าเริ่มต้น — SOP หน้าตาเหมือนเดิม ยกเว้นขั้นปัจจุบันที่ paused จะแสดง "หยุด SLA" พร้อมปุ่ม และมีป้าย ⏸ n ให้กดดูประวัติทั้งหมด</p>
+    </div>
+    <span class="effort">แก้น้อย–ปานกลาง</span>
+  </div>
+  <div class="mock-grid">
+    <div class="mock">
+      <div class="mock-label"><span>Case SOP — การ์ดด้านบน</span><span>ProgressStepPreview (แนวนอน)</span></div>
+      <div class="body">
+        <div class="case-bar">
+          <div>
+            <div class="case-title">เหตุเดือดร้อนทั่วไป · D261222-00007</div>
+            <div class="case-meta">สร้าง 22 ธ.ค. 14:00 · โดย apiwat.rod</div>
+          </div>
+          <span class="pill amber" title="ประวัติ pause / resume">⏸ 3 ▾</span>
+        </div>
+        <div class="steps">
+          <div class="line"></div>
+          <div class="step done"><div class="dot">✓</div><div class="t">รับเรื่อง</div><div class="tm">14:00</div></div>
+          <div class="step done"><div class="dot">✓</div><div class="t">มอบหมาย</div><div class="tm">14:02</div></div>
+          <div class="step paused">
+            <div class="dot">⏸</div><div class="t">รับทราบ</div><div class="tm">14:05</div>
+            <div class="extra">
+              <span class="state">⏸ หยุด SLA ชั่วคราว</span>
+              <span class="small">โดย apiwat.jane · 14:10</span>
+              <span class="btn sm">▶ เริ่ม SLA ต่อ</span>
+            </div>
+          </div>
+          <div class="step"><div class="dot">4</div><div class="t">ดำเนินการ</div></div>
+          <div class="step"><div class="dot">5</div><div class="t">ปิดงาน</div></div>
+        </div>
+        <div class="note-box"><b>ป้าย "⏸ 3 ▾" มุมขวาของ SOP</b> → เปิด popover รายการทั้งหมด (ใหม่→เก่า) ไม่มีอะไรเพิ่มบน SOP ระหว่างอ่าน</div>
+        <div class="popover">
+          <div class="ph">ประวัติ pause / resume — เคสนี้</div>
+          <div class="ev"><span class="ic r">▶</span><span><span class="who">apiwat.rod</span> <span class="rest">· 14:20 · resume-event · case S003</span></span></div>
+          <div class="ev"><span class="ic p">⏸</span><span><span class="who">apiwat.jane</span> <span class="rest">· 14:10 · customer-reply · case S003</span></span></div>
+          <div class="ev"><span class="ic p">⏸</span><span><span class="who">apiwat.rod</span> <span class="rest">· 14:06 · pause-event · case S003</span></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="mock">
+      <div class="mock-label"><span>Unit SOP — OfficerDataModal</span><span>ProgressStepPreviewUnit (แนวตั้ง)</span></div>
+      <div class="body">
+        <div class="case-bar">
+          <div class="case-title" style="font-size:13px">สมชาย ใจดี (UNIT-001)</div>
+          <span class="pill amber" title="ประวัติ pause / resume">⏸ 2 ▾</span>
+        </div>
+        <div class="unit-steps">
+          <div class="ustep done"><div class="rail"></div><div class="udot">✓</div>
+            <div class="uleft">SLA 5 นาที<br>ใช้ 4 นาที</div>
+            <div class="utext"><div class="ut">รับแจ้ง</div><div class="um">14:00</div></div></div>
+          <div class="ustep paused"><div class="rail"></div><div class="udot">⏸</div>
+            <div class="uleft"><span class="paused-txt">หยุด SLA</span><br>โดย apiwat.jane<br>14:10</div>
+            <div class="utext"><div class="ut">ตอบรับ</div><div class="um">14:05</div>
+              <span class="btn sm" style="margin-top:4px">▶ เริ่ม SLA ต่อ</span></div></div>
+          <div class="ustep"><div class="rail"></div><div class="udot">3</div>
+            <div class="utext"><div class="ut">เดินทาง</div></div></div>
+          <div class="ustep"><div class="udot">4</div>
+            <div class="utext"><div class="ut">ถึงที่เกิดเหตุ</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li><b>ปุ่ม:</b> ที่ขั้นปัจจุบันของ SOP · <b>ประวัติ:</b> อยู่หลังป้าย "⏸ n ▾" (popover) — ไม่แสดง inline</li>
+    <li><b>+SOP:</b> รบกวน SOP น้อยสุด · มือถือ/จอแคบไม่พัง · <b>−:</b> ประวัติต้องกด 1 ครั้ง · ยังต้อง map event→ขั้นเพื่อแสดง "ขั้นปัจจุบัน" (ใช้ latest event) และป้ายนับแยกของเคส ไม่ได้แยกตามขั้น</li>
+  </ul>
+</section>
+
+<!-- ══════════════ D ══════════════ -->
+<section class="option" id="opt-d">
+  <div class="opt-head">
+    <span class="letter">D</span>
+    <div>
+      <h2>เวลาของแต่ละขั้นรวมข้อมูล pause (Pause-aware step time)</h2>
+      <p>เติมข้อมูล pause ลงในบรรทัดเวลา/ประสิทธิภาพ SLA ของขั้นที่มีอยู่แล้ว เช่น "+ หยุด 5 นาที" — รายละเอียดช่วงเวลาหยุดเปิดดูจากป้ายเวลา</p>
+    </div>
+    <span class="effort">แก้มาก · มีเงื่อนไข</span>
+  </div>
+  <div class="mock-grid">
+    <div class="mock">
+      <div class="mock-label"><span>Case SOP — การ์ดด้านบน</span><span>ProgressStepPreview (แนวนอน)</span></div>
+      <div class="body">
+        <div class="case-bar">
+          <div>
+            <div class="case-title">เหตุเดือดร้อนทั่วไป · D261222-00007</div>
+            <div class="case-meta">สร้าง 22 ธ.ค. 14:00 · โดย apiwat.rod</div>
+          </div>
+          <span class="pill amber">⏸ หยุด SLA ชั่วคราว</span>
+        </div>
+        <div class="steps">
+          <div class="line"></div>
+          <div class="step done"><div class="dot">✓</div><div class="t">รับเรื่อง</div><div class="tm">14:00</div></div>
+          <div class="step done"><div class="dot">✓</div><div class="t">มอบหมาย</div><div class="tm">14:05 · ใช้ 3 นาที</div>
+            <div class="markers"><span class="p">⏸ หยุด 2 นาที</span></div></div>
+          <div class="step paused">
+            <div class="dot">⏸</div><div class="t">รับทราบ</div><div class="tm">14:05</div>
+            <div class="extra">
+              <span class="state">หยุดโดย apiwat.jane · 14:10</span>
+              <span class="btn sm">▶ เริ่ม SLA ต่อ</span>
+            </div>
+          </div>
+          <div class="step"><div class="dot">4</div><div class="t">ดำเนินการ</div></div>
+          <div class="step"><div class="dot">5</div><div class="t">ปิดงาน</div></div>
+        </div>
+        <div class="popover">
+          <div class="ph">ช่วงที่หยุด · ขั้น "มอบหมาย"</div>
+          <div class="ev"><span class="ic p">⏸</span><span><span class="who">14:10 – 14:12</span> <span class="rest">(2 นาที) · apiwat.jane · pause-event</span></span></div>
+          <div class="ev"><span class="ic r">▶</span><span><span class="who">apiwat.rod</span> <span class="rest">· 14:12 · resume-event</span></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="mock">
+      <div class="mock-label"><span>Unit SOP — OfficerDataModal</span><span>ProgressStepPreviewUnit (แนวตั้ง)</span></div>
+      <div class="body">
+        <div class="case-bar"><div class="case-title" style="font-size:13px">สมชาย ใจดี (UNIT-001)</div><span class="pill amber">⏸ หยุด SLA</span></div>
+        <div class="unit-steps">
+          <div class="ustep done"><div class="rail"></div><div class="udot">✓</div>
+            <div class="uleft">SLA 5 นาที<br>ใช้ 4 นาที<br>หยุด 2 นาที</div>
+            <div class="utext"><div class="ut">รับแจ้ง</div><div class="um">14:00 · 14:05</div></div></div>
+          <div class="ustep paused"><div class="rail"></div><div class="udot">⏸</div>
+            <div class="uleft"><span class="paused-txt">หยุด SLA</span><br>โดย apiwat.jane<br>14:10</div>
+            <div class="utext"><div class="ut">ตอบรับ</div><div class="um">14:05</div>
+              <span class="btn sm" style="margin-top:4px">▶ เริ่ม SLA ต่อ</span></div></div>
+          <div class="ustep"><div class="rail"></div><div class="udot">3</div>
+            <div class="utext"><div class="ut">เดินทาง</div></div></div>
+          <div class="ustep"><div class="udot">4</div>
+            <div class="utext"><div class="ut">ถึงที่เกิดเหตุ</div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <ul class="notes">
+    <li><b>ปุ่ม:</b> ที่ขั้นปัจจุบันของ SOP · <b>ประวัติ:</b> ช่วงเวลาหยุดในขั้น เปิดจากป้ายเวลา (popover)</li>
+    <li><b>+SOP:</b> ตอบคำถาม "SLA โดนหยุดไปเท่าไร" ในที่เดียวกับ performance · <b>−:</b> ต้องจับคู่ pause/resume เป็นช่วงและแบ่งตามขั้น (เหตุการณ์คาบเกี่ยวขั้น/ไม่มี resume) — เสี่ยงแสดงตัวเลขผิดถ้า event ไม่ครบ · ต้องยืนยันว่า <span class="kbd">slaTimelines.duration</span> จาก backend หักเวลาหยุดแล้วหรือยัง</li>
+  </ul>
+</section>
+
+<footer class="foot">
+  หมายเหตุ: ตัวเลข/เวลา/ชื่อในภาพเป็นข้อมูลสมมติเพื่อดูโครงร่างเท่านั้น — ตัวจริงใช้ค่าจาก <code>pauseResume</code> ของ SOPCase / SOPUnit ตามที่ตกลงกัน
+</footer>
+
+</div>
+</body>
+</html>

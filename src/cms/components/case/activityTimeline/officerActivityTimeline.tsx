@@ -5,9 +5,10 @@ import { getTimeDifference, isSlaViolated, ProgressStepPreviewProps } from '../s
 import { CompactCountdownTimer } from '@/cms/components/countDownSla/countDownSla';
 import { formatDate } from '@/core/utils/crud';
 import { formatDuration } from '@/cms/components/Sla/formatSlaDuration';
+import { SlaPauseCurrentStepControl, SlaPauseDeductedLabel } from "../SlaPauseStepParts";
 
 
-const ProgressStepPreviewUnit: React.FC<ProgressStepPreviewProps> = ({ progressSteps ,sliceIndex=true }) => {
+const ProgressStepPreviewUnit: React.FC<ProgressStepPreviewProps> = ({ progressSteps ,sliceIndex=true, slaControls }) => {
     const { t } = useTranslation();
     const filteredSteps = progressSteps.length === 6 && sliceIndex
         ? progressSteps.slice(1, -1)
@@ -22,7 +23,9 @@ const ProgressStepPreviewUnit: React.FC<ProgressStepPreviewProps> = ({ progressS
 
         const startTime = new Date(previousStep.timeline.completedAt).getTime();
         const endTime = new Date(step.timeline.completedAt).getTime();
-        const actualDurationMs = endTime - startTime;
+        // [previous.entry, step.entry] is `step.pause.elapsed`'s window; paused
+        // time inside it is excluded (the backend does not deduct it).
+        const actualDurationMs = Math.max(0, endTime - startTime - (step.pause?.elapsed.pausedMs ?? 0));
         const actualDurationMinutes = actualDurationMs / (1000 * 60);
         const slaDurationMinutes = step.sla;
         const difference = actualDurationMinutes - slaDurationMinutes;
@@ -153,6 +156,8 @@ const ProgressStepPreviewUnit: React.FC<ProgressStepPreviewProps> = ({ progressS
                                                     sla={filteredSteps[index + 1].sla}
                                                     size="sm"
                                                     className="px-2 py-1 rounded-md text-xs font-medium shadow-sm"
+                                                    pausedBeforeMs={currentStep?.pause?.own.closedMs ?? 0}
+                                                    pauseStartedAtMs={currentStep?.pause?.own.openStartedAtMs ?? null}
                                                 />
                                             </div>
                                             : null
@@ -193,10 +198,19 @@ const ProgressStepPreviewUnit: React.FC<ProgressStepPreviewProps> = ({ progressS
                                 {step.nextStage && currentStep?.timeline?.completedAt && step.sla && step.sla != 0 ? (
                                     <div className="text-xs text-gray-400 dark:text-gray-500 leading-tight mt-1">
                                         {t("case.sop_card.due")}: {formatDate(
-                                            new Date(new Date(currentStep.timeline.completedAt).getTime() + (step.sla * 60 * 1000)).toISOString()
+                                            new Date(new Date(currentStep.timeline.completedAt).getTime() + (step.sla * 60 * 1000) + (currentStep.pause?.own.pausedMs ?? 0)).toISOString()
                                         )}
                                     </div>
                                 ) : null}
+
+                                <div className="mt-1 flex flex-wrap items-center gap-1">
+                                    <SlaPauseDeductedLabel step={step} />
+                                </div>
+                                {step.current && (
+                                    <div className="mt-2">
+                                        <SlaPauseCurrentStepControl controls={slaControls} size="xs" align="start" />
+                                    </div>
+                                )}
                             </div>
                         </div>
                     );
