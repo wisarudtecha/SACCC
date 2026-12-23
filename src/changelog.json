@@ -1,4 +1,10 @@
 {
+  "0.124.1": {
+    "date": "2026-12-23",
+    "segment": "PATCH",
+    "notes": "fix(cms): the pause and resume confirmation is fully visible on screen\n- The confirmation that asks before pausing or resuming a deadline could appear cut off or too small to use from the workflow steps, and could sit underneath the top bar and another step's overdue label. It now fills the screen and stays above those elements, whether opened from the workflow page or from an officer's dialog.\n- Pausing and resuming from that confirmation was checked in the running application for both a whole case and an officer's view, confirming the deadlines are refreshed and the controls return to their previous state.",
+    "author": "Wisarud Techa"
+  },
   "0.124.0": {
     "date": "2026-12-23",
     "segment": "MINOR",
