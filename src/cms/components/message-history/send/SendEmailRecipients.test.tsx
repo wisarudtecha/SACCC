@@ -3,6 +3,10 @@
 // The Send Email panel shows To / CC / BCC read-only: recipients are managed in Case Escalation
 // Management only, so this surface must offer no way to add, edit or remove one. The component still
 // reports a missing or malformed configured address, because the send has to be refused somewhere.
+//
+// Layout rules pinned here: labels are inline with the badges (no input box around them); To is kept
+// to one line while collapsed; CC, BCC and the management note live behind one Expand/Collapse
+// control which defaults to collapsed.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -45,6 +49,20 @@ const render = (props: HarnessProps = {}): void => {
 
 const text = (): string => container.textContent ?? "";
 
+const toggle = (): HTMLButtonElement => {
+  const button = container.querySelector<HTMLButtonElement>("button");
+  if (!button) {
+    throw new Error("no disclosure button");
+  }
+  return button;
+};
+
+const click = (element: Element): void => {
+  act(() => {
+    element.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+};
+
 beforeEach(() => {
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -75,11 +93,53 @@ describe("SendEmailRecipients", () => {
     expect(text()).toContain("bcc@x.com");
   });
 
-  it("offers no input, select, textarea or button to add, edit or remove a recipient", () => {
+  it("renders badges inline with the label and offers no input or removal control", () => {
     render({ to: ["one@x.com"], cc: ["cc@x.com"], bcc: ["bcc@x.com"] });
 
-    expect(container.querySelectorAll("input, textarea, select, button")).toHaveLength(0);
+    expect(container.querySelectorAll("input, textarea, select")).toHaveLength(0);
+    // The only button is the icon-only Expand/Collapse disclosure; no add/remove recipient control.
+    const buttons = Array.from(container.querySelectorAll("button"));
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].getAttribute("aria-expanded")).toBe("false");
+    expect(buttons[0].getAttribute("aria-label")).toBe(
+      "message_history.send.field.recipients_expand"
+    );
+    expect(buttons[0].textContent).toBe("");
+    expect(buttons[0].querySelector("svg")).not.toBeNull();
     expect(text()).toContain("message_history.send.field.recipients_managed_hint");
+  });
+
+  it("keeps To on one line and hides CC, BCC and the note behind the disclosure by default", () => {
+    render({
+      to: ["one@x.com", "two@x.com"],
+      cc: ["cc@x.com"],
+      bcc: ["bcc@x.com"]
+    });
+
+    const toList = container.querySelector<HTMLElement>("[data-testid='recipient-to-list']");
+    expect(toList?.className).toContain("flex-nowrap");
+    expect(toList?.className).toContain("overflow-hidden");
+    // Each address is a badge (the shared Badge renders a rounded span).
+    expect(toList?.querySelector("li > span")?.className).toContain("rounded-full");
+    // The arrow sits on the To row, right after the last address.
+    expect(toggle().closest("[data-testid='recipient-to-row']")).not.toBeNull();
+
+    const extra = container.querySelector<HTMLElement>("[data-testid='recipient-extra']");
+    expect(extra?.hidden).toBe(true);
+    expect(toggle().getAttribute("aria-label")).toBe(
+      "message_history.send.field.recipients_expand"
+    );
+
+    click(toggle());
+
+    expect(extra?.hidden).toBe(false);
+    expect(toList?.className).toContain("flex-wrap");
+    expect(toList?.className).not.toContain("flex-nowrap");
+    expect(toggle().getAttribute("aria-label")).toBe(
+      "message_history.send.field.recipients_collapse"
+    );
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(toggle().textContent).toBe("");
   });
 
   it("says who manages recipients", () => {
@@ -97,5 +157,13 @@ describe("SendEmailRecipients", () => {
     expect(alerts).toHaveLength(2);
     expect(alerts[0]).toContain("message_history.send.field.required");
     expect(alerts[1]).toContain("message_history.send.field.invalid_email");
+  });
+
+  it("opens the disclosure when a hidden row carries a validation error", () => {
+    render({ to: ["one@x.com"], cc: ["bad"], errors: { cc: "invalid" } });
+
+    const extra = container.querySelector<HTMLElement>("[data-testid='recipient-extra']");
+    expect(extra?.hidden).toBe(false);
+    expect(text()).toContain("message_history.send.field.invalid_email");
   });
 });

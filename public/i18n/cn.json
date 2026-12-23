@@ -5566,7 +5566,7 @@
         "recipients": "收件人：{{count}}",
         "body_label": "邮件 {{index}} 正文",
         "no_subject": "（无主题）",
-        "discard": "放弃我的修改"
+        "discard": "放弃更改"
       },
       "field": {
         "required": "此字段为必填项。",
@@ -5574,7 +5574,8 @@
         "duplicate_email": "该地址已在此字段中。",
         "recipients_hint": "每输入一个地址后按 Enter 或“添加”。可用分号 (;) 分隔多个地址，空格会被去除。",
         "recipients_managed_hint": "收件人由 Case Escalation Management 管理。",
-        "placeholder_hint": "使用变量选择器插入数据字段，服务器会在发送时填入。",
+        "recipients_expand": "展开",
+        "recipients_collapse": "收起",
         "placeholder_remove": "移除数据字段 {{label}}",
         "to": {
           "label": "收件人",
@@ -5593,7 +5594,7 @@
           "placeholder": "填写主题"
         },
         "body": {
-          "label": "邮件正文",
+          "label": "消息",
           "placeholder": "填写正文"
         }
       },

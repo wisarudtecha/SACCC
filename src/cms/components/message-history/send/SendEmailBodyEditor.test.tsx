@@ -15,7 +15,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageContext } from "@/core/context/LanguageContextObject";
 import type { I18nContextType } from "@/core/types/i18n";
-import type { EmailPlaceholderSource } from "@/core/components/email-placeholder/useEmailPlaceholders";
 import type { SendEmailBodyDraft } from "./SendEmailBodyEditor";
 
 vi.mock("@/core/components/rich-text/RichTextEditor", () => ({
@@ -69,13 +68,6 @@ const languageValue: I18nContextType = {
   t: (key: string) => key
 };
 
-const source: EmailPlaceholderSource = {
-  placeholders: [],
-  isLoading: false,
-  isError: false,
-  refetch: () => undefined
-};
-
 let container: HTMLDivElement;
 let root: Root;
 let value: SendEmailBodyDraft;
@@ -88,7 +80,6 @@ const Probe: React.FC = () => (
       fieldLabel="Email body"
       value={value}
       onChange={onChange as unknown as (next: SendEmailBodyDraft) => void}
-      source={source}
       labels={{}}
       removeLabel={(label) => label}
       // The send form decides this from the resolved body; the editor only renders the state.
@@ -228,28 +219,19 @@ describe("SendEmailBodyEditor", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it("inserts a placeholder at the caret in plain mode", async () => {
-    value = { mode: "text", html: "", text: "Hello , regards" };
+  it("offers no Insert data placeholder control in the rich editor toolbar", async () => {
     await render();
-
-    const textarea = container.querySelector<HTMLTextAreaElement>("textarea#body");
-    expect(textarea).not.toBeNull();
-    textarea!.setSelectionRange(6, 6);
-
-    const insert = container.querySelector<HTMLButtonElement>('[data-testid="placeholder-panel"]');
-    if (!insert) {
-      throw new Error("the plain-mode placeholder control is missing");
-    }
-    await act(async () => {
-      insert.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-
-    expect(lastChange().text).toBe("Hello {{case.id}}, regards");
+    expect(
+      container.querySelector(
+        '[data-testid="mock-toolbar-actions"] [data-testid="placeholder-panel"]'
+      )
+    ).toBeNull();
   });
 
-  it("offers the placeholder control inside the rich editor's toolbar in html mode", async () => {
+  it("offers no Insert data placeholder control in plain mode", async () => {
+    value = { mode: "text", html: "", text: "Hello" };
     await render();
-    expect(container.querySelector('[data-testid="mock-toolbar-actions"] [data-testid="placeholder-panel"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="placeholder-panel"]')).toBeNull();
   });
 
   it("shows the empty-body message and marks the plain field invalid", async () => {

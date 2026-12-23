@@ -90,6 +90,15 @@ describe("SendEmailDrawer", () => {
     );
   });
 
+  it("shows the case scope beside the Send Email title and takes half the screen", async () => {
+    const element = dialog();
+    expect(element?.className).toContain("sm:w-1/2");
+    const scope = container.querySelector("[data-testid='send-email-case']");
+    expect(scope?.textContent).toBe("message_history.send.scope_case");
+    const title = container.querySelector(`#${element?.getAttribute("aria-labelledby")}`);
+    expect(scope?.parentElement).toBe(title?.parentElement);
+  });
+
   it("renders nothing at all while closed, so no preview is requested", async () => {
     isOpen = false;
     await render();

@@ -15,16 +15,12 @@
 // hint under the switch says out loud — silently losing bold text on a click would be the bug this
 // design exists to prevent.
 //
-// A PLACEHOLDER IS INSERTED, NEVER TYPED. The token comes from the Placeholder Selector and lands at
-// the caret: `insertPlaceholderToken` replaces the selection, and the caret is restored afterwards so
-// the reader can carry on typing. In rich mode the selector rides in the editor's toolbar, where the
-// shared editor's `renderToolbarActions` seam puts it.
-import React, { useCallback, useId, useRef } from "react";
+// INSERT DATA BELONGS TO THE MANAGEMENT SCREENS, NOT THIS COMPOSER. The shared PlaceholderSelector
+// is not mounted here; tokens that arrive in a backend-prepared preview or template still render as
+// badges in rich mode (`tokenChips`) and survive edits.
+import React, { useId } from "react";
 import RichTextEditor from "@/core/components/rich-text/RichTextEditor";
-import PlaceholderSelector from "@/core/components/email-placeholder/PlaceholderSelector";
-import type { EmailPlaceholderSource } from "@/core/components/email-placeholder/useEmailPlaceholders";
 import { useTranslation } from "@/core/hooks/useTranslation";
-import { insertPlaceholderToken } from "@/core/utils/emailPlaceholderInsertion";
 import { htmlToPlainText, plainTextToHtml } from "@/core/utils/plainTextToHtml";
 
 /** Which field is being edited, and both contents so a switch can keep them. */
@@ -48,7 +44,6 @@ export interface SendEmailBodyEditorProps {
   fieldLabel: string;
   value: SendEmailBodyDraft;
   onChange: (next: SendEmailBodyDraft) => void;
-  source: EmailPlaceholderSource;
   /** `{{key}}` -> label, for the token badges in rich mode. Must be memoised. */
   labels: Record<string, string>;
   removeLabel: (label: string) => string;
@@ -67,7 +62,6 @@ const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
   fieldLabel,
   value,
   onChange,
-  source,
   labels,
   removeLabel,
   disabled = false,
@@ -75,7 +69,6 @@ const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
   allowPlainText = true
 }) => {
   const { t } = useTranslation();
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const hintId = useId();
   const errorId = useId();
   const describedBy = `${hintId}${hasError ? ` ${errorId}` : ""}`;
@@ -100,26 +93,6 @@ const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
       html: wasEdited ? plainTextToHtml(value.text) : value.html
     });
   };
-
-  const insertIntoText = useCallback(
-    (token: string) => {
-      const element = textareaRef.current;
-      const result = insertPlaceholderToken(
-        value.text,
-        token,
-        element?.selectionStart ?? null,
-        element?.selectionEnd ?? null
-      );
-      onChange({ ...value, text: result.value });
-      // Restore the caret after React has written the new value, so the next keystroke continues
-      // after the token instead of at the end of the field.
-      requestAnimationFrame(() => {
-        element?.focus();
-        element?.setSelectionRange(result.caret, result.caret);
-      });
-    },
-    [onChange, value]
-  );
 
   const modeButton = (mode: "html" | "text", labelKey: string) => (
     <button
@@ -166,18 +139,9 @@ const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
           value={value.html}
           onChange={(html) => onChange({ ...value, html })}
           tokenChips={{ labels, removeLabel }}
-          renderToolbarActions={(insertText) => (
-            <PlaceholderSelector
-              source={source}
-              onSelect={insertText}
-              disabled={disabled}
-              fieldLabel={fieldLabel}
-            />
-          )}
         />
       ) : (
         <textarea
-          ref={textareaRef}
           id={id}
           value={value.text}
           disabled={disabled}
@@ -193,17 +157,6 @@ const SendEmailBodyEditor: React.FC<SendEmailBodyEditorProps> = ({
               : "border-gray-300 focus:border-brand-300 focus:ring-brand-500/20 dark:border-gray-700"
           }`}
         />
-      )}
-
-      {value.mode === "text" && allowPlainText && (
-        <div className="flex flex-wrap items-center gap-2">
-          <PlaceholderSelector
-            source={source}
-            onSelect={insertIntoText}
-            disabled={disabled}
-            fieldLabel={fieldLabel}
-          />
-        </div>
       )}
 
       <p id={hintId} className="text-xs text-gray-500 dark:text-gray-400">

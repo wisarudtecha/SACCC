@@ -97,13 +97,21 @@ const SendEmailDrawer: React.FC<SendEmailDrawerProps> = ({ isOpen, onClose, case
         aria-labelledby={TITLE_ID}
         tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
-        className="relative flex h-full w-full flex-col bg-white shadow-theme-xl outline-none dark:bg-gray-900 sm:max-w-2xl"
+        className="relative flex h-full w-full flex-col bg-white shadow-theme-xl outline-none dark:bg-gray-900 sm:w-1/2"
       >
         <header className="flex items-start justify-between gap-3 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
           <div className="min-w-0">
-            <h2 id={TITLE_ID} className="text-base font-semibold text-gray-900 dark:text-white">
-              {t("message_history.send.title")}
-            </h2>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+              <h2 id={TITLE_ID} className="text-base font-semibold text-gray-900 dark:text-white">
+                {t("message_history.send.title")}
+              </h2>
+              <span
+                data-testid="send-email-case"
+                className="min-w-0 break-words text-xs font-medium text-gray-500 dark:text-gray-400"
+              >
+                {t("message_history.send.scope_case", { caseId })}
+              </span>
+            </div>
             <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
               {t("message_history.send.subtitle")}
             </p>

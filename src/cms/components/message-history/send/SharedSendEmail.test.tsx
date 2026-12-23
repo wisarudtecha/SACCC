@@ -182,12 +182,17 @@ const languageValue: I18nContextType = {
 let container: HTMLDivElement;
 let root: Root;
 let onSent: ReturnType<typeof vi.fn>;
+let initialMode: "preview" | "compose" | undefined;
 
 const Probe: React.FC = () => {
   void onSent;
   return (
     <LanguageContext.Provider value={languageValue}>
-      <SharedSendEmail caseId="D261215-00008" onSent={onSent as unknown as () => void} />
+      <SharedSendEmail
+        caseId="D261215-00008"
+        onSent={onSent as unknown as () => void}
+        initialMode={initialMode}
+      />
     </LanguageContext.Provider>
   );
 };
@@ -217,17 +222,6 @@ const clickButtonContaining = async (needle: string): Promise<void> => {
   }
   await act(async () => {
     button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  });
-};
-
-const selectPreviewItem = async (index: number): Promise<void> => {
-  const rows = container.querySelectorAll<HTMLElement>("[data-preview-index]");
-  const row = Array.from(rows).find((element) => element.getAttribute("data-preview-index") === String(index));
-  if (!row) {
-    throw new Error(`no preview row ${index}`);
-  }
-  await act(async () => {
-    row.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   });
 };
 
@@ -285,6 +279,7 @@ beforeEach(() => {
   previewLoading = false;
   previewError = false;
   onSent = vi.fn();
+  initialMode = undefined;
 });
 
 afterEach(async () => {
@@ -294,13 +289,16 @@ afterEach(async () => {
   container.remove();
 });
 
-describe("preview list", () => {
-  it("shows all three emails, labelled by position and never as a level", async () => {
+describe("preview fields", () => {
+  it("shows the first prepared email directly, with no preview list or level labels", async () => {
     await render();
 
-    expect(text()).toContain("message_history.send.preview.item_label:1");
-    expect(text()).toContain("message_history.send.preview.item_label:2");
-    expect(text()).toContain("message_history.send.preview.item_label:3");
+    expect(container.querySelectorAll("[data-preview-index]")).toHaveLength(0);
+    expect(container.querySelector<HTMLInputElement>('[data-testid="subject-input"]')?.value).toBe(
+      "Subject one"
+    );
+    expect(bodyEditor().value).toBe("<p>Body one</p>");
+    expect(text()).toContain("one@x.com");
     expect(text().toLowerCase()).not.toContain("level");
   });
 
@@ -312,10 +310,12 @@ describe("preview list", () => {
     expect(previewCalls.some((entry) => entry.startsWith("preview-"))).toBe(false);
   });
 
-  it("shows each email's subject and recipient count", async () => {
+  it("renders the open email's fields and hides the CC and BCC rows until expanded", async () => {
     await render();
-    expect(text()).toContain("Subject two");
-    expect(text()).toContain("message_history.send.preview.recipients:1");
+    expect(text()).toContain("message_history.send.field.to.label");
+    expect(text()).toContain("one@x.com");
+    const extra = container.querySelector<HTMLElement>("[data-testid='recipient-extra']");
+    expect(extra?.hidden).toBe(true);
   });
 
   it("marks a rejected read as an error rather than an empty collection", async () => {
@@ -333,62 +333,47 @@ describe("preview list", () => {
 });
 
 describe("preview drafts", () => {
-  it("opens the first item and shows its subject and body", async () => {
+  it("opens the first prepared email with its body", async () => {
     await render();
     expect(bodyEditor().value).toBe("<p>Body one</p>");
   });
 
-  it("keeps an edit when the reader visits another item and comes back", async () => {
+  it("offers a warning-toned Discard Changes on the left of Send that restores the draft", async () => {
     await render();
-    await selectPreviewItem(2);
-    expect(bodyEditor().value).toBe("<p>Body two</p>");
+    await typeBody("<p>edited one</p>");
 
-    await typeBody("<p>edited two</p>");
-    await selectPreviewItem(3);
-    expect(bodyEditor().value).toBe("<p>Body three</p>");
+    const discard = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      button => (button.textContent ?? "").includes("message_history.send.preview.discard")
+    );
+    expect(discard).not.toBeNull();
+    expect(discard?.className).toContain("warning");
+    const send = Array.from(container.querySelectorAll<HTMLButtonElement>("button")).find(
+      button => (button.textContent ?? "").includes("message_history.send.action.send")
+    );
+    expect(discard?.parentElement).toBe(send?.parentElement);
 
-    await selectPreviewItem(2);
-    expect(bodyEditor().value).toBe("<p>edited two</p>");
-  });
-
-  it("does not let an edit reach another item", async () => {
-    await render();
-    await selectPreviewItem(2);
-    await typeBody("<p>edited two</p>");
-
-    await selectPreviewItem(1);
-    expect(bodyEditor().value).toBe("<p>Body one</p>");
-    await selectPreviewItem(3);
-    expect(bodyEditor().value).toBe("<p>Body three</p>");
-  });
-
-  it("offers a discard that restores only the open item", async () => {
-    await render();
-    await selectPreviewItem(2);
-    await typeBody("<p>edited two</p>");
     await clickButtonContaining("message_history.send.preview.discard");
-
-    expect(bodyEditor().value).toBe("<p>Body two</p>");
+    expect(bodyEditor().value).toBe("<p>Body one</p>");
   });
 
-  it("switches to manual compose with editable recipients from the same cached preview", async () => {
+  it("hides the mode buttons so only the escalation preview form is shown", async () => {
     await render();
-    await clickButtonContaining("message_history.send.mode.compose");
 
+    expect(container.querySelectorAll("[data-mode]")).toHaveLength(0);
+    expect(text()).not.toContain("message_history.send.mode.preview");
+    expect(text()).not.toContain("message_history.send.mode.compose");
+    // The preview form is shown and compose fields never appear.
+    expect(container.querySelector('[data-testid="rich-text"]')).not.toBeNull();
+    expect(container.querySelector("#send-email-to")).toBeNull();
+    expect(container.querySelector('[data-testid="template-select"]')).toBeNull();
     expect(new Set(previewCalls)).toEqual(new Set(["D261215-00008"]));
-    // The compose form is there (its template picker stands in for the shared searchable one), and
-    // manual compose lets the sender enter recipients themselves.
-    expect(container.querySelector('[data-testid="template-select"]')).not.toBeNull();
-    expect(container.querySelector("#send-email-to")).not.toBeNull();
-    expect(container.querySelector("#send-email-cc")).not.toBeNull();
-    expect(container.querySelector("#send-email-bcc")).not.toBeNull();
   });
 });
 
 describe("manual compose", () => {
   it("fills the body from a template and leaves the typed subject alone", async () => {
+    initialMode = "compose";
     await render();
-    await clickButtonContaining("message_history.send.mode.compose");
 
     const subject = container.querySelector<HTMLInputElement>('[data-testid="subject-input"]');
     if (!subject) {
@@ -417,8 +402,8 @@ describe("manual compose", () => {
   });
 
   it("accepts a recipient batch in manual compose", async () => {
+    initialMode = "compose";
     await render();
-    await clickButtonContaining("message_history.send.mode.compose");
 
     await typeRecipient("send-email-to", " first@example.com ; second@example.com ");
 
@@ -428,8 +413,8 @@ describe("manual compose", () => {
   });
 
   it("locks recipients to the escalation configuration when a Message Template is selected", async () => {
+    initialMode = "compose";
     await render();
-    await clickButtonContaining("message_history.send.mode.compose");
 
     await typeRecipient("send-email-to", "manual@example.com");
     expect(container.textContent).toContain("manual@example.com");

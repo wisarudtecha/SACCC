@@ -6163,7 +6163,7 @@
         "recipients": "ผู้รับ: {{count}}",
         "body_label": "เนื้อหาอีเมล {{index}}",
         "no_subject": "(ไม่มีหัวข้อ)",
-        "discard": "ยกเลิกการแก้ไขของฉัน"
+        "discard": "ละทิ้งการเปลี่ยนแปลง"
       },
       "field": {
         "required": "กรุณากรอกช่องนี้",
@@ -6171,7 +6171,8 @@
         "duplicate_email": "ที่อยู่นี้มีอยู่ในช่องนี้แล้ว",
         "recipients_hint": "กด Enter หรือ เพิ่ม หลังพิมพ์แต่ละที่อยู่ ใส่หลายที่อยู่โดยคั่นด้วยเครื่องหมายเซมิโคลอน (;) ช่องว่างจะถูกลบออก",
         "recipients_managed_hint": "ผู้รับถูกจัดการในหน้าจัดการ Case Escalation Management",
-        "placeholder_hint": "แทรกตัวแปรด้วยปุ่มเลือกตัวแปร ระบบจะแทนค่าให้ตอนส่ง",
+        "recipients_expand": "ขยาย",
+        "recipients_collapse": "ย่อ",
         "placeholder_remove": "ลบตัวแปร {{label}}",
         "to": {
           "label": "ถึง",
@@ -6190,7 +6191,7 @@
           "placeholder": "พิมพ์หัวข้อ"
         },
         "body": {
-          "label": "เนื้อหาอีเมล",
+          "label": "ข้อความ",
           "placeholder": "พิมพ์ข้อความของคุณ"
         }
       },

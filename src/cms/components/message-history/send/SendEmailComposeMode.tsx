@@ -301,7 +301,6 @@ const SendEmailComposeMode: React.FC<SendEmailComposeModeProps> = ({ caseId, sou
                   setBody(next);
                   patchDraft({ body: resolveBodyHtml(next) });
                 }}
-                source={source}
                 labels={displayLabels}
                 removeLabel={removeLabel}
                 hasError={errors.body === "required"}

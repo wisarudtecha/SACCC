@@ -6135,7 +6135,7 @@
         "recipients": "Recipients: {{count}}",
         "body_label": "Email {{index}} body",
         "no_subject": "(No subject)",
-        "discard": "Discard my changes"
+        "discard": "Discard Changes"
       },
       "field": {
         "required": "This field is required.",
@@ -6143,7 +6143,8 @@
         "duplicate_email": "That address is already in this field.",
         "recipients_hint": "Press Enter or Add after each address. Separate several addresses with semicolons (;); spaces are trimmed.",
         "recipients_managed_hint": "Recipients are managed in Case Escalation Management.",
-        "placeholder_hint": "Insert data fields with the placeholder picker; the server fills them in when it sends.",
+        "recipients_expand": "Expand",
+        "recipients_collapse": "Collapse",
         "placeholder_remove": "Remove data field {{label}}",
         "to": {
           "label": "To",
@@ -6162,7 +6163,7 @@
           "placeholder": "Write a subject"
         },
         "body": {
-          "label": "Email body",
+          "label": "Message",
           "placeholder": "Write your message"
         }
       },

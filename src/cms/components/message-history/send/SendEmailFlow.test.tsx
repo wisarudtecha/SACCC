@@ -153,6 +153,7 @@ let container: HTMLDivElement;
 let root: Root;
 let onSent: ReturnType<typeof vi.fn>;
 let notify: ReturnType<typeof vi.fn>;
+let initialMode: "preview" | "compose" | undefined;
 
 const Probe: React.FC = () => {
   void onSent;
@@ -163,6 +164,7 @@ const Probe: React.FC = () => {
         caseId="D261215-00008"
         onSent={onSent as unknown as () => void}
         notify={notify as unknown as (type: "success" | "error", message: string) => void}
+        initialMode={initialMode}
       />
     </LanguageContext.Provider>
   );
@@ -204,16 +206,6 @@ const clickButtonContaining = async (needle: string): Promise<void> => {
   await click(button);
 };
 
-const selectPreviewItem = async (index: number): Promise<void> => {
-  const row = Array.from(container.querySelectorAll<HTMLElement>("[data-preview-index]")).find(
-    (element) => element.getAttribute("data-preview-index") === String(index)
-  );
-  if (!row) {
-    throw new Error(`no preview row ${index}`);
-  }
-  await click(row as unknown as HTMLButtonElement);
-};
-
 const bodyEditor = (): HTMLTextAreaElement => {
   const element = container.querySelector<HTMLTextAreaElement>('[data-testid="rich-text"]');
   if (!element) {
@@ -240,6 +232,7 @@ beforeEach(() => {
   nextResult = { ok: true, value: { status: "0", msg: "OK", data: null, desc: "published" } };
   onSent = vi.fn();
   notify = vi.fn();
+  initialMode = undefined;
 });
 
 afterEach(async () => {
@@ -252,7 +245,6 @@ afterEach(async () => {
 describe("send confirmation", () => {
   it("sends nothing until the reader confirms, and then sends exactly one email", async () => {
     await render();
-    await selectPreviewItem(1);
     await clickButtonContaining("message_history.send.action.send");
 
     expect(sendSpy).not.toHaveBeenCalled();
@@ -273,7 +265,6 @@ describe("send confirmation", () => {
 
   it("cancelling the confirmation sends nothing", async () => {
     await render();
-    await selectPreviewItem(1);
     await clickButtonContaining("message_history.send.action.send");
     await clickButtonContaining("message_history.send.confirmation.cancel");
 
@@ -282,7 +273,6 @@ describe("send confirmation", () => {
 
   it("sends the EDITED draft, not the original preview email", async () => {
     await render();
-    await selectPreviewItem(1);
     await typeBody("<p>my words</p>");
     await clickButtonContaining("message_history.send.action.send");
     await clickButtonContaining("message_history.send.confirmation.send");
@@ -292,7 +282,6 @@ describe("send confirmation", () => {
 
   it("never sends a sender, a content type, a template or the client id", async () => {
     await render();
-    await selectPreviewItem(2);
     await clickButtonContaining("message_history.send.action.send");
     await clickButtonContaining("message_history.send.confirmation.send");
 
@@ -304,7 +293,6 @@ describe("send confirmation", () => {
 
   it("shows the configured recipients read-only, with no add, edit or remove control", async () => {
     await render();
-    await selectPreviewItem(1);
 
     expect(text()).toContain("one@x.com");
     expect(text()).toContain("message_history.send.field.recipients_managed_hint");
@@ -331,7 +319,6 @@ describe("send confirmation", () => {
       ]
     };
     await render();
-    await selectPreviewItem(1);
     await clickButtonContaining("message_history.send.action.send");
 
     expect(sendSpy).not.toHaveBeenCalled();
@@ -342,12 +329,10 @@ describe("send confirmation", () => {
 describe("send result", () => {
   it("marks the item sent and refuses a second send of it", async () => {
     await render();
-    await selectPreviewItem(1);
     await clickButtonContaining("message_history.send.action.send");
     await clickButtonContaining("message_history.send.confirmation.send");
 
     expect(onSent).toHaveBeenCalledTimes(1);
-    expect(text()).toContain("message_history.send.state.sent");
     // The control stays where it is (the bottom of the form) but can no longer fire: one email was
     // already sent in this session for this item, and there is no way to send it again by accident.
     const sendButtons = buttonsMatching("message_history.send.action.send");
@@ -361,7 +346,6 @@ describe("send result", () => {
       value: { status: "401", msg: "Unauthorized", data: null, desc: "Missing Authorization header" }
     };
     await render();
-    await selectPreviewItem(1);
     await typeBody("<p>keep me</p>");
     await clickButtonContaining("message_history.send.action.send");
     await clickButtonContaining("message_history.send.confirmation.send");
@@ -369,13 +353,12 @@ describe("send result", () => {
     expect(onSent).not.toHaveBeenCalled();
     expect(text()).toContain("Unauthorized");
     expect(bodyEditor().value).toBe("<p>keep me</p>");
-    expect(text()).toContain("message_history.send.state.failed");
+    expect(text()).not.toContain("message_history.send.result.success");
   });
 
   it("keeps the draft when the request itself rejects", async () => {
     nextResult = { ok: false, error: { data: { status: "-1", msg: "SMTP rejected" } } };
     await render();
-    await selectPreviewItem(1);
     await typeBody("<p>keep me too</p>");
     await clickButtonContaining("message_history.send.action.send");
     await clickButtonContaining("message_history.send.confirmation.send");
@@ -386,7 +369,6 @@ describe("send result", () => {
 
   it("reports the send result to the caller so it can raise a toast", async () => {
     await render();
-    await selectPreviewItem(1);
     await clickButtonContaining("message_history.send.action.send");
     await clickButtonContaining("message_history.send.confirmation.send");
 
@@ -400,7 +382,6 @@ describe("send result", () => {
       value: { status: "401", msg: "Unauthorized", data: null, desc: "Missing Authorization header" }
     };
     await render();
-    await selectPreviewItem(1);
     await clickButtonContaining("message_history.send.action.send");
     await clickButtonContaining("message_history.send.confirmation.send");
 
@@ -409,7 +390,6 @@ describe("send result", () => {
 
   it("shows the confirmation subject with the case value, not the data-field token", async () => {
     await render();
-    await selectPreviewItem(1);
 
     const subject = container.querySelector<HTMLInputElement>("#preview-1-subject");
     if (!subject) {
@@ -446,8 +426,8 @@ describe("send result", () => {
 
 describe("plain text compose", () => {
   it("submits escaped html paragraphs with the placeholder token intact", async () => {
+    initialMode = "compose";
     await render();
-    await clickButtonContaining("message_history.send.mode.compose");
 
     await clickButtonContaining("message_history.send.body.mode.text");
 

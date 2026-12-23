@@ -3,18 +3,14 @@
 // The subject field: one line, with placeholder tokens shown as badges and inserted at the caret.
 //
 // It is a thin composition on purpose. `PlaceholderChipInput` already solves "a one-line field whose
-// `{{token}}` renders as a label while the stored value keeps the literal token", and the Placeholder
-// Selector already solves "pick a field, insert it at the caret". Re-implementing either would give
-// this screen its own token semantics, which is exactly how two surfaces start disagreeing about
-// what a placeholder is.
+// `{{token}}` renders as a label while the stored value keeps the literal token". The Insert data
+// picker is deliberately not mounted here (it belongs to the Management screens); tokens that arrive
+// in a backend-prepared preview still render as badges.
 //
 // The subject is NOT tied to a template: Email Template Management owns bodies only, so a template
 // selection must never write here (§6.3).
-import React, { useMemo, useRef } from "react";
-import PlaceholderChipInput, {
-  type PlaceholderChipInputHandle
-} from "@/core/components/rich-text/PlaceholderChipInput";
-import PlaceholderSelector from "@/core/components/email-placeholder/PlaceholderSelector";
+import React, { useMemo } from "react";
+import PlaceholderChipInput from "@/core/components/rich-text/PlaceholderChipInput";
 import type { EmailPlaceholderSource } from "@/core/components/email-placeholder/useEmailPlaceholders";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import { useEscalationPlaceholderLabels } from "@/cms/hooks/useEscalationPlaceholderLabels";
@@ -44,7 +40,6 @@ const SendEmailSubjectInput: React.FC<SendEmailSubjectInputProps> = ({
   hasError = false
 }) => {
   const { t } = useTranslation();
-  const fieldRef = useRef<PlaceholderChipInputHandle>(null);
 
   // The SAME `{{key}}` -> label map the escalation subjects use (memoised there on the
   // placeholders and the language), so a badge reads the same on both surfaces.
@@ -55,33 +50,15 @@ const SendEmailSubjectInput: React.FC<SendEmailSubjectInputProps> = ({
     [t]
   );
 
-  const hintId = `${id}-hint`;
-
   return (
     <div className="flex flex-col gap-1">
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id} className="text-sm font-medium text-gray-700 dark:text-gray-200">
-          {t("message_history.send.field.subject.label")}
-        </label>
-        <PlaceholderSelector
-          source={source}
-          disabled={disabled}
-          fieldLabel={t("message_history.send.field.subject.label")}
-          triggerClassName="h-8"
-          onSelect={(token) => {
-            // The chip input appends a separator space and keeps the caret after it; focus follows
-            // so the reader can carry on typing.
-            fieldRef.current?.insert(token);
-            fieldRef.current?.focus();
-          }}
-        />
-      </div>
+      <label htmlFor={id} className="text-sm font-medium text-gray-700 dark:text-gray-200">
+        {t("message_history.send.field.subject.label")}
+      </label>
 
       <PlaceholderChipInput
-        ref={fieldRef}
         id={id}
         ariaLabel={t("message_history.send.field.subject.label")}
-        ariaDescribedBy={hintId}
         value={value}
         onChange={onChange}
         labels={labels}
@@ -93,13 +70,9 @@ const SendEmailSubjectInput: React.FC<SendEmailSubjectInputProps> = ({
         placeholder={t("message_history.send.field.subject.placeholder")}
       />
 
-      {hasError ? (
+      {hasError && (
         <p role="alert" className="text-xs text-error-500 dark:text-error-400">
           {t("message_history.send.field.required")}
-        </p>
-      ) : (
-        <p id={hintId} className="text-xs text-gray-500 dark:text-gray-400">
-          {t("message_history.send.field.placeholder_hint")}
         </p>
       )}
     </div>
