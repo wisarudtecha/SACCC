@@ -226,6 +226,7 @@ export const CaseFormFields = memo<CaseFormFieldsProps>(({
                         areaList={areaList}
                         disabled={lockArea || isAreaAutoLocked}
                         autoLocked={isAreaAutoLocked && !lockArea}
+                        enableStorePreview
                     />
                     {showServiceCenterRetry && (
                         <ServiceCenterRetryButton

@@ -17,12 +17,23 @@ export const SearchableSelect: React.FC<{
     prefixedStringValue?: string
     subfixedStringValue?: string
     enableI18Nlable?: boolean
-}> = ({ options, value, onChange, placeholder, disabled, isDynamic = false, className = "", disabledRemoveButton = false, prefixedStringValue = "", disabledChevronsIcon = false, subfixedStringValue = "", enableI18Nlable = false }) => {
+    /** Called when the dropdown open state changes. */
+    onOpenChange?: (isOpen: boolean) => void;
+    /** Called when the pointer enters an option row, with its viewport anchor. */
+    onOptionHover?: (
+        option: string,
+        anchor: { top: number; bottom: number; left: number; right: number }
+    ) => void;
+    /** Called when the pointer leaves an option row, the list scrolls, or the list closes. */
+    onOptionLeave?: () => void;
+}> = ({ options, value, onChange, placeholder, disabled, isDynamic = false, className = "", disabledRemoveButton = false, prefixedStringValue = "", disabledChevronsIcon = false, subfixedStringValue = "", enableI18Nlable = false, onOpenChange, onOptionHover, onOptionLeave }) => {
     const [isOpen, setIsOpen] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
     // const [dropdownPosition, setDropdownPosition] = useState<'bottom' | 'top'>('bottom');
     // const [dropdownPosition] = useState<'bottom' | 'top'>('bottom');
     const wrapperRef = useRef<HTMLDivElement>(null);
+    const onOpenChangeRef = useRef(onOpenChange);
+    onOpenChangeRef.current = onOpenChange;
     // const dropdownRef = useRef<HTMLDivElement>(null);
     const { t } = useTranslation();
     const filteredOptions = useMemo(() => {
@@ -76,6 +87,10 @@ export const SearchableSelect: React.FC<{
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, [wrapperRef]);
 
+    useEffect(() => {
+        onOpenChangeRef.current?.(isOpen);
+    }, [isOpen]);
+
     // Calculate position when dropdown opens
     useEffect(() => {
         if (isOpen) {
@@ -107,6 +122,7 @@ export const SearchableSelect: React.FC<{
 
     const handleClear = (e: React.MouseEvent) => {
         e.stopPropagation();
+        onOptionLeave?.();
         onChange("");
         setSearchTerm("");
     };
@@ -140,11 +156,17 @@ export const SearchableSelect: React.FC<{
                                 type="text"
                                 placeholder={placeholder || t("common.search_placeholder")}
                                 value={searchTerm}
-                                onChange={e => setSearchTerm(e.target.value)}
+                                onChange={e => {
+                                    onOptionLeave?.();
+                                    setSearchTerm(e.target.value);
+                                }}
                                 className="w-full"
                             />
                         </div>
-                        <ul className="max-h-60 overflow-auto custom-scrollbar">
+                        <ul
+                            className="max-h-60 overflow-auto custom-scrollbar"
+                            onScroll={() => onOptionLeave?.()}
+                        >
                             {filteredOptions.map((option, index) => {
                                 // const optionValue = isDynamic ? option.value : option;
                                 const optionKey = isDynamic ? option.value : `${option}-${index}`;
@@ -152,6 +174,20 @@ export const SearchableSelect: React.FC<{
                                     <li
                                         key={optionKey}
                                         onClick={() => handleSelect(option)}
+                                        onMouseEnter={event => {
+                                            if (!onOptionHover) return;
+                                            const rect = event.currentTarget.getBoundingClientRect();
+                                            onOptionHover(
+                                                isDynamic ? String(option.value) : String(option),
+                                                {
+                                                    top: rect.top,
+                                                    bottom: rect.bottom,
+                                                    left: rect.left,
+                                                    right: rect.right
+                                                }
+                                            );
+                                        }}
+                                        onMouseLeave={() => onOptionLeave?.()}
                                         className="px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 hover:text-gray-900 dark:text-white dark:hover:bg-gray-700 cursor-pointer"
                                     >
                                         {isDynamic

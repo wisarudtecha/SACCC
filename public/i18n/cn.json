@@ -5163,6 +5163,8 @@
         "phone_number": "电话号码",
         "sfc": "门店设施协调员 (SFC)",
         "agm": "区域总经理 (AGM)",
+      "collapse": "收起",
+      "expand": "展开",
         "field": {
           "store_tel": "门店电话",
           "tel2": "备用电话",

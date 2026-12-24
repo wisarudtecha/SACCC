@@ -220,4 +220,82 @@ describe("ServiceCenterStorePreview", () => {
     expect(container.textContent).toContain("Store Alpha");
     expect(container.querySelectorAll("dd").length).toBeGreaterThan(0);
   });
+
+  it("collapses and expands the preview content with an accessible button", async () => {
+    useReadStoreQuery.mockReturnValue({
+      currentData: envelope([matchingStore()]),
+      isError: false,
+      error: null
+    });
+    renderPreview(area());
+
+    const findButton = (label: string): HTMLButtonElement => {
+      const button = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+        candidate => (candidate.textContent ?? "").includes(label)
+      );
+      if (!button) throw new Error(`button not found: ${label}`);
+      return button;
+    };
+
+    const section = container.querySelector("section");
+    if (!section) throw new Error("expected preview section");
+    const headingId = section.getAttribute("aria-labelledby");
+    if (!headingId) throw new Error("preview section has no aria-labelledby");
+
+    const collapseButton = findButton("case.display.service_center_store_preview.collapse");
+    expect(collapseButton.getAttribute("aria-expanded")).toBe("true");
+    const contentId = collapseButton.getAttribute("aria-controls");
+    if (!contentId) throw new Error("collapse button has no aria-controls");
+    expect(container.querySelector(`[id="${contentId}"]`)).not.toBeNull();
+    expect(container.textContent).toContain("Store Alpha");
+
+    await act(async () => {
+      collapseButton.click();
+    });
+
+    const expandButton = findButton("case.display.service_center_store_preview.expand");
+    expect(expandButton.getAttribute("aria-expanded")).toBe("false");
+    expect(container.querySelector(`[id="${contentId}"]`)).toBeNull();
+    expect(container.innerHTML).not.toContain("Store Alpha");
+    expect(container.querySelector("section")).not.toBeNull();
+
+    await act(async () => {
+      expandButton.click();
+    });
+
+    expect(findButton("case.display.service_center_store_preview.collapse").getAttribute("aria-expanded")).toBe("true");
+    expect(container.textContent).toContain("Store Alpha");
+  });
+
+  it("re-expands when the selected Service Center changes", async () => {
+    useReadStoreQuery.mockReturnValue({
+      currentData: envelope([matchingStore()]),
+      isError: false,
+      error: null
+    });
+    renderPreview(area());
+
+    const collapseButton = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
+      candidate => (candidate.textContent ?? "").includes("case.display.service_center_store_preview.collapse")
+    );
+    if (!collapseButton) throw new Error("collapse button not found");
+    await act(async () => {
+      collapseButton.click();
+    });
+    expect(container.innerHTML).not.toContain("Store Alpha");
+
+    useReadStoreQuery.mockReturnValue({
+      currentData: envelope([matchingStore({ distId: "1002" })]),
+      isError: false,
+      error: null
+    });
+    renderPreview(area({ id: "area-2", distId: "1002" }));
+
+    expect(container.textContent).toContain("Store Alpha");
+    expect(
+      [...container.querySelectorAll<HTMLButtonElement>("button")].some(
+        candidate => (candidate.textContent ?? "").includes("case.display.service_center_store_preview.collapse")
+      )
+    ).toBe(true);
+  });
 });

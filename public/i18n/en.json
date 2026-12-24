@@ -5268,6 +5268,8 @@
         "phone_number": "Phone Number",
         "sfc": "Store Facility Coordinator (SFC)",
         "agm": "Area General Manager (AGM)",
+      "collapse": "Collapse",
+      "expand": "Expand",
         "field": {
           "store_tel": "Store phone",
           "tel2": "Tel 2",

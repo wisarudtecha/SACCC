@@ -22,7 +22,9 @@ vi.mock("./caseFormOptions", () => ({
 }));
 
 vi.mock("./formFields", () => ({
-  CaseAreaSelect: () => <div data-testid="area-select" />,
+  CaseAreaSelect: ({ enableStorePreview }: { enableStorePreview?: boolean }) => (
+    <div data-testid="area-select" data-enable-store-preview={enableStorePreview ? "true" : "false"} />
+  ),
   CaseAttachmentsSection: () => null,
   CaseCustomerSection: () => <div data-testid="customer-section" />,
   CaseDetailsInput: () => null,
@@ -138,6 +140,7 @@ describe("CaseFormFields Service Center store preview", () => {
 
     expect(preview.getAttribute("data-dist-id")).toBe("1001");
     expect(preview.getAttribute("data-class-name")).toContain("col-span-2");
+    expect(areaSelect.getAttribute("data-enable-store-preview")).toBe("true");
 
     const grid = areaSelect.parentElement?.parentElement;
     if (!grid) throw new Error("area select has no grid parent");

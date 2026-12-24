@@ -10,6 +10,8 @@ const KEYS = [
   "case.display.service_center_store_preview.phone_number",
   "case.display.service_center_store_preview.sfc",
   "case.display.service_center_store_preview.agm",
+  "case.display.service_center_store_preview.collapse",
+  "case.display.service_center_store_preview.expand",
   ...Object.values(STORE_PREVIEW_FIELD_LABEL_KEYS)
 ];
 
