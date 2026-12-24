@@ -3826,3 +3826,8 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   const unitSteps = mapSopToOrderedProgress(sop, "en", { nowMs: NOW, scope: "unit" });
   expect(stepById(unitSteps, "3").pause?.effectiveDurationSeconds).toBe(0);    // unit row deducts
   ```
+
+### Server timestamps are whole seconds — wait past the second before asserting equality with a client-`nowMs`-clipped window
+- **Date:** 2026-12-24
+- **Mistake:** A staging check compared the current step's `own.pausedMs` immediately after a Resume Case action to the value after a Pause Unit action ~1.3s later and saw a 167ms difference, looking like the unit action had leaked into case time. Cause: server event timestamps are Unix SECONDS; the newly appended resume row ended at the next whole second, which was slightly in the future relative to the browser `nowMs` at the first read, so `summarizeWindowPauses` clipped the closed interval at `nowMs` (167ms short). After waiting past that second both values matched exactly (497,625,000ms).
+- **Prevention Rule:** When writing live tests against second-granularity server timestamps, wait >1s after mutating before capturing a baseline or asserting exact ms equality on a current-step window (`windowEndMs = nowMs`). Compare ms values captured after a full second boundary, or allow a <1s clip tolerance only when deliberately testing the live edge. Don't misread a sub-second clip as cross-scope leakage; first check whether a row's `timestamp*1000` is ahead of local `nowMs`.

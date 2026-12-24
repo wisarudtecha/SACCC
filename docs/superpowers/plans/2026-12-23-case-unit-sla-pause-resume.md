@@ -521,3 +521,16 @@ Requester chose **1B / 2B / 3B** from the options table:
 **Files:** `slaPauseAccounting.ts` (+test: elapsed-deduction expectations, own not deducted from row duration), `slaPauseResume.ts` (+`readCaseWideSlaEvents`, header contract notes; test keeps 2B state rows and drops unit rows from case-wide), `sopStepTranForm.tsx` (`options.scope?: "case" | "unit"`, `readCaseWideSlaEvents` for case time; test rewritten: 1B deducts next row's elapsed window, unit-scoped row moves case STATE but not case TIME, unit scope applies per-unit + case rows, split/open/clamp updated), `OfficerDataModal.tsx` (`scope: "unit"`), `OverviewTab.tsx` (comment only), `sopCard.tsx` unchanged (default case scope).
 
 **Gates:** `npx tsc -b` exit 0; whole `pnpm test` → **215 files / 2500 tests passed**. Staging E2E not re-run (test token expired 2026-12-23 17:37 +07); covered by unit tests + earlier real payload verification.
+
+### Real staging verification of 1B / 2B / 3B (2026-12-24, requester's new test token)
+
+Ran a temporary Vitest (deleted afterwards) that imported the real `mapSopToOrderedProgress` / `readPauseResumeEvents` / `readSlaPaused` and called staging GraphQL with the supplied token (token kept only in env; never written to disk or output):
+
+- **1B (real closed case `D261222-00007`):** actual mapping returned `effectiveDurationSeconds = max(0, server − elapsed.pausedMs/1000)` for every row: id2 server 339, elapsed 137159ms, own 186482ms → **201.841** (old own-deduction would be 152.518); id3 server 186, elapsed 186482ms → **0**; id4 server 10869, elapsed 10780359ms → **88.641**; id5 5254 → **187.409**. 3 steps differ from the old formula (all assertions passed).
+- **3B (closed/cancelled cases):** `SOPUnit` lists for **both** units end resumed — `D261222-00007` UNIT-001 last `{type:resume, source:resume-event, unitStatus:"S003", caseStatus:"S015"}`, UNIT-002 last `{type:resume, source:unit-event, unitStatus:"S007", caseStatus:"S007"}`; `D261222-00009` UNIT-001 & UNIT-002 last `{type:resume, source:"case-cancel", caseStatus:"S014"}` → `readSlaPaused(events) === false` for all 4 lists; no FE merge needed.
+- **2B (live test case `D261218-00001`, single unit, initially paused):**
+  - after Resume Case (C): case running; baseline current case step `{ own: 497625000ms, elapsed: 0, effectiveDurationSeconds: 15801, server: 15801 }`.
+  - Pause Unit (B) `{caseId, unitId:"UNIT-001"}` → new row `{type:pause, source:pause-event, unitStatus:"S003"}`; case STATE `readSlaPaused(all rows) === true`, but case TIME unchanged `{ own: 497625000, elapsed: 0, eff: 15801 }` (unit row excluded by `readCaseWideSlaEvents`); unit SOPUnit state paused and unit time moved — current unit step `own.pausedMs = 497745282` (includes the still-open unit pause).
+  - Resume Unit (D) → case + unit state resumed (`readSlaPaused === false`); final Pause Case (A) restored the original paused state.
+  - Timing note: first run showed a 167ms difference on the case `own` because the newly appended resume row's server timestamp (whole seconds) was marginally ahead of the browser `nowMs` clipping the current-step window; waiting past the second boundary made the values identical. Also confirms row timestamps are SECONDS.
+- Temp test file removed; production code unchanged since commit `4f0e02e` (tsc 0, 215 files / 2500 tests passing).
