@@ -1,4 +1,16 @@
 {
+  "0.124.3": {
+    "date": "2026-12-24",
+    "segment": "PATCH",
+    "notes": "fix(cms): the SLA pause and resume times are counted the way the service reports them\n- The time shown against a workflow step now deducts the pauses that happened during that step's own elapsed period, so the time and overdue state on each step match the period the server measured. Before, a different window was deducted and some steps showed the wrong value.\n- A pause or resume on one unit is reflected on the case as a whole only in its pause state, not by stopping the case's own SLA clock; the case's time is reduced only by pauses made on the case itself. The unit's own workflow shows that unit's pauses and times.\n- Closed and cancelled cases show every unit as no longer paused, because the service sends the resuming entries with them.\n- Verified against the live staging service: a closed case's step times now match the reported durations, a unit paused and resumed on a live case left the case's own time unchanged, and every unit of a closed case ended in the resumed state.",
+    "author": "Wisarud Techa"
+  },
+  "0.124.2": {
+    "date": "2026-12-23",
+    "segment": "PATCH",
+    "notes": "fix(cms): a paused unit can be resumed from the assignment picker\n- A unit that is paused on its own is now marked as paused in the officer assignment picker and can be resumed from there, because each unit's own pause history is read instead of assuming a unit identifier the service does not send.\n- A pause or resume on one unit now also marks the case as paused or resumed, as the service does. The pause history shows the new 'case-cancel' origin when a case is closed or cancelled.",
+    "author": "Wisarud Techa"
+  },
   "0.124.1": {
     "date": "2026-12-23",
     "segment": "PATCH",
