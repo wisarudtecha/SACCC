@@ -1,4 +1,10 @@
 {
+  "0.125.0": {
+    "date": "2026-12-24",
+    "segment": "MINOR",
+    "notes": "feat(cms): choosing a service center in a case shows the stores that cover it\n- When a Service Center is selected in the case form (new or existing case, including one matched from the map), a read-only panel shows the active stores mapped to it: the store's phone numbers and all of its SFC and AGM contacts and details, for every active store under that Service Center.\n- The panel sits full width below the Service Center and Phone Number row, keeps the existing mobile order, and can be folded and reopened; it opens again whenever a different Service Center is chosen. It is only for reference and is not saved with the case.\n- A service center with no active store shows nothing at all - no empty box or notice - and if the lookup fails the form stays as it was.\n- In the Service Center dropdown, pointing at an option shows the same store preview beside the list on a wide screen, so the details can be seen before choosing.",
+    "author": "Wisarud Techa"
+  },
   "0.124.3": {
     "date": "2026-12-24",
     "segment": "PATCH",
