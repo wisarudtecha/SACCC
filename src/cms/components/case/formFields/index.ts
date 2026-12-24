@@ -15,6 +15,7 @@ export { CaseSourceSelect } from "./CaseSourceSelect";
 export { CaseIotDeviceInput, CaseIotDateInput, CaseWorkOrderRefInput } from "./CaseIotFields";
 export { CaseDetailsInput } from "./CaseDetailsInput";
 export { CaseAreaSelect } from "./CaseAreaSelect";
+export { default as ServiceCenterStorePreview } from "./StorePreviewPanel";
 export { CaseCustomerSection } from "./CaseCustomerSection";
 export { CaseLocationSection } from "./CaseLocationSection";
 export { CaseAttachmentsSection } from "./CaseAttachmentsSection";

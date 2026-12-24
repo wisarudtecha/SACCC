@@ -5263,6 +5263,24 @@
       "service_center_auto": "Selected automatically from the incident location on the map",
       "service_center_retry": "Try Again",
       "service_center_resolving": "Please wait…",
+      "service_center_store_preview": {
+        "title": "Store details",
+        "phone_number": "Phone Number",
+        "sfc": "Store Facility Coordinator (SFC)",
+        "agm": "Area General Manager (AGM)",
+        "field": {
+          "store_tel": "Store phone",
+          "tel2": "Tel 2",
+          "sfc": "SFC",
+          "sfc_assignment": "SFC assignment",
+          "sfc_tel": "SFC tel",
+          "sfc_mail": "SFC email",
+          "agm_name": "AGM name",
+          "agm_no": "AGM no.",
+          "agm_zone": "AGM zone",
+          "agm_mail": "AGM email"
+        }
+      },
       "area": "Event Area",
       "area_placeholder": "Enter Location",
       "location_coordinates": "Coordinates",

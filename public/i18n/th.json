@@ -5260,6 +5260,24 @@
       "service_center_auto": "ระบบเลือกให้อัตโนมัติจากตำแหน่งเหตุการณ์บนแผนที่",
       "service_center_retry": "ลองอีกครั้ง",
       "service_center_resolving": "กรุณารอสักครู่…",
+      "service_center_store_preview": {
+        "title": "ข้อมูลสาขา/ร้าน",
+        "phone_number": "เบอร์โทรศัพท์",
+        "sfc": "ผู้ประสานงานสาขา (SFC)",
+        "agm": "ผู้จัดการทั่วไปเขตรับผิดชอบ (AGM)",
+        "field": {
+          "store_tel": "เบอร์โทรศัพท์สาขา",
+          "tel2": "เบอร์โทรศัพท์สำรอง",
+          "sfc": "SFC",
+          "sfc_assignment": "พื้นที่รับผิดชอบ SFC",
+          "sfc_tel": "เบอร์โทร SFC",
+          "sfc_mail": "อีเมล SFC",
+          "agm_name": "ชื่อ AGM",
+          "agm_no": "รหัส AGM",
+          "agm_zone": "โซน AGM",
+          "agm_mail": "อีเมล AGM"
+        }
+      },
       "area": "พื้นที่เกิดเหตุ",
       "area_placeholder": "ใส่พื้นที่เกิดเหตุ",
       "location_coordinates": "พิกัด",

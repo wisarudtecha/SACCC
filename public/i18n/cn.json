@@ -5158,6 +5158,24 @@
       "service_center_auto": "已根据地图上的事件位置自动选择",
       "service_center_retry": "重试",
       "service_center_resolving": "请稍候…",
+      "service_center_store_preview": {
+        "title": "门店信息",
+        "phone_number": "电话号码",
+        "sfc": "门店设施协调员 (SFC)",
+        "agm": "区域总经理 (AGM)",
+        "field": {
+          "store_tel": "门店电话",
+          "tel2": "备用电话",
+          "sfc": "SFC",
+          "sfc_assignment": "SFC 负责区域",
+          "sfc_tel": "SFC 电话",
+          "sfc_mail": "SFC 邮箱",
+          "agm_name": "AGM 姓名",
+          "agm_no": "AGM 编号",
+          "agm_zone": "AGM 区域",
+          "agm_mail": "AGM 邮箱"
+        }
+      },
       "area": "活动区域",
       "area_placeholder": "输入地点",
       "location_coordinates": "坐标",
