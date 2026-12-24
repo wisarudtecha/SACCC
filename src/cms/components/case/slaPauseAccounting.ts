@@ -1,19 +1,21 @@
 // Pause / resume SLA time accounting — the arithmetic the backend does NOT do.
 //
-// Confirmed 2026-12-23: the backend does not move paused time out of its SLA
-// durations (`slaTimelines[].duration` includes pauses; `createdAt` is the time
-// a status was ENTERED and a step's duration window is `[createdAt_i,
-// createdAt_{i+1}]`). The frontend therefore subtracts paused time everywhere a
-// SOP time is shown or compared.
+// Confirmed 2026-12-24 (decision 1B): the backend does not move paused time out
+// of its SLA durations, and `slaTimelines[].duration` of row i measures the time
+// BEFORE entering status i — window `[prev.createdAt, this.createdAt]`, which is
+// the per-step `elapsed` window. The frontend therefore subtracts the elapsed
+// window's paused time wherever a SOP duration is shown or compared. `own`
+// (`[enter_i, next enter]`) remains the LIVE window for countdowns / due dates
+// and the "paused while in this step" chip.
 //
 // This module is framework-free and is the ONLY place the arithmetic lives:
-//   * events → intervals per scope (a pause/resume pair; stray pause/resume
-//     ignored; an unclosed pause stays open),
+//   * events → intervals (a pause/resume pair; stray pause/resume ignored; an
+//     unclosed pause stays open),
 //   * intervals → clipped totals per window (a pause spanning a step change is
 //     SPLIT at the boundary, never attributed whole to one step),
 //   * per-step summaries: `own` = time spent in the step ([enter, leave]),
-//     `elapsed` = the elapsed the steppers measure for a row ([prev.enter, enter]),
-//   * effective server duration = `timeline.duration − own.pausedMs/1000`,
+//     `elapsed` = window of the server duration ([prev.enter, enter]),
+//   * effective server duration = `timeline.duration − elapsed.pausedMs/1000`,
 //   * remaining / elapsed / due-date helpers that FREEZE while paused.
 import type { SlaPauseResumeEvent } from "@/cms/types/dispatch";
 
@@ -37,11 +39,15 @@ export interface SlaPauseWindowSummary {
 }
 
 export interface SlaPauseStepInfo {
-    /** Window `[enterMs, leaveMs]` — the time spent in this step. */
+    /** Window `[enterMs, leaveMs]` — the time spent in this step (live countdown window). */
     own: SlaPauseWindowSummary;
-    /** Window `[previous.enterMs, this.enterMs]` — the elapsed the steppers measure for this row. */
+    /**
+     * Window `[previous.enterMs, this.enterMs]` — time used BEFORE entering this
+     * step; this is what the server's `timeline.duration` of this row measures
+     * (decision 1B, 2026-12-24).
+     */
     elapsed: SlaPauseWindowSummary;
-    /** Server `timeline.duration` (seconds) minus `own.pausedMs`, clamped ≥ 0. */
+    /** Server `timeline.duration` (seconds) minus `elapsed.pausedMs`, clamped ≥ 0. */
     effectiveDurationSeconds?: number;
 }
 
@@ -216,12 +222,13 @@ export function summarizeWindowPauses(
 /**
  * Per-step pause info for `mapSopToOrderedProgress`.
  *
- * - `own` window = `[enterMs, leaveMs]` (time spent in that step);
- * - `elapsed` window = `[previous step's enterMs, this enterMs]` — the elapsed
- *   the steppers compute for this row (measured from the previous step's entry
- *   to this one);
- * - `effectiveDurationSeconds` = server seconds − own.pausedMs/1000 (clamped ≥ 0)
- *   unless `serverAlreadyExcludesPauses` is set; undefined when the server gave none.
+ * - `own` window = `[enterMs, leaveMs]` — time spent in that step (live
+ *   countdown / due-date window of the current step);
+ * - `elapsed` window = `[previous step's enterMs, this enterMs]` — time used
+ *   BEFORE entering this step; the window the server's `timeline.duration` of
+ *   this row measures (decision 1B, 2026-12-24);
+ * - `effectiveDurationSeconds` = server seconds − elapsed.pausedMs/1000 (clamped
+ *   ≥ 0) unless `serverAlreadyExcludesPauses` is set; undefined when none.
  */
 export function attributeStepPauses(
     intervals: readonly SlaPauseInterval[],
@@ -258,9 +265,11 @@ export function attributeStepPauses(
         const serverSeconds = serverById[window.id];
         let effectiveDurationSeconds: number | undefined;
         if (typeof serverSeconds === "number" && Number.isFinite(serverSeconds)) {
+            // 1B: row i's server duration spans [prev entry, this entry] = the
+            // elapsed window, so deduct paused time inside THAT window.
             effectiveDurationSeconds = options.serverAlreadyExcludesPauses
                 ? serverSeconds
-                : Math.max(0, serverSeconds - own.pausedMs / 1000);
+                : Math.max(0, serverSeconds - elapsed.pausedMs / 1000);
         }
 
         result[window.id] = { own, elapsed, effectiveDurationSeconds };

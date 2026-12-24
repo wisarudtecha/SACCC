@@ -192,15 +192,17 @@ describe("attributeStepPauses", () => {
         expect(result["3"].elapsed.intervals[0].endMs).toBe(20 * SEC);
     });
 
-    it("deducts own paused time from the server duration (seconds), clamped at 0", () => {
+    it("1B: deducts ELAPSED paused time (the row's duration window) from the server duration, clamped at 0", () => {
+        // pause 15s → 25s: own(2)=5s, own(3)=5s; elapsed(2)=[0,10]=0s, elapsed(3)=[10,20]=5s
         const intervals = toPauseIntervals([ev(15, "pause"), ev(25, "resume")]);
         const result = attributeStepPauses(intervals, windows, {
             serverDurationSecondsById: { "2": 20, "3": 3, "1": 5 }
         });
 
-        expect(result["1"].effectiveDurationSeconds).toBe(5);
-        expect(result["2"].effectiveDurationSeconds).toBe(15); // 20 − 5
-        expect(result["3"].effectiveDurationSeconds).toBe(0);  // 3 − 5 clamped
+        expect(result["1"].effectiveDurationSeconds).toBe(5);  // 5 − elapsed(1)=0
+        expect(result["2"].effectiveDurationSeconds).toBe(20); // 20 − elapsed(2)=0 (own 5s is NOT this row's window)
+        expect(result["3"].effectiveDurationSeconds).toBe(0);  // 3 − elapsed(3)=5s clamped
+        expect(result["2"].own.pausedMs).toBe(5 * SEC);
     });
 
     it("keeps the server duration when serverAlreadyExcludesPauses is set", () => {

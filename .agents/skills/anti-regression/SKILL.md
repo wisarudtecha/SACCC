@@ -3807,3 +3807,22 @@ If you catch yourself repeating a documented mistake, stop, identify which Preve
   readPauseResumeEvents(sopData.pauseResume)             // SOPCase: case flag history; SOPUnit: this unit's history
   // picker: useLazyGetSopUnitQuery per assigned unit, whole response.data.pauseResume
   ```
+
+### Apply a chosen window decision to EVERY duration consumer, and keep flag/state vs clock separate
+- **Date:** 2026-12-24
+- **Mistake / decision context:** Backend `slaTimelines[].duration` of row i was found to span the PREVIOUS→current entry gap (`elapsed`), not current→next (`own`). Requester chose **1B** (deduct using `elapsed`), **2B** (case time uses only case-wide rows `unitStatus == null` while case state/flag uses every row incl. unit-scoped B/D/BG2 rows), **3B** (BG3/BG4 append per-unit rows + case row; SOPUnit lists read whole). The code had been built on the earlier "own window" and "one event list for both state and time" assumptions.
+- **Root Cause:** A previous answer had fixed the duration window and scope semantics before real rows were examined, and the code reused `own` for both the live countdown and the recorded-duration deduction. Flag ("paused now" state) and clock (which pauses deduct from duration) are distinct concepts that can diverge by backend rule.
+- **Correct Behavior:**
+  - **1B:** `effectiveDurationSeconds = max(0, serverSeconds − elapsed.pausedMs/1000)` for the row's recorded duration / `isSlaViolated` / summaries. Keep `own` ONLY for live things: countdown paused-before/open-pause, due-date shift, and the "Paused X" chip at the step where the pause happened (it is not deducted from that step's recorded duration).
+  - **2B:** case STATE = newest row of the whole `SOPCase.pauseResume`; case TIME = `readCaseWideSlaEvents` (rows with `unitStatus == null`: A/C/BG1/BG3/BG4). Unit TIME/STATE = whole `SOPUnit.pauseResume` (`scope: "unit"`), which contains case-wide + its own unit rows. Result intentionally allows "case shows paused (unit action) while case clock runs".
+  - **3B:** do not merge SOPCase and SOPUnit rows; read each SOPUnit list whole — backend emits per-unit rows + case row there.
+- **Prevention Rule:** When a window/field meaning changes, grep every consumer of the raw value and of the derived field; classify each as "recorded duration" vs "live countdown" before editing. When state and clock follow different rules, model them with two separate inputs/labels (never reuse the same filtered event list for both) and write a test that deliberately makes them disagree (unit pause row: state true, case time zero change). Also keep a single place for the formula (`slaPauseAccounting.attributeStepPauses`).
+- **Example (test that locks 2B):**
+  ```ts
+  // unit-scoped row: case STATE paused, case TIME untouched
+  expect(readSlaPaused(readPauseResumeEvents([unitPauseRow]))).toBe(true);
+  const caseSteps = mapSopToOrderedProgress(sop, "en", { nowMs: NOW });         // default scope "case"
+  expect(caseSteps.every(s => s.pause?.elapsed.pausedMs === 0)).toBe(true);
+  const unitSteps = mapSopToOrderedProgress(sop, "en", { nowMs: NOW, scope: "unit" });
+  expect(stepById(unitSteps, "3").pause?.effectiveDurationSeconds).toBe(0);    // unit row deducts
+  ```

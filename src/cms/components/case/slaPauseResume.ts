@@ -27,7 +27,17 @@
 //   * therefore NEVER filter rows by a `unitId` field — there is none, and a
 //     unit action still changes the case flag;
 //   * `timestamp` is Unix SECONDS; the backend does NOT move paused time out of
-//     its durations — the frontend does (slaPauseAccounting).
+//     its durations — the frontend does (slaPauseAccounting);
+//   * decisions 2026-12-24 (1B / 2B / 3B):
+//     - 1B: `slaTimelines[].duration` of row i spans [prev entry, entry i] —
+//       deduct pauses in the `elapsed` window (not `own`);
+//     - 2B: case STATE follows every row of `SOPCase.pauseResume`, but case
+//       TIME deducts only rows with `unitStatus == null` (case-wide: A/C/BG1/
+//       BG3/BG4). Unit-scoped rows (`unitStatus != null`: B/D/BG2) change the
+//       case flag but not the case clock. A SOPUnit's TIME uses every row of
+//       its own payload (case-wide rows + its own unit rows);
+//     - 3B: BG3/BG4 append per-unit rows + the case row; SOPUnit payloads are
+//       read whole, so no frontend merge/fallback is needed.
 import type {
     CaseSlaEventInput,
     CaseSop,
@@ -141,6 +151,19 @@ export function readPauseResumeEvents(value: unknown): SlaPauseResumeEvent[] {
 // = backend-filtered to that unit. Real rows carry no `unitId` (verified), and a
 // unit action still sets the case flag, so filtering by `unitId` would both
 // match nothing and drop rows that legitimately move the case flag.
+
+/**
+ * Case-CLOCK events for decision 2B: rows whose `unitStatus` is null/absent.
+ * These are the case-wide actions (A Pause Case, C Resume Case, BG1 customer
+ * reply, BG3 close, BG4 cancel). Rows with `unitStatus != null` are unit-scoped
+ * (B/D/BG2) — they change the case FLAG (state) but must not deduct case TIME.
+ *
+ * NOTE: this is NOT `unitId` filtering (rows have no `unitId`); `unitStatus` is
+ * the marker the backend puts on unit-scoped rows, verified on staging.
+ */
+export function readCaseWideSlaEvents(events: readonly SlaPauseResumeEvent[]): SlaPauseResumeEvent[] {
+    return events.filter((event) => nonEmptyString(event.unitStatus) === null);
+}
 
 /**
  * The newest event by `timestamp`. Equal timestamps go to the LATER element of

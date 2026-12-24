@@ -1,11 +1,14 @@
 // Pause-aware SOP mapping.
 //
-// Backend rules (2026-12-23): Pause/Resume Case set the case flag + all units; Pause/Resume
-// Unit ALSO set the CASE flag + only the acting unit; background actions follow the same
-// table. Real `pauseResume` rows carry NO `unitId` — `SOPCase.pauseResume` is the case flag
-// history (every action appears) and `SOPUnit.pauseResume` is backend-scoped to that unit
-// (case-wide rows + its own rows). So the mapping applies the WHOLE list of whichever payload
-// it is given, with no unit-id filtering.
+// Decisions 2026-12-24 (1B / 2B / 3B):
+// - 1B: `slaTimelines[].duration` of row i spans [prev entry, entry i] — deduct pauses in
+//   the `elapsed` window (not `own`);
+// - 2B: case STATE follows every row of `SOPCase.pauseResume`, but case TIME deducts only
+//   case-wide rows (`unitStatus == null`: A/C/BG1/BG3/BG4). Unit-scoped rows
+//   (`unitStatus != null`: B/D/BG2) move the case flag but not the case clock. A SOPUnit's
+//   TIME uses every row of its own (backend-scoped) list — `scope: "unit"`;
+// - 3B: BG3/BG4 append per-unit rows + the case row; SOPUnit lists are read whole.
+// Real rows carry NO `unitId` (verified on staging).
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { CaseSop, SlaPauseResumeEvent } from "@/cms/types/dispatch";
 import type { SlaPauseWindowSummary } from "./slaPauseAccounting";
@@ -15,6 +18,7 @@ import {
     mapSopToOrderedProgress,
     type ProgressSteps
 } from "./sopStepTranForm";
+import { readPauseResumeEvents, readSlaPaused } from "./slaPauseResume";
 
 vi.mock("@/core/hooks/useTranslation", () => ({
     useTranslation: () => ({ t: (key: string) => key, language: "en" })
@@ -92,6 +96,8 @@ const ev = (
     ...extra
 });
 
+const sec = (ms: number) => Math.floor(ms / 1000);
+
 const stepById = (steps: ReturnType<typeof mapSopToOrderedProgress>, id: string) => {
     const step = steps.find((item) => item.id === id);
     if (!step) {
@@ -100,90 +106,123 @@ const stepById = (steps: ReturnType<typeof mapSopToOrderedProgress>, id: string)
     return step;
 };
 
-describe("mapSopToOrderedProgress pause accounting", () => {
+/**
+ * Mapped steps: id 1 = S001 (T0), id 2 = S003 (T1), id 3 = S004 (T2, current), id 4 = S007 (next).
+ * elapsed windows: id2 = [T0,T1], id3 = [T1,T2]; own windows: id2 = [T1,T2], id3 = [T2,NOW].
+ */
+describe("mapSopToOrderedProgress pause accounting (1B/2B/3B)", () => {
     it("without a pauseResume field every step has zero pause and the server duration unchanged", () => {
         const steps = mapSopToOrderedProgress(makeSop(), "en", { nowMs: NOW });
 
         expect(steps.map((s) => s.id)).toEqual(["1", "2", "3", "4"]);
-        expect(stepById(steps, "1").pause?.own.pausedMs).toBe(0);
         expect(stepById(steps, "2").pause?.own.pausedMs).toBe(0);
+        expect(stepById(steps, "2").pause?.elapsed.pausedMs).toBe(0);
         expect(stepById(steps, "2").pause?.effectiveDurationSeconds).toBe(300);
         expect(stepById(steps, "3").pause?.effectiveDurationSeconds).toBe(200);
         expect(stepById(steps, "4").pause?.effectiveDurationSeconds).toBeUndefined();
-        expect(stepById(steps, "4").pause?.own.pausedMs).toBe(0);
     });
 
-    it("SOPCase list: a unit-action row (unitStatus set, no unitId) still moves the case's paused state and time", () => {
-        // Backend B/D: Pause/Resume Unit also sets the CASE flag. One row, no unitId.
-        const base = Math.floor(T1 / 1000);
+    it("1B: a case-wide pause deducts from the NEXT row's elapsed window (the row whose duration spans it)", () => {
+        // pause T1+50 → T1+300 (=T2), 250s inside [T1,T2]
         const sop = makeSop({
-            pauseResume: [
-                ev(base + 100, "pause", { unitStatus: "S003", source: "pause-event" }),
-                ev(base + 160, "resume", { unitStatus: "S003", source: "resume-event" })
-            ]
+            pauseResume: [ev(sec(T1 + 50 * S), "pause"), ev(sec(T1 + 300 * S), "resume")]
         });
 
         const steps = mapSopToOrderedProgress(sop, "en", { nowMs: NOW });
 
-        // pause T1+100 → T1+160 (60s) lies in step 2's own window [T1, T2]
-        expect(stepById(steps, "2").pause?.own.pausedMs).toBe(60 * S);
-        expect(stepById(steps, "2").pause?.effectiveDurationSeconds).toBe(240);
-        // case state is driven by the same list: the newest row wins
-        expect(steps.length).toBe(4);
-    });
-
-    it("SOPUnit list: all provided rows apply (case-wide rows + the unit's own), no unitId filter", () => {
-        const base = Math.floor(T1 / 1000);
-        // A case-wide Pause Case row (unitStatus null) + the unit's own Resume Unit row
-        const sop = makeSop({
-            pauseResume: [
-                ev(base + 50, "pause", { unitStatus: null, source: "pause-event" }),
-                ev(base + 300, "resume", { unitStatus: "S003", source: "resume-event" })
-            ]
-        });
-
-        const steps = mapSopToOrderedProgress(sop, "en", { nowMs: NOW });
-
+        // pause happened while in step 2 (own window) …
         expect(stepById(steps, "2").pause?.own.pausedMs).toBe(250 * S);
-        expect(stepById(steps, "2").pause?.effectiveDurationSeconds).toBe(50);
+        // … and is deducted from step 3's duration (elapsed [T1,T2]), not step 2's
+        expect(stepById(steps, "2").pause?.effectiveDurationSeconds).toBe(300);
         expect(stepById(steps, "3").pause?.elapsed.pausedMs).toBe(250 * S);
+        expect(stepById(steps, "3").pause?.effectiveDurationSeconds).toBe(0); // 200 − 250 clamped
     });
 
-    it("a pause spanning a step boundary is SPLIT between the two steps", () => {
-        const sec_at = (ms: number) => Math.floor(ms / 1000);
+    it("2B: a unit-scoped row (unitStatus set) moves the case STATE but never deducts case TIME", () => {
+        const events = [
+            ev(sec(T1 + 100 * S), "pause", { unitStatus: "S003", source: "pause-event" }) // open unit pause
+        ];
+        const sop = makeSop({ pauseResume: events });
+
+        // case state (flag) follows every row, including the unit-scoped one
+        expect(readSlaPaused(readPauseResumeEvents(events))).toBe(true);
+
+        const caseSteps = mapSopToOrderedProgress(sop, "en", { nowMs: NOW });
+        expect(caseSteps[0].pause).toBeDefined();
+        expect(caseSteps.every((s) => s.pause?.own.pausedMs === 0 && s.pause?.elapsed.pausedMs === 0)).toBe(true);
+        expect(stepById(caseSteps, "2").pause?.effectiveDurationSeconds).toBe(300);
+        expect(stepById(caseSteps, "3").pause?.effectiveDurationSeconds).toBe(200);
+
+        // unit scope (SOPUnit payload) applies that row: it lies in own(id2)/elapsed(id3) [T1,T2]
+        const unitSteps = mapSopToOrderedProgress(sop, "en", { nowMs: NOW, scope: "unit" });
+        expect(stepById(unitSteps, "2").pause?.own.pausedMs).toBe(200 * S); // T1+100 → T2
+        expect(stepById(unitSteps, "3").pause?.elapsed.pausedMs).toBe(200 * S);
+        expect(stepById(unitSteps, "3").pause?.effectiveDurationSeconds).toBe(0); // 200 − 200
+    });
+
+    it("2B: case-wide rows (unitStatus null) deduct case time; 3B: per-unit rows deduct unit time", () => {
+        // BG3/BG4 style per-unit rows + case-wide rows inside a SOPUnit list (3B)
+        const events = [
+            ev(sec(T1 + 50 * S), "pause", { unitStatus: null, source: "pause-event" }),   // case-wide A
+            ev(sec(T1 + 150 * S), "resume", { unitStatus: "S003", source: "unit-event" }) // per-unit row
+        ];
+        const sop = makeSop({ pauseResume: events });
+
+        // case scope: sees the unitStatus null row only (pause at T1+50, no later case-wide resume → open)
+        const caseSteps = mapSopToOrderedProgress(sop, "en", { nowMs: NOW });
+        expect(stepById(caseSteps, "2").pause?.own.pausedMs).toBe(250 * S);       // T1+50 → T2
+        expect(stepById(caseSteps, "3").pause?.elapsed.pausedMs).toBe(250 * S);
+        expect(stepById(caseSteps, "3").pause?.effectiveDurationSeconds).toBe(0); // 200 − 250 clamped
+
+        // unit scope: whole list (case-wide + per-unit) → pause T1+50 → T1+150 = 100s
+        const unitSteps = mapSopToOrderedProgress(sop, "en", { nowMs: NOW, scope: "unit" });
+        expect(stepById(unitSteps, "2").pause?.own.pausedMs).toBe(100 * S);
+        expect(stepById(unitSteps, "2").pause?.effectiveDurationSeconds).toBe(300);
+        expect(stepById(unitSteps, "3").pause?.elapsed.pausedMs).toBe(100 * S);
+        expect(stepById(unitSteps, "3").pause?.effectiveDurationSeconds).toBe(100); // 200 − 100
+        expect(readSlaPaused(readPauseResumeEvents(events))).toBe(false); // newest row = resume
+    });
+
+    it("a pause spanning a step boundary is SPLIT between the two steps' windows", () => {
         const sop = makeSop({
             pauseResume: [
-                ev(sec_at(T2 - 100 * S), "pause"),
-                ev(sec_at(T2 + 100 * S), "resume")
+                ev(sec(T2 - 100 * S), "pause"),
+                ev(sec(T2 + 100 * S), "resume")
             ]
         });
 
         const steps = mapSopToOrderedProgress(sop, "en", { nowMs: NOW });
 
-        expect(stepById(steps, "2").pause?.own.pausedMs).toBe(100 * S);
-        expect(stepById(steps, "3").pause?.own.pausedMs).toBe(100 * S);
-        expect(stepById(steps, "2").pause?.effectiveDurationSeconds).toBe(200);
-        expect(stepById(steps, "3").pause?.effectiveDurationSeconds).toBe(100);
-        expect(stepById(steps, "3").pause?.elapsed.pausedMs).toBe(100 * S);
+        expect(stepById(steps, "2").pause?.own.pausedMs).toBe(100 * S);      // [T1,T2]
+        expect(stepById(steps, "3").pause?.own.pausedMs).toBe(100 * S);      // [T2,NOW]
+        expect(stepById(steps, "3").pause?.elapsed.pausedMs).toBe(100 * S);  // [T1,T2]
+        expect(stepById(steps, "2").pause?.elapsed.pausedMs).toBe(0);        // [T0,T1]
+        expect(stepById(steps, "2").pause?.effectiveDurationSeconds).toBe(300);
+        expect(stepById(steps, "3").pause?.effectiveDurationSeconds).toBe(100); // 200 − 100
         expect(stepById(steps, "1").pause?.own.pausedMs).toBe(0);
     });
 
-    it("an open pause is clipped at now for the current step and marked open", () => {
+    it("an open pause after this row was entered is clipped at now for own, not deducted from this row's duration", () => {
         const sop = makeSop({
-            pauseResume: [ev(Math.floor((T2 + 50 * S) / 1000), "pause")]
+            pauseResume: [ev(sec(T2 + 50 * S), "pause")]
         });
 
         const steps = mapSopToOrderedProgress(sop, "en", { nowMs: NOW });
 
-        expect(stepById(steps, "3").pause?.own.pausedMs).toBe(150 * S);
+        expect(stepById(steps, "3").pause?.own.pausedMs).toBe(150 * S);      // T2+50 → NOW
         expect(stepById(steps, "3").pause?.own.openStartedAtMs).toBe(T2 + 50 * S);
         expect(stepById(steps, "3").pause?.own.intervals[0].endMs).toBeNull();
-        expect(stepById(steps, "3").pause?.effectiveDurationSeconds).toBe(50);
+        // elapsed(id3) = [T1,T2] has no pause → this row's duration is untouched
+        expect(stepById(steps, "3").pause?.effectiveDurationSeconds).toBe(200);
     });
 
-    it("the effective duration never goes below zero when the pause is longer than the server duration", () => {
+    it("the effective duration never goes below zero when the elapsed pause exceeds the server duration", () => {
         const sop = makeSop({
-            pauseResume: [ev(Math.floor((T1 + 1 * S) / 1000), "pause"), ev(Math.floor((T1 + 250 * S) / 1000), "resume")],
+            // pause inside elapsed(id2) = [T0,T1]: 110s > server duration 30
+            pauseResume: [
+                ev(sec(T0 + 10 * S), "pause"),
+                ev(sec(T0 + 120 * S), "resume")
+            ],
             slaTimelines: [
                 { statusId: "S001", createdAt: iso(T0), duration: 60, userOwner: "a" },
                 { statusId: "S003", createdAt: iso(T1), duration: 30, userOwner: "b" },
@@ -193,6 +232,7 @@ describe("mapSopToOrderedProgress pause accounting", () => {
 
         const steps = mapSopToOrderedProgress(sop, "en", { nowMs: NOW });
 
+        expect(stepById(steps, "2").pause?.elapsed.pausedMs).toBe(110 * S);
         expect(stepById(steps, "2").pause?.effectiveDurationSeconds).toBe(0);
     });
 

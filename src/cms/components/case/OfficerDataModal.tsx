@@ -34,8 +34,9 @@ export default function OfficerDataModal({
     const permissions = usePermissions();
     const progressSteps = useMemo(() => {
         // `officer.Sop` is the unit's own SOP (SOPUnit): its pauseResume list is
-        // already backend-scoped to this unit's flag history.
-        return mapSopToOrderedProgress(officer.Sop, language);
+        // already backend-scoped to this unit's flag history, so every row
+        // deducts (decision 2B scope "unit": case-wide rows + its own rows).
+        return mapSopToOrderedProgress(officer.Sop, language, { scope: "unit" });
     }, [officer]);
     // SOPUnit.pauseResume is the unit's own flag history (case-wide rows + its rows).
     const slaPauseState = useMemo(() => {

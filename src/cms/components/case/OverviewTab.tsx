@@ -90,6 +90,7 @@ const OverviewTab: React.FC<Props> = ({ caseItem, areas, caseTitle }) => {
     }
     // Case scope on purpose: the unit block below reuses these same case steps
     // (business decision 2026-12-23 — OverviewTab keeps showing case-level pauses).
+    // Decision 2B (2026-12-24): case scope deducts only case-wide rows (unitStatus null).
     return mapSopToOrderedProgress(sopData, language);
   }, [sopData, language]);
 

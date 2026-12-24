@@ -11,6 +11,7 @@ import {
     formatSlaToggleToast,
     latestSlaEvent,
     nextSlaAction,
+    readCaseWideSlaEvents,
     readPauseResumeEvents,
     readSlaFailureMessage,
     readSlaMutationOutcome,
@@ -100,6 +101,42 @@ describe("event scope = the payload's own list (no unitId filter)", () => {
     it("rows that still carry a unitId are NOT filtered out (no scope inference from fields)", () => {
         const hypothetical = [event({ timestamp: 5, unitId: "UNIT-001", unitStatus: "S003" })];
         expect(readPauseResumeEvents(hypothetical)).toHaveLength(1);
+    });
+});
+
+describe("2B / 3B: case clock rows vs unit rows", () => {
+    it("readCaseWideSlaEvents keeps A/C/BG1/BG3/BG4 rows and drops unit-scoped rows (unitStatus != null)", () => {
+        const rows = [
+            event({ timestamp: 1, unitStatus: null }),                              // A/C case-wide
+            event({ timestamp: 2, unitStatus: "S003", type: "resume" }),            // B/D unit action
+            event({ timestamp: 3, unitStatus: "S004", source: "unit-event" }),      // unit workflow (D)
+            readPauseResumeEvents([{ type: "pause", timestamp: 4 }])[0]             // old sparse row → case-wide
+        ];
+
+        expect(readCaseWideSlaEvents(rows).map((e) => e.timestamp)).toEqual([1, 4]);
+        // The STATE list still sees the unit rows (a unit action sets the case flag)
+        expect(readPauseResumeEvents(rows)).toHaveLength(4);
+    });
+
+    it("3B: BG3/BG4 per-unit rows + case row resolve per unit from that unit's SOPUnit list", () => {
+        // Unit-1 SOPUnit list (3B shape): case-wide pause row + its own per-unit resume rows
+        const unitOne = [
+            event({ timestamp: 10, unitStatus: null, type: "pause", source: "pause-event" }),
+            event({ timestamp: 20, unitStatus: "S003", type: "resume", source: "unit-event" }),
+            event({ timestamp: 30, unitStatus: "S003", type: "resume", source: "case-cancel" })
+        ];
+        // Unit-2 SOPUnit list has its own per-unit resume row from BG4, no unit-1 rows
+        const unitTwo = [
+            event({ timestamp: 10, unitStatus: null, type: "pause", source: "pause-event" }),
+            event({ timestamp: 25, unitStatus: "S004", type: "resume", source: "unit-event" }),
+            event({ timestamp: 30, unitStatus: "S004", type: "resume", source: "case-cancel" })
+        ];
+
+        expect(readSlaPaused(unitOne)).toBe(false); // newest = resume
+        expect(readSlaPaused(unitTwo)).toBe(false);
+        // Both units see the case-wide pause in their own list (case-wide row appears in each SOPUnit)
+        expect(unitOne.filter((e) => e.unitStatus === null)).toHaveLength(1);
+        expect(unitTwo.filter((e) => e.unitStatus === null)).toHaveLength(1);
     });
 });
 

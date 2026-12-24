@@ -9,7 +9,7 @@ import {
     type SlaPauseStepInfo,
     type SlaStepWindow
 } from "./slaPauseAccounting";
-import { readPauseResumeEvents } from "./slaPauseResume";
+import { readCaseWideSlaEvents, readPauseResumeEvents } from "./slaPauseResume";
 
 export interface ProgressSteps {
     id: string;
@@ -134,10 +134,15 @@ export const mapSopToSimpleProgress = (sopData: CaseSop): ProgressSteps[] => {
 /**
  * The SOP steps, with pause/resume accounting attached to each step.
  *
- * The payload's own `pauseResume` list IS the flag history for this record
- * (`SOPCase` = case flag history incl. unit actions; `SOPUnit` = backend-scoped
- * to that unit) — no unit-id filtering (real rows carry no `unitId`, and a unit
- * action still sets the case flag). `nowMs` exists for deterministic tests;
+ * Time scope (decisions 1B/2B/3B, 2026-12-24):
+ * - `scope: "case"` (default; `SOPCase` payload) — case TIME deducts only
+ *   case-wide rows (`unitStatus == null`: A/C/BG1/BG3/BG4). Unit-scoped rows
+ *   (B/D/BG2) still move the case flag/state elsewhere (`slaCasePauseState`),
+ *   but never deduct from case time;
+ * - `scope: "unit"` (`SOPUnit` payload) — the whole list is that unit's flag
+ *   history, so every row deducts (case-wide rows + its own unit rows).
+ * The deduction itself uses the `elapsed` window (1B: server `duration` of row i
+ * spans `[prev entry, this entry]`). `nowMs` exists for deterministic tests;
  * production omits it.
  *
  * Pause arithmetic (the backend does not deduct paused time) lives in
@@ -148,7 +153,7 @@ export const mapSopToSimpleProgress = (sopData: CaseSop): ProgressSteps[] => {
 export const mapSopToOrderedProgress = (
     sopData: CaseSop,
     language: string,
-    options?: { nowMs?: number }
+    options?: { nowMs?: number; scope?: "case" | "unit" }
 ): ProgressSteps[] => {
     if (!sopData?.sop || !sopData?.currentStage) {
         return [];
@@ -271,21 +276,22 @@ export const mapSopToOrderedProgress = (
 /**
  * Pause accounting → `ProgressSteps.pause` for every mapped step.
  *
- * Windows: a step's OWN window is `[its entry, next step's entry]` (or `now` for
- * the current / last step with an entry) — the time spent in that step, which
- * is what the server's `timeline.duration` measures. The `elapsed` window is
- * `[previous entry, this entry]` — the elapsed the steppers display for a row.
- * Both come from the same `attributeStepPauses` call so they can never disagree.
+ * Windows: `own` = `[its entry, next step's entry]` (or `now` for the current /
+ * last step) — the live window of the step; `elapsed` = `[previous entry, this
+ * entry]` — the window the server's `timeline.duration` of this row measures
+ * (1B). Both come from the same `attributeStepPauses` call.
  */
 const attachStepPauses = (
     steps: ProgressSteps[],
     sopData: CaseSop,
-    options?: { nowMs?: number }
+    options?: { nowMs?: number; scope?: "case" | "unit" }
 ): ProgressSteps[] => {
     const nowMs = options?.nowMs ?? Date.now();
-    // Whole list on purpose: it is already the flag history for this payload's
-    // record (see `mapSopToOrderedProgress`); no unit-id filtering.
-    const intervals = toPauseIntervals(readPauseResumeEvents(sopData.pauseResume));
+    // 2B: case time ignores unit-scoped rows (unitStatus != null); a SOPUnit
+    // payload (scope "unit") applies its whole backend-scoped list.
+    const events = readPauseResumeEvents(sopData.pauseResume);
+    const timeEvents = options?.scope === "unit" ? events : readCaseWideSlaEvents(events);
+    const intervals = toPauseIntervals(timeEvents);
 
     const windows: SlaStepWindow[] = steps.map((step, index) => {
         const enterMs = toEpochMs(step.timeline?.completedAt);
