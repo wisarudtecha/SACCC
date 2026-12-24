@@ -22,6 +22,7 @@ import {
     CaseWorkOrderRefInput,
     capabilitiesForMode,
     ServiceCenterRetryButton,
+    ServiceCenterStorePreview,
     useCaseTypeForm,
     useResolveServiceCenter,
     useServiceCenterMatch,
@@ -238,6 +239,10 @@ export const CaseFormFields = memo<CaseFormFieldsProps>(({
                     caseState={caseState}
                     onCaseChange={onCaseChange}
                     listCustomerData={customerList}
+                />
+                <ServiceCenterStorePreview
+                    area={caseState?.area}
+                    className="col-span-2"
                 />
                 <CaseLocationSection
                     caseState={caseState}
