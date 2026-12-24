@@ -231,7 +231,7 @@ describe("ServiceCenterStorePreview", () => {
 
     const findButton = (label: string): HTMLButtonElement => {
       const button = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-        candidate => (candidate.textContent ?? "").includes(label)
+        candidate => candidate.getAttribute("aria-label") === label
       );
       if (!button) throw new Error(`button not found: ${label}`);
       return button;
@@ -244,6 +244,8 @@ describe("ServiceCenterStorePreview", () => {
 
     const collapseButton = findButton("case.display.service_center_store_preview.collapse");
     expect(collapseButton.getAttribute("aria-expanded")).toBe("true");
+    expect(collapseButton.textContent?.trim()).toBe("");
+    expect(collapseButton.querySelector("svg")).not.toBeNull();
     const contentId = collapseButton.getAttribute("aria-controls");
     if (!contentId) throw new Error("collapse button has no aria-controls");
     expect(container.querySelector(`[id="${contentId}"]`)).not.toBeNull();
@@ -255,6 +257,7 @@ describe("ServiceCenterStorePreview", () => {
 
     const expandButton = findButton("case.display.service_center_store_preview.expand");
     expect(expandButton.getAttribute("aria-expanded")).toBe("false");
+    expect(expandButton.querySelector("svg")).not.toBeNull();
     expect(container.querySelector(`[id="${contentId}"]`)).toBeNull();
     expect(container.innerHTML).not.toContain("Store Alpha");
     expect(container.querySelector("section")).not.toBeNull();
@@ -276,7 +279,7 @@ describe("ServiceCenterStorePreview", () => {
     renderPreview(area());
 
     const collapseButton = [...container.querySelectorAll<HTMLButtonElement>("button")].find(
-      candidate => (candidate.textContent ?? "").includes("case.display.service_center_store_preview.collapse")
+      candidate => candidate.getAttribute("aria-label") === "case.display.service_center_store_preview.collapse"
     );
     if (!collapseButton) throw new Error("collapse button not found");
     await act(async () => {
@@ -294,7 +297,7 @@ describe("ServiceCenterStorePreview", () => {
     expect(container.textContent).toContain("Store Alpha");
     expect(
       [...container.querySelectorAll<HTMLButtonElement>("button")].some(
-        candidate => (candidate.textContent ?? "").includes("case.display.service_center_store_preview.collapse")
+        candidate => candidate.getAttribute("aria-label") === "case.display.service_center_store_preview.collapse"
       )
     ).toBe(true);
   });

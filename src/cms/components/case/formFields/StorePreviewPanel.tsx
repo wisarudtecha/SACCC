@@ -7,6 +7,7 @@
  * The visible box can be collapsed/expanded and re-expands when the Service Center changes.
  */
 import { useEffect, useId, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import type { Area } from "@/cms/store/api/area";
 import { useTranslation } from "@/core/hooks/useTranslation";
 import StorePreviewCards from "./StorePreviewCards";
@@ -50,14 +51,21 @@ const ServiceCenterStorePreview = ({
         </h4>
         <button
           type="button"
+          aria-label={
+            isCollapsed
+              ? t("case.display.service_center_store_preview.expand")
+              : t("case.display.service_center_store_preview.collapse")
+          }
           aria-expanded={!isCollapsed}
           aria-controls={contentId}
           onClick={() => setIsCollapsed(previous => !previous)}
-          className="rounded-md px-2 py-1 text-xs font-medium text-gray-600 transition hover:bg-gray-100 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:text-gray-300 dark:hover:bg-white/[0.06]"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-md text-gray-500 transition hover:bg-gray-100 focus:outline-hidden focus:ring-3 focus:ring-brand-500/20 dark:text-gray-300 dark:hover:bg-white/[0.06]"
         >
-          {isCollapsed
-            ? t("case.display.service_center_store_preview.expand")
-            : t("case.display.service_center_store_preview.collapse")}
+          {isCollapsed ? (
+            <ChevronDown className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <ChevronUp className="h-4 w-4" aria-hidden="true" />
+          )}
         </button>
       </div>
       {!isCollapsed && (

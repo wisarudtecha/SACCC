@@ -10,21 +10,10 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Area } from "@/cms/store/api/area";
 import { useTranslation } from "@/core/hooks/useTranslation";
-import {
-  computePanelPlacement,
-  type PanelPlacement,
-  type TriggerRect
-} from "@/core/utils/floatingPanel";
+import type { TriggerRect } from "@/core/utils/floatingPanel";
 import StorePreviewCards from "./StorePreviewCards";
+import { computeStorePreviewHoverPlacement } from "./storePreviewPlacement";
 import { useServiceCenterStorePreview } from "./useServiceCenterStorePreview";
-
-const HOVER_PREVIEW_METRICS = {
-  maxWidth: 420,
-  maxHeight: 360,
-  minHeight: 160,
-  gap: 8,
-  viewportMargin: 12
-};
 
 export interface StorePreviewHoverTooltipProps {
   area: Area;
@@ -50,12 +39,7 @@ const StorePreviewHoverTooltip = ({ area, anchor }: StorePreviewHoverTooltipProp
     return null;
   }
 
-  const placement: PanelPlacement = computePanelPlacement(
-    anchor,
-    viewport,
-    "start",
-    HOVER_PREVIEW_METRICS
-  );
+  const placement = computeStorePreviewHoverPlacement(anchor, viewport);
 
   return createPortal(
     <div
