@@ -67,7 +67,25 @@ export interface StoreAttributeFields {
   remark?: string;
 }
 
-export interface Store extends BaseEntity, StoreAttributeFields {
+/**
+ * Store attribution fields that the Store list returns for the Case form's
+ * Service Center preview. Read-only by design: these are on `Store` only, NOT
+ * on `StoreAttributeFields`, because they are not part of the store write
+ * payload contract (`STORE_ATTRIBUTE_KEYS` joins to `StoreAttributeFields` in
+ * both directions).
+ */
+export interface StorePreviewReadFields {
+  agmZone?: string;
+  agmNo?: string;
+  agmName?: string;
+  agmMail?: string;
+  sfcAssignment?: string;
+  sfc?: string;
+  sfcMail?: string;
+  sfcTel?: string;
+}
+
+export interface Store extends BaseEntity, StoreAttributeFields, StorePreviewReadFields {
   active: boolean;
   discount: number;
   en: string;
@@ -177,6 +195,10 @@ export interface StoreQueryParams {
   active?: boolean;
   orderBy?: string;
   direction?: string;
+  /** Area triad filters exposed by the BFF's ListDataInput (verified via introspection 2026-12-24). */
+  countryId?: string;
+  provId?: string;
+  distId?: string;
 }
 
 /**
